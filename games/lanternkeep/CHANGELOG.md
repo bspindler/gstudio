@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.10.0 (2026-11-26)
+- New night 21, Twin Roads: two winding roads join just before the lantern, so where you plant at the meeting point matters.
+
 ## 0.9.2 (2026-11-26)
 - A plant now gives a slow, soft moonlit bloom ring and a gentle chime when it grows or takes a branch.
 

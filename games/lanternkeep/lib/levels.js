@@ -300,4 +300,21 @@ export const LEVELS = [
       [['toad', 3, 4], ['burrower', 16, 0.5, 2], ['beetle', 10, 0.6, 4]],
     ],
   }),
+  L('Twin Roads', 'Two roads wind in from opposite edges and join just before the lantern. Plant where they meet and both roads fall under your guard.', {
+    region: 'ember', towers: ALL, gold: 480, hpMul: 1.1,
+    paths: [
+      [[0, -1], [0, 3], [3, 3], [3, 7], [4, 7], [4, 11]],
+      [[8, -1], [8, 3], [5, 3], [5, 7], [4, 7], [4, 11]],
+    ],
+    waves: [
+      [['moth', 18, 0.4], ['beetle', 4, 1.4, 3]],
+      [['firefly', 28, 0.22], ['wisp', 8, 0.7, 2]],
+      [['beetle', 12, 0.75], ['mossback', 3, 2, 2]],
+      [['wisp', 16, 0.5], ['moth', 16, 0.35, 3]],
+      [['toad', 2, 5], ['firefly', 26, 0.2, 2]],
+      [['beetle', 14, 0.6], ['wisp', 12, 0.5, 3], ['mossback', 3, 1.8, 4]],
+      [['mothmother', 1, 1], ['moth', 30, 0.22, 2], ['beetle', 8, 0.8, 4]],
+      [['toad', 3, 3], ['wisp', 16, 0.4, 2], ['beetle', 14, 0.5, 4], ['mossback', 4, 1.5, 5]],
+    ],
+  }),
 ];
