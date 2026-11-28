@@ -381,6 +381,12 @@ export function creatureModel(type) {
       claw.add(mesh(new THREE.CapsuleGeometry(0.05, 0.08, 4, 10), mat(0xd8a8b0, { rough: 0.6 }), { rz: s * 0.9, shadow: false }));
       body.add(claw); parts.legs.push({ g: claw, s, j: 1 });
     }
+  } else if (type === 'veilfox') {
+    body.position.y = 0.16;
+    body.add(mesh(blob(0.2, 0.05, 2, 13, 24, 14, 0.7), mat(0x2e2646, { rough: 0.6, sheen: 1, sheenColor: 0xb8a8e8 }), { sz: 1.6, sy: 0.7 }));
+    body.add(mesh(new THREE.SphereGeometry(0.08, 14, 10), mat(0x3a3058, { rough: 0.5 }), { y: 0.06, z: 0.34, sz: 1.2 }));
+    body.add(mesh(new THREE.ConeGeometry(0.05, 0.26, 10), mat(0x2e2646, { rough: 0.6 }), { y: 0.02, z: -0.36, rx: -Math.PI / 2.4, shadow: false }));
+    addEyes(body, 0.04, 0.09, 0.4, 0.014, 0xb8e8ff, 2.4);
   } else if (type === 'stag') {
     body.position.y = 0.3;
     body.add(mesh(blob(0.3, 0.06, 2, 9, 28, 18, 0.8), mat(0x3e3858, { rough: 0.6, sheen: 1, sheenColor: 0xb8a8e8 }), { sz: 1.5, sy: 0.8 }));

@@ -5,6 +5,8 @@ const RAMP_FROM = 14; // waves up to here (0-based) are unchanged
 const RAMP = 1.045; // extra growth per wave after that
 const STAG_FROM = 15; // the Gloam Stag walks in after the 15th night, and a herd charges every other night
 
+const VEIL_FROM = 20; // Veilfoxes slip in after the 20th night, and a pack hides in the dark every third night
+
 function lcg(seed) {
   let s = seed >>> 0;
   return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -27,6 +29,7 @@ export function endlessLevel() {
     if (i > 0 && i % 10 === 9) { wave.push(['mothmother', 1 + Math.floor(i / 20), 4, 2]); budget *= 0.5; }
     else if (i > 0 && i % 5 === 4) { wave.push(['toad', 1 + Math.floor(i / 10), 3.5, 2]); budget *= 0.6; }
     else if (i >= STAG_FROM && (i - STAG_FROM) % 2 === 0) { wave.push(['stag', Math.max(2, Math.round((budget * 0.5) / 380)), 1.2, 1]); budget *= 0.5; }
+    if (i >= VEIL_FROM && (i - VEIL_FROM) % 3 === 0) { wave.push(['veilfox', Math.max(4, Math.round((budget * 0.3) / 150)), 0.8, 1.5]); budget *= 0.7; }
     const kinds = Math.min(pool.length, 1 + Math.floor(rnd() * 3));
     let at = 0;
     for (let k = 0; k < kinds; k++) {

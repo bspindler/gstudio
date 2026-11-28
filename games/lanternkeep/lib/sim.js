@@ -106,6 +106,7 @@ export const ENEMIES = {
   mole: { name: 'Hollow Mole', hp: 70, speed: 0.95, armor: 1, reward: 10, leak: 1, r: 0.28, dive: { up: 2.4, down: 1.6 }, tip: 'Dives under the path for a stretch. Nothing can hit it down there, so cover the whole road.' },
   burrower: { name: 'Dusk Burrower', hp: 80, speed: 0.9, armor: 1, reward: 10, leak: 1, r: 0.28, burrow: { from: 1.5, len: 1.8, every: 6, fast: 1.4 }, tip: 'Digs under a short stretch of the road, out of reach, and pops up further on. Spread your plants along the whole road.' },
   stag: { name: 'Gloam Stag', hp: 380, speed: 0.55, armor: 2, reward: 40, leak: 3, r: 0.4, charge: { speed: 2.1, minRun: 3, margin: 0.5 }, tip: 'Walks slowly, then charges down the long straights of the path. Slow it before the road runs straight.' },
+  veilfox: { name: 'Veilfox', hp: 150, speed: 0.95, armor: 1, reward: 18, leak: 1, r: 0.25, veil: { reach: 1.3, every: 6, dark: 3.5 }, tip: 'Slips into the dark stretches of the road, where only plants right beside it can see it. Spread your plants along the road instead of piling them in one spot.' },
   lampmoth: { name: 'Lampmoth', hp: 16, speed: 2.5, armor: 0, reward: 3, leak: 1, r: 0.17, lamp: { dazzle: 3.2, reach: 0.32 }, tip: 'Leaves the path and dives at your brightest plant. It dazzles that plant until it burns out, then flits for the lantern.' },
   twinwisp: { name: 'Twin Wisp', hp: 60, speed: 1.1, armor: 0, reward: 4, leak: 1, r: 0.24, twin: true, tip: 'Splits in two the first time it is struck, each half with half the health. Bursts and beams catch both.' },
   shadebearer: { name: 'Shadebearer', hp: 100, speed: 0.85, armor: 1, reward: 9, leak: 1, r: 0.27, shade: { r: 1.35, slow: 0.45, for: 2 }, tip: 'Carries a hush of shadow. Plants beside its path fire slower for a moment, so spread your plants out instead of stacking them.' },
@@ -421,9 +422,12 @@ const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 // A creature that has dived under the path can't be hit by plants, bursts, embers, beams or the Flare.
 const hittable = (e) => e.hp > 0 && !e.under;
 
+// A Veilfox on an unlit stretch of road is hidden from every plant except the ones close beside it.
+const seenBy = (e, t) => !e.veiled || dist2(e, t) <= ENEMIES[e.type].veil.reach ** 2;
+
 function inRange(g, t, range) {
   const r2 = range * range;
-  return g.enemies.filter((e) => hittable(e) && dist2(e, t) <= r2);
+  return g.enemies.filter((e) => hittable(e) && dist2(e, t) <= r2 && seenBy(e, t));
 }
 
 function pickTarget(list, prefer) {
@@ -504,7 +508,7 @@ function fire(g, t, events) {
       end = { x: t.x + ux * s.range, y: t.y + uy * s.range };
       hits = 0;
       for (const e of g.enemies) {
-        if (!hittable(e)) continue;
+        if (!hittable(e) || !seenBy(e, t)) continue;
         const ex = e.x - t.x, ey = e.y - t.y;
         const along = ex * ux + ey * uy;
         if (along < 0 || along > s.range || Math.abs(ex * uy - ey * ux) > s.pierce) continue;
@@ -576,6 +580,7 @@ export function step(g) {
     e.x = p.x;
     e.y = p.y;
     if (def.dive) e.under = e.d % (def.dive.up + def.dive.down) >= def.dive.up;
+    if (def.veil) e.veiled = e.d % def.veil.every >= def.veil.every - def.veil.dark;
     if (def.burrow) e.under = e.d >= def.burrow.from && (e.d - def.burrow.from) % def.burrow.every < def.burrow.len;
   }
 

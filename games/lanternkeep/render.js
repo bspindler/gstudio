@@ -243,6 +243,21 @@ function drawEnemy(ctx, e, x, y, s, t, heading) {
     for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(x + d * s * 0.06, y - s * 0.02, s * 0.025, 0, TAU); ctx.fill(); }
     return;
   }
+  if (e.type === 'veilfox') {
+    // 2D fallback: a small dark fox with pale eyes; faded while hidden in the dark
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(heading);
+    ctx.globalAlpha = e.veiled ? 0.35 : 1;
+    ctx.fillStyle = '#2e2646';
+    ctx.beginPath(); ctx.ellipse(0, 0, s * 0.2, s * 0.11, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(s * 0.2, 0, s * 0.08, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-s * 0.18, 0); ctx.lineTo(-s * 0.4, -s * 0.08); ctx.lineTo(-s * 0.36, s * 0.06); ctx.fill();
+    ctx.fillStyle = '#b8e8ff';
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 0.24, d * s * 0.035, s * 0.016, 0, TAU); ctx.fill(); }
+    ctx.restore();
+    return;
+  }
   if (e.type === 'stag') {
     // 2D fallback: a broad dark body, a pale head and two antler prongs; lighter while charging
     ctx.save();
@@ -384,7 +399,7 @@ function drawEnemy(ctx, e, x, y, s, t, heading) {
   }
 }
 
-const ENEMY_R = { moth: 0.24, firefly: 0.16, beetle: 0.3, wisp: 0.26, twinwisp: 0.26, toad: 0.42, mossback: 0.32, mole: 0.28, burrower: 0.28, stag: 0.4, shadebearer: 0.27, lampmoth: 0.17, mothmother: 0.46 };
+const ENEMY_R = { moth: 0.24, firefly: 0.16, beetle: 0.3, wisp: 0.26, twinwisp: 0.26, toad: 0.42, mossback: 0.32, mole: 0.28, burrower: 0.28, stag: 0.4, veilfox: 0.25, shadebearer: 0.27, lampmoth: 0.17, mothmother: 0.46 };
 
 // ---------- renderer ----------
 
