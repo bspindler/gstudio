@@ -2,8 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
-## 0.16.3 (2026-11-28)
+## 0.17.0 (2026-11-28)
 - A pal trapped in a bubble now gives a slow, soft wobble when you clear next to it, so you can see the clear counted toward freeing them.
+- New level 34: a sea-turtle pool with sand trails, a kelp goal and a sideways tide.
 
 ## 0.16.2 (2026-11-26)
 - Stranded pals now give an occasional slow glance and lean toward their exit while they wait.

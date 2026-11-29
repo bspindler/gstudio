@@ -281,6 +281,11 @@ const SPECIAL = {
     { tide: T(5, 3, 'up'), exit: 'down',
       intro: 'A curled seahorse pool! Its snout points down. Untangle the four netted pals, and clear the pals under the stranded one so it sinks all the way out through the snout. Careful: at low tide the water pulls up and floats it back.' }),
     pool: poolOf(33) },
+  34: { ...L(34, 18, 5, [{ t: 'sand' }, C(4, 18)],
+    ['xxx.xxx', 'x.....x', '.......', '.s...s.', '.s...s.', 'xs...sx', 'xxs.sxx', 'xxx.xxx'],
+    { tide: T(4, 3, 'right'),
+      intro: 'A sea-turtle pool! Its flippers leave long sand trails behind it: clear pals next to the sand to sweep it away, and fill the kelp goal too. The tide drains sideways to the right, so pals slide with it.' }),
+    pool: poolOf(34) },
 };
 /** The highest hand-built level; the Hal scorer's default range follows it. */
 export const LAST_HAND_LEVEL = Math.max(AUTHORED.length, ...Object.keys(SPECIAL).map(Number));

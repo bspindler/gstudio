@@ -17,7 +17,7 @@ describe('tidepool pals: level 33, seahorse pool', () => {
     expect(def.tide?.dir).toBe('up');
     expect(def.goals.map((g: { t: string }) => g.t)).toEqual(['rescue', 'ice']);
   });
-  it('is the last hand-built level', () => {
-    expect(LAST_HAND_LEVEL).toBe(33);
+  it('is followed by the turtle pool as the last hand-built level', () => {
+    expect(LAST_HAND_LEVEL).toBe(34);
   });
 });
