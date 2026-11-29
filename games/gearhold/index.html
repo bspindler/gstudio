@@ -178,7 +178,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.2', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.3', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -643,6 +643,13 @@ function render(now) {
       const s = 0.5 + Math.sin(t * 1.6) * 0.5;
       bb.push({ p: e.p, size: 2.0 + s * 0.8, c: [1.5, 0.95, 0.3], a: 0.22 + s * 0.28, add: 1 });
     }
+  }
+  // Repair crystals: a slow warm brass shimmer on the crystal itself (no vignette or oval), so one reads across a dim hall.
+  // Pure function of time, out of phase from crystal to crystal.
+  for (const it of items) {
+    if (it.kind !== 'h') continue;
+    const s = 0.5 + Math.sin(t * 1.3 + it.phase) * 0.5;
+    bb.push({ p: [it.x, 0.45, it.y], size: 0.55 + s * 0.2, c: [1.5, 0.95, 0.3], a: 0.2 + s * 0.2, add: 1 });
   }
   if (hal.overhead) {
     // Hal's layout shots: a bright marker over each live machine (red), repair crystal (green) and key (gold), so a
