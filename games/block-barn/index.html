@@ -100,6 +100,10 @@
   .sun-on #dusk-sky::before, .dusk-on #dusk-sky::before { opacity: 1; }
   .sun-on #sunbeam, .sun-on #butterfly { opacity: 0; }
   .animal.drowse .eye { transform-box: fill-box; transform-origin: 50% 50%; transform: scaleY(.45); transition: transform 2.4s ease-in-out; }
+  /* at the sun's dusk, after a quiet spell, the drowsy animals slowly shut their eyes fully and breathe more slowly (eyes and
+     body only); any tap wakes them. No sound, text or flashing. */
+  .animal.drowse.sleep .eye { transform: scaleY(.06); transition: transform 4s ease-in-out; }
+  .animal.drowse.sleep .art { animation-duration: 11s; }
   .animal.nap .eye { transform-box: fill-box; transform-origin: 50% 50%; transform: scaleY(.12); transition: transform 1.6s ease-in-out; }
   .animal.nap .art { transform-box: fill-box; transform-origin: 50% 100%; transform: scale(1, .94); transition: transform 1.6s ease-in-out; }
   #peeks { position: absolute; inset: 0; overflow: hidden; border-radius: 999px 999px 0 0; pointer-events: none; display: flex; justify-content: center; align-items: flex-end; gap: 2%; }
@@ -442,6 +446,7 @@
     #vane .arrow { transition: none; }
     .animal.nap .eye, .animal.nap .art { transition: none; }
     .animal.drowse .eye, #sun, #dusk-sky::before { transition: none; }
+    .animal.drowse.sleep .art { animation: none; }
     #peeks .peek { animation: none; }
     #loft .face, #loft .face svg { animation: none; }
     .animal.trot-in { animation: none; opacity: 0; }
@@ -531,7 +536,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.4', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.5', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1569,15 +1574,28 @@ function sunBox() {
 function drowseAll() {
   floor.forEach((l, k) => slotsEl.children[k]?.querySelector('.animal')?.classList.toggle('drowse', sunDusk && named.has(l)));
 }
+// After SLEEP_AFTER quiet ms at the sun's dusk the drowsy animals fully close their eyes; any tap (quietMs = 0) wakes them.
+const SLEEP_AFTER = 8000;
+let asleep = false;
+function sleepSync() {
+  const want = sunDusk && quietMs >= SLEEP_AFTER;
+  if (want === asleep) return; // nothing to change: no DOM work on most ticks
+  const on = want && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  asleep = want;
+  slotsEl.querySelectorAll('.animal').forEach((a) => { if (a.classList.contains('sleep') !== on) a.classList.toggle('sleep', on); });
+}
 function tapSun() {
   sunDusk = !sunDusk;
   barnEl.classList.toggle('sun-on', sunDusk);
   drowseAll();
+  sleepSync();
 }
 function resetSun() {
   sunDusk = false;
   barnEl.classList.remove('sun-on');
   slotsEl.querySelectorAll('.drowse').forEach((a) => a.classList.remove('drowse'));
+  asleep = false;
+  slotsEl.querySelectorAll('.sleep').forEach((a) => a.classList.remove('sleep'));
 }
 function tapVane() {
   vaneAngle += 300;
@@ -1640,6 +1658,7 @@ function distTo(b, x, y) {
 }
 function tapAt(x, y, heldMs = 0) {
   quietMs = 0;
+  sleepSync();
   invitedThisQuiet = false;
   const wasInvited = invited;
   clearInvite();
@@ -1803,6 +1822,7 @@ function renderPins() {
 function advanceQuiet(ms) {
   if (cornerOpen || document.visibilityState === 'hidden') return;
   quietMs += ms;
+  sleepSync();
   if (quietMs >= INVITE_AFTER && !invitedThisQuiet && invited === null) invite();
 }
 function invite() {
