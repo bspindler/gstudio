@@ -1,7 +1,7 @@
 export type Obj = {
   t: 'spike' | 'block' | 'pit' | 'chip' | 'bar' | 'pad' | 'mover' | 'flip' | 'gate' | 'rail' | 'blade';
   x: number; y?: number; w?: number; h?: number; inv?: boolean; per?: number;
-  c?: number; glow?: number; drop?: number;
+  c?: number; glow?: number; drop?: number; lee?: number;
   sl?: number; m?: number; f?: number;
   base?: number; amp?: number; k?: number; ph?: number;
   sa?: number; sk?: number; sph?: number;
@@ -18,3 +18,9 @@ export function createCourse(seed: number, startX?: number): Course;
 export function extendCourse(c: Course, untilX: number): void;
 export function lowerBound(objs: Obj[], v: number): number;
 export function pruneCourse(c: Course, x: number): void;
+export const GAP_MIN: number;
+export const GAP_FAST: number;
+export const LATE_FROM: number;
+export const LATE_AT: number;
+export function gapAt(x: number, d: number): number;
+export const LEE: number;

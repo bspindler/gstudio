@@ -18,7 +18,7 @@
 //   rail  {x, w, per, ph} blinking floor rail: lit for half of every `per` units; lethal to the grounded runner while lit
 
 import { mulberry32 } from './rng.js';
-import { AIR, BAR_Y, BEAT, CEIL_Y, GATE_HI, GATE_LO, GATE_W, GRAV, JV, PAD_AIR, PAD_V, PS, sectorAt, speedAt, STEP, tauAt, xAtTau } from './world.js';
+import { AIR, BAR_Y, BEAT, CEIL_Y, GATE_HI, GATE_LO, GATE_W, GRAV, JV, PAD_AIR, PAD_V, PS, SECTOR_LEN, sectorAt, speedAt, STEP, tauAt, xAtTau } from './world.js';
 
 const SW = 0.8; // spike width
 
@@ -205,20 +205,22 @@ export const PATTERNS = [
     build(x) {
       const gx = x + 1;
       const o = [{ t: 'gate', x: gx, w: GATE_W, y: GATE_LO, h: GATE_HI }, { t: 'chip', x: gx + GATE_W / 2, y: (GATE_LO + GATE_HI) / 2 }];
-      return { o, len: 1 + GATE_W + 1 };
+      // An early jump threads the slot on its rise and lands most of a jump later: leave it room to come down.
+      return { o, len: 1 + GATE_W + GATE_TAIL * speedAt(x) };
     } },
 
-  // Sector 7: sweep columns. Two or three slot gates a jump apart: thread one, land, jump again.
+  // Sector 7: sweep columns. Two or three slot gates a jump apart: thread one, land, jump again. The spacing is a jump
+  // plus SWEEP_BEAT seconds of ground, so a late thread of one gate still leaves a clean early or late take-off for the next.
   { id: 'sweep', sector: 7, weight: (s) => (s === 7 ? 2.6 : 1.2),
     build(x, d, r) {
       const v = speedAt(x), n = 2 + (d > 0.5 && r() < 0.4 ? 1 : 0);
-      const gap = v * AIR + 1 + r() * 1.5;
+      const gap = v * (AIR + SWEEP_BEAT) + 1 + r() * 1.5;
       const o = [];
       for (let i = 0; i < n; i++) {
         const gx = x + 1 + i * gap;
         o.push({ t: 'gate', x: gx, w: GATE_W, y: GATE_LO, h: GATE_HI }, { t: 'chip', x: gx + GATE_W / 2, y: (GATE_LO + GATE_HI) / 2 });
       }
-      return { o, len: 1 + (n - 1) * gap + GATE_W + 0.32 * v + 1 };
+      return { o, len: 1 + (n - 1) * gap + GATE_W + GATE_TAIL * v };
     } },
 
   // Sector 8: pulse rails. A rail across the track glows lit, dark, lit to a beat. Touch it lit and you
@@ -518,6 +520,33 @@ function beatMid(t) {
   return xt + (AIR * speedAt(xt)) / 2;
 }
 
+// Slot gates: seconds of run-out after the last gate (an early thread lands about half a second past it), and the extra
+// ground between sweep columns beyond one jump.
+const GATE_TAIL = 0.3, SWEEP_BEAT = 0.15;
+
+/** Low-ceiling patterns: you stay grounded and do nothing under them, so two never come back to back. */
+const STILL = new Set(['bar', 'spikeBar']);
+
+/**
+ * Ground between patterns, in units at x: GAP_MIN seconds' worth through the mid game, widening over LATE_FROM..LATE_AT
+ * to GAP_FAST seconds, so past 1500m (top speed) there is room to land one jump and set up the next. With the old flat
+ * 0.4 s the late game chained every jump into the next and felt like a slot machine (playtest, 2026-11-30).
+ */
+export const GAP_MIN = 0.4, GAP_FAST = 0.62, LATE_FROM = 1250, LATE_AT = 1500;
+export function gapAt(x, d) {
+  const k = GAP_MIN + (GAP_FAST - GAP_MIN) * Math.min(1, Math.max(0, (x - LATE_FROM) / (LATE_AT - LATE_FROM)));
+  return Math.max(2.8, 5.4 - d * 2.6, speedAt(x) * k);
+}
+
+/**
+ * Ground spikes that start within LEE of a block's far end sit in its shadow from the chase camera: flag them
+ * (o.lee = 1) so the renderer can raise a marker above the block line.
+ */
+export const LEE = 1.6;
+
+/** Units past a sector's start a pattern from the sector before may reach while the new sector's intro is pending. */
+const INTRO_SLACK = 6;
+
 // Sliding ledge: half the slide (units) and its pace (radians per unit of track).
 const LEDGE_A = 0.4, LEDGE_K = 0.42;
 
@@ -559,17 +588,34 @@ export function extendCourse(c, untilX) {
     if (intro && !c.introduced.includes(s)) { c.introduced.push(s); p = BY_ID[intro]; isIntro = true; }
     else {
       const avail = PATTERNS.filter((q) => q.sector <= s);
-      const ws = avail.map((q) => q.weight(s) * (q.id === c.last ? 0.4 : 1));
+      const ws = avail.map((q) => (STILL.has(q.id) && STILL.has(c.last) ? 0 : q.weight(s) * (q.id === c.last ? 0.4 : 1)));
       let k = r() * ws.reduce((a, b) => a + b, 0), i = 0;
       while (i < ws.length - 1 && (k -= ws[i]) >= 0) i++;
       p = avail[i];
     }
     const { o, len } = p.build(x, d, r, isIntro);
+    // A pattern that would run well into a sector still waiting for its new obstacle is dropped, and the course picks
+    // up at the boundary with that obstacle, so it arrives with the sector's banner (the wide late-game gaps made long
+    // patterns push it ~3 s in).
+    const nb = (s + 1) * SECTOR_LEN;
+    if (!isIntro && INTRO[s + 1] && !c.introduced.includes(s + 1) && x + len > nb + INTRO_SLACK) { c.nextX = nb; continue; }
     o.sort((a, b) => a.x - b.x);
     const g = c.count++;
     for (const ob of o) { ob.p = p.id; ob.g = g; c.objs.push(ob); }
+    markLee(c.objs, o);
     c.last = p.id;
-    c.nextX += len + Math.max(2.8, 5.4 - d * 2.6, speedAt(x) * 0.4) + r() * 1.8;
+    c.nextX += len + gapAt(x, d) + r() * 1.8;
+  }
+}
+
+/** Flags the new ground spikes (in `added`) that a block just before them hides from the camera. */
+function markLee(objs, added) {
+  for (const sp of added) {
+    if (sp.t !== 'spike' || sp.inv || sp.y !== 0) continue;
+    for (let i = objs.length - 1; i >= 0 && objs[i].x > sp.x - 12; i--) {
+      const b = objs[i];
+      if (b.t === 'block' && !b.sl && b.h >= 1 && b.h < 3 && b.x < sp.x && sp.x - (b.x + b.w) < LEE && sp.x >= b.x + b.w - 0.01) { sp.lee = 1; break; }
+    }
   }
 }
 

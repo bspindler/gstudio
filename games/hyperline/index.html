@@ -173,12 +173,37 @@ h3{margin:0;font-size:16px;font-weight:700;letter-spacing:.12em;text-transform:u
 .brk{display:grid;grid-template-columns:1fr auto;gap:4px 12px;text-align:left;font-size:13px;font-weight:600;color:var(--dim);background:var(--void);border:1px solid var(--edge);border-radius:12px;padding:10px 12px;font-variant-numeric:tabular-nums}
 .brk b{color:var(--volt);text-align:right}
 .brk .tot{color:var(--text);border-top:1px solid var(--edge);padding-top:5px;margin-top:2px}
-.crate{background:none;border:0;cursor:pointer;width:140px;margin:0 auto;animation:jit 1.2s infinite}
+.crate{background:none;border:0;cursor:pointer;width:140px;margin:0 auto;animation:jit 1.2s infinite;position:relative;z-index:1}
 .crate svg{width:100%;display:block}
-.crate.crack{animation:burst .5s ease-in forwards}
 @keyframes jit{0%,70%,100%{transform:none}75%{transform:rotate(-5deg)}85%{transform:rotate(5deg)}}
-@keyframes burst{50%{transform:scale(1.15)}100%{transform:scale(1.8);opacity:0}}
-.reveal{margin:0 auto;animation:pin .5s cubic-bezier(.34,1.6,.64,1)}
+/* crate opening: charge (shake building up, rays in the pull's rarity colour), pop (flash, halves fly apart, shards), reveal */
+.cstage{--rc:#A08FC7;position:relative;width:190px;height:190px;margin:0 auto;display:grid;place-items:center}
+.cstage>*{grid-area:1/1}
+.cstage .rays{position:absolute;inset:-34px;border-radius:50%;background:repeating-conic-gradient(var(--rc) 0 7deg,transparent 7deg 22.5deg);-webkit-mask:radial-gradient(circle,#000 12%,transparent 68%);mask:radial-gradient(circle,#000 12%,transparent 68%);opacity:0;animation:spinr 9s linear infinite;pointer-events:none;transition:opacity .9s}
+.cstage.charge .rays{opacity:.28}
+.cstage.shown .rays{opacity:.45;animation-duration:12s}
+@keyframes spinr{to{transform:rotate(360deg)}}
+.cstage.charge .crate{animation:charge .9s cubic-bezier(.55,0,1,.45) forwards}
+@keyframes charge{
+  0%{transform:none;filter:none}
+  12%{transform:translate(-2px,0) rotate(-3deg)} 24%{transform:translate(2px,-1px) rotate(3deg)}
+  36%{transform:translate(-4px,1px) rotate(-6deg) scale(1.04)} 48%{transform:translate(4px,-2px) rotate(6deg) scale(1.07)}
+  58%{transform:translate(-6px,2px) rotate(-9deg) scale(1.1)} 68%{transform:translate(6px,-2px) rotate(9deg) scale(1.13)}
+  76%{transform:translate(-7px,1px) rotate(-11deg) scale(1.16)} 84%{transform:translate(7px,-1px) rotate(11deg) scale(1.19)}
+  92%{transform:translate(-4px,0) rotate(-5deg) scale(1.22)}
+  100%{transform:scale(1.26);filter:drop-shadow(0 0 18px var(--rc)) brightness(1.7)}}
+.cstage.pop .crate{visibility:hidden}
+.cstage .half{width:140px;pointer-events:none;filter:drop-shadow(0 0 12px var(--rc))}
+.cstage .half svg{width:100%;display:block}
+.cstage .half.l{clip-path:inset(0 50% 0 0);animation:halfl .55s cubic-bezier(.2,.7,.4,1) forwards}
+.cstage .half.r{clip-path:inset(0 0 0 50%);animation:halfr .55s cubic-bezier(.2,.7,.4,1) forwards}
+@keyframes halfl{from{transform:scale(1.26)}to{transform:translate(-90px,40px) rotate(-38deg) scale(1.1);opacity:0}}
+@keyframes halfr{from{transform:scale(1.26)}to{transform:translate(90px,40px) rotate(38deg) scale(1.1);opacity:0}}
+.cstage .flash{width:60px;height:60px;border-radius:50%;background:#fff;box-shadow:0 0 40px 20px var(--rc);pointer-events:none;animation:flash .5s ease-out forwards}
+@keyframes flash{from{transform:scale(.3);opacity:1}to{transform:scale(5);opacity:0}}
+.cstage .sh{width:9px;height:9px;background:var(--rc);box-shadow:0 0 8px var(--rc);transform:rotate(45deg);pointer-events:none;animation:shard .6s cubic-bezier(.15,.8,.4,1) forwards}
+@keyframes shard{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.3);opacity:0}}
+.reveal{margin:0 auto;animation:pin .5s cubic-bezier(.34,1.6,.64,1);position:relative;z-index:1}
 @keyframes pin{from{transform:scale(0) rotate(-45deg)}}
 .flex{width:100%;border-radius:12px;display:block;box-shadow:0 0 30px rgba(255,43,214,.35)}
 .setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:6px 0;border-bottom:1px solid var(--edge);font-weight:600}
@@ -251,7 +276,7 @@ import { createCourse, extendCourse, pruneCourse } from './lib/course.js';
 import { createRunner, step } from './lib/sim.js';
 import { P, PS, STEP, sectorAt, sectorInfo, speedAt, tauAt } from './lib/world.js';
 import { dailySeed, msToNextUtcDay, utcDay } from './lib/rng.js';
-import { applyEvent, checkMissions, chipMultiplier, clampStart, crateDue, isPractice, runsToNextCrate, sectorFromSearch, migrateSave, paidOffersOpen, sectorStart, missionById, missionProgress, NEAR_CR, newRunStats, rollMission, runCredits } from './lib/meta.js';
+import { applyEvent, checkMissions, chipMultiplier, clampStart, crateDue, farAfter, reviveCost, isPractice, runsToNextCrate, sectorFromSearch, migrateSave, paidOffersOpen, sectorStart, missionById, missionProgress, NEAR_CR, newRunStats, rollMission, runCredits } from './lib/meta.js';
 import { bestMarkX, createGhostRecorder, finishGhost, ghostAt, recordGhost, validGhost } from './lib/ghost.js';
 import { createBloom, drawOverlay, drawScene, drawSkinThumb, makeShards, setThumbRenderer, SHARD_LIFE, skinColors } from './render.js';
 import { createRenderer3d } from './render3d.js';
@@ -262,7 +287,7 @@ import { kick, KICK_JUMP, kickLand, landPitch, nearChain, SLOWMO, springStep } f
 // The version is written once, in createStudio below (Hal's release bump edits that literal and game.yaml);
 // Settings shows the same string, read back from the options when the SDK takes the endpoint.
 let VERSION = '';
-const studio = createStudio({ game: 'hyperline', version: '0.23.10', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
+const studio = createStudio({ game: 'hyperline', version: '0.24.0', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
 const $ = (id) => document.getElementById(id);
 const audio = createAudio({ phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches });
 // The music follows course time at the runner's centre (where take-offs are measured), so its beats are the track's.
@@ -284,7 +309,7 @@ const SKINS = [
   { id: 'apex', name: 'Apex', rar: 'exclusive', a: '#FF2BD6', b: '#FFE45C', shape: 'diamond', fx: 'rainbow', src: 'best' },
 ];
 const SK = Object.fromEntries(SKINS.map((s) => [s.id, s]));
-const CRATE_EVERY = 5, REVIVE_CR = 150, DUP_BACK = 60, APEX_AT = 1500;
+const CRATE_EVERY = 5, DUP_BACK = 60, APEX_AT = 1500;
 /* Credits unlock one specific crate skin directly, so nothing random is ever bought. */
 const UNLOCK_CR = { common: 300, rare: 700, epic: 1400 };
 
@@ -426,7 +451,7 @@ else use2d();
 new ResizeObserver(resize).observe(stage);
 
 let G, pressed = false;
-/* Practice start: endless runs may begin at any sector already reached. Free, and never saved as a BEST or ghost. */
+/* Practice start: endless runs may begin at any sector reached in a full run from sector 1. Free, and never saved as a BEST or ghost. */
 // ?sector=N in the page address opens the picker up to N (read locally, never saved or sent); S.far is untouched.
 const urlSector = sectorFromSearch(location.search);
 let pick = urlSector || 1;
@@ -536,7 +561,7 @@ function simStep() {
     G.stats = applyEvent(G.stats, { t: 'sector', sector: sec });
     banner(sec - 1); audio.sector(); audio.setSector(sec - 1);
     studio.track('custom', { event: 'sector_reached', sector: sec, mode: G.mode, run: G.run });
-    if (sec > S.far && G.start <= S.far) { S.far = sec; save(); } // a ?sector= jump past your progress doesn't count as reached
+    if (farAfter(S.far, sec, G.start) > S.far) { S.far = sec; save(); } // only a full run from sector 1 unlocks a practice start
   }
   for (const id of checkMissions(S.missions, G.stats)) {
     if (G.doneM.includes(id)) continue;
@@ -615,7 +640,8 @@ function deathScreen(d) {
   const st = G.stats, daily = G.mode === 'daily', gap = d.prevBest - d.dist, toNext = runsToNextCrate(S.runs);
   const secName = sectorInfo(st.sector - 1).name;
   const practice = isPractice(st), distCr = Math.floor(Math.max(0, st.dist - st.from) / 5);
-  const credRevive = G.cont ? '' : `<button class="btn ghost" data-act="revive-cr" ${S.credits < REVIVE_CR ? 'disabled' : ''}>Revive · ${REVIVE_CR} credits</button>`;
+  const rc = reviveCost(st);
+  const credRevive = G.cont ? '' : `<button class="btn ghost" data-act="revive-cr" ${S.credits < rc ? 'disabled' : ''}>Revive · ${rc.toLocaleString()} credits</button>`;
   // Paid revive only for engaged players (run 4+, 2+ minutes played), never before the credits one, never after a pass.
   const paidRevive = G.cont || passed.has('revive') || !paidOffersOpen(S) ? '' : `<button class="btn buy" data-act="revive-buy">Revive · ${price(CATALOG.revive)}</button>`;
   showModal(`<div class="wreck">WRECKED</div><div class="big">${fmt(d.dist)}m</div>
@@ -826,9 +852,34 @@ function rollCrate() {
   const s = SK[studio.odds.roll(CRATE_TABLE).id];
   const dup = !!S.owned[s.id]; S.owned[s.id] = (S.owned[s.id] || 0) + 1; if (dup) S.credits += DUP_BACK; save(); return { s, dup };
 }
+const RAR_COL = { common: '#A08FC7', rare: '#22F0FF', epic: '#FFE45C', premium: '#FF2BD6', exclusive: '#7CFF6B' };
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
+/**
+ * Opens a crate: the pull is rolled and saved on the tap (closing mid-animation loses nothing), then the crate charges up
+ * with rays in the pull's rarity colour, bursts (flash, halves, shards) and hands over to the reveal.
+ */
+function crackCrate(b) {
+  const r = rollCrate(); refresh();
+  const st = b.closest('.cstage'), show = () => showPull(r.s, r.dup);
+  if (REDUCED_MOTION.matches || !st) { audio.crate(); show(); return; }
+  st.style.setProperty('--rc', RAR_COL[r.s.rar] || RAR_COL.common);
+  st.classList.add('charge'); buzz(12);
+  setTimeout(() => {
+    if (modal.hidden || !mcard.contains(st)) return;
+    audio.crate(); buzz([30, 30, 70]);
+    let sh = '';
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + Math.random() * 0.3, d = 80 + Math.random() * 80;
+      sh += `<i class="sh" style="--dx:${(Math.cos(a) * d).toFixed(0)}px;--dy:${(Math.sin(a) * d).toFixed(0)}px;--r:${(Math.random() * 540).toFixed(0)}deg"></i>`;
+    }
+    st.insertAdjacentHTML('beforeend', `<div class="half l">${CRATE_SVG}</div><div class="half r">${CRATE_SVG}</div><div class="flash"></div>${sh}`);
+    st.classList.add('pop');
+    setTimeout(() => { if (!modal.hidden && mcard.contains(st)) show(); }, 480);
+  }, 900);
+}
 function showPull(s, dup, label) {
   showModal(`<div class="eyebrow" style="color:var(--${s.rar === 'epic' ? 'volt' : s.rar === 'rare' ? 'cyan' : s.rar === 'premium' ? 'pink' : 'dim'})">${label || (dup ? 'Duplicate' : 'New skin')}</div>
-    <div class="reveal">${thumb(s.id, 150, false, 'class="spin"')}</div><h2>${s.name}</h2><div><span class="rar ${s.rar}">${s.rar}</span></div>
+    <div class="cstage shown" style="--rc:${RAR_COL[s.rar] || RAR_COL.common}"><div class="rays"></div><div class="reveal">${thumb(s.id, 150, false, 'class="spin"')}</div></div><h2>${s.name}</h2><div><span class="rar ${s.rar}">${s.rar}</span></div>
     <p class="muted">${dup ? `Already owned. +${DUP_BACK} credits back.` : 'Added to your locker.'}</p>
     <div class="col">${S.eq !== s.id ? `<button class="btn" data-act="equip" data-skin="${s.id}">Equip</button>` : ''}
       ${s.rar !== 'common' ? `<button class="btn buy" data-act="flex" data-skin="${s.id}">Make flex card</button>` : ''}
@@ -907,7 +958,7 @@ document.addEventListener('click', async (e) => {
       if (await buy('revive')) revive();
       else b.remove(); /* declined or suppressed: drop the paid option, no re-prompt */
       break;
-    case 'revive-cr': if (S.credits < REVIVE_CR) break; S.credits -= REVIVE_CR; save(); cred(); revive(); break;
+    case 'revive-cr': { const rc = reviveCost(G.stats); if (G.cont || S.credits < rc) break; S.credits -= rc; save(); cred(); revive(); break; }
     case 'retry': closeModal(); reset(); startRun(); break; // straight into a run: one tap from wreck to running
     case 'menu': closeModal(); reset(); studio.feedback.maybePrompt(); break;
     case 'close': closeModal(); break;
@@ -924,9 +975,8 @@ document.addEventListener('click', async (e) => {
       if (k === 'haptics' && S.settings.haptics) buzz(20);
       break; }
     case 'crate': if (!S.crates) { toast(`Crates are earned: on your 2nd run, then every ${CRATE_EVERY} runs`); break; }
-      showModal(`<div class="eyebrow">Neon Crate</div><button class="crate" data-act="crack" aria-label="Open the crate">${CRATE_SVG}</button><p class="muted">Tap to crack it open</p><p class="fine">Odds: ${oddsTxt()}</p>`); break;
-    case 'crack': if (!S.crates) break; S.crates--; S.opened++; save(); audio.crate(); b.classList.add('crack'); b.disabled = true;
-      setTimeout(() => { const r = rollCrate(); refresh(); showPull(r.s, r.dup); }, 480); break;
+      showModal(`<div class="eyebrow">Neon Crate</div><div class="cstage"><div class="rays"></div><button class="crate" data-act="crack" aria-label="Open the crate">${CRATE_SVG}</button></div><p class="muted">Tap to crack it open</p><p class="fine">Odds: ${oddsTxt()}</p>`); break;
+    case 'crack': if (!S.crates) break; S.crates--; S.opened++; save(); b.disabled = true; crackCrate(b); break;
     case 'buy': { const k = b.dataset.item; b.disabled = true;
       if (await buy(k)) {
         if (k === 'serpent') { S.owned.serpent = 1; save(); showPull(SK.serpent, false, 'Yours now'); }

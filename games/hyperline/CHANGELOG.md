@@ -2,6 +2,21 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.24.0 (2026-11-30)
+From a playtest by a player who got past 1,500m:
+- Opening a Neon Crate is an event now. The crate shakes harder and harder as light rays in the pull's rarity colour
+  build behind it, then bursts in a flash, splitting in two and throwing shards, before the skin is revealed against
+  the same rays. The odds stay on screen the whole time, and the pull is saved the moment you tap.
+- Less standing around. Two low-ceiling stretches never come back to back, so sector 2 never goes 3 seconds without
+  something to jump (it could go 3.6 s before).
+- The late game breathes. Past 1,500m the ground between obstacles grows to about 0.6 s (it was a flat 0.4 s, which at
+  top speed chained every jump straight into the next). Slot gates leave room to land after an early thread, and sweep
+  columns sit a beat further apart, so threading a gate late no longer drops you onto the next spikes. In bot tests from
+  1,500m, 27 of 40 runs now survive 1,100m (16 before), while the early game is as hard as it was.
+- A spike tucked right behind a block (hidden from the camera) now has a glowing warning marker above it.
+- Revives cost most of what the run has earned so far (at least 150 credits), so a long run's revive is a real choice.
+- Practice starts unlock only by reaching a sector in a full run from sector 1, not by practicing into it.
+- Each sector's new obstacle now arrives right at its banner, even with the wider late-game spacing.
 ## 0.23.10 (2026-11-29)
 - Hyperline no longer sends any anonymous play events during normal play; only ?perf device-test runs send their one frame-time event.
 - A new sector's first hazard gets one soft magenta outline pulse as it nears, so it reads sooner.

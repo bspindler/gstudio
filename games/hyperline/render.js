@@ -486,6 +486,19 @@ const STARS = Array.from({ length: 80 }, (_, i) => {
 });
 const hash = (i, k) => { const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
 
+/**
+ * The marker over a ground spike that a block just before it hides from the chase camera (course.js markLee): over each
+ * of the spike's two lanes, a tether up from its tip to a down-pointing warning triangle that floats well above the block
+ * line. Segment pairs, [x,y,z] each.
+ */
+export function leeMark(cx) {
+  const L = [], lo = 1.45, hi = 2.15, hw = 0.42;
+  for (const z of [-0.52, 0.52]) {
+    L.push(cx, 0.85, z, cx, lo, z, cx - hw, hi, z, cx + hw, hi, z, cx + hw, hi, z, cx, lo, z, cx, lo, z, cx - hw, hi, z);
+  }
+  return L;
+}
+
 export function cameraFor(st, W, H) {
   const rx = st.rx, f = st.flipT;
   const k = st.kick || 0; // camera spring: up on take-off, a dip on landing
@@ -632,6 +645,11 @@ export function drawScene(c, W, H, st) {
         const rise = o.f === undefined ? 1 : Math.max(0.02, Math.min(1, 1 - (o.f - st.runner.x) / 1.6));
         if (rise < 1) box(c, cam, o.x + 0.04, o.x + 0.76, 0, 0.04, -1, 1, pal.neon, 0.35, 1);
         for (const zz of [-0.52, 0.52]) mesh(c, cam, MESHES.pyramid, [o.x + 0.4, o.inv ? o.y - 0.4 * rise : o.y + 0.4 * rise, zz], [0.76, 0.8 * rise, 0.92], [o.inv ? Math.PI : 0, 0, 0], mixHex(pal.neon, '#12051F', 0.55), mixHex(pal.neon, '#12051F', 0.85), 1, false, pal.neon);
+        if (o.lee) {
+          const L = leeMark(o.x + 0.4);
+          c.beginPath(); for (let i = 0; i < L.length; i += 6) seg(c, cam, L.slice(i, i + 3), L.slice(i + 3, i + 6));
+          c.globalAlpha = fade * (0.8 + 0.2 * Math.sin(st.t * 9)); neon(c, pal.neon, 3.4);
+        }
       } }); break;
       case 'bar': dr.push({ z: depth(o.x + o.w, o.y + 0.6, 0), f: () => {
         c.globalAlpha = fade;

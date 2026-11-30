@@ -23,6 +23,13 @@ export function newRunStats(mode, start = 1) {
 export const sectorStart = (n) => (Math.max(1, Math.floor(n) || 1) - 1) * SECTOR_LEN;
 /** A run begun past sector 1 is practice: no BEST, ghost or missions; credits only for distance actually run. */
 export const isPractice = (s) => (s.from || 0) > 0;
+/**
+ * The furthest sector reached after a run hits sector `sec`. Only a full run (from sector 1) unlocks a practice start:
+ * practicing from sector 5 and getting to 6 does not open 6.
+ */
+export function farAfter(far, sec, start) {
+  return start === 1 ? Math.max(far, sec) : far;
+}
 /** The start sector a player may pick: 1 up to the furthest sector they have reached. */
 export function clampStart(n, far) {
   return Math.max(1, Math.min(Math.max(1, Math.floor(far) || 1), Math.floor(n) || 1));
@@ -61,6 +68,17 @@ export function applyEvent(s, ev) {
 
 export function runCredits(s) {
   return Math.floor(Math.max(0, s.dist - (s.from || 0)) / 5) + s.chipPts + s.near * NEAR_CR;
+}
+
+/* ---------- revives ---------- */
+
+/**
+ * Credits to revive: most of what the run has earned so far (REVIVE_SHARE), never under REVIVE_MIN, rounded up to 25.
+ * A flat price was less than a long run pays, so reviving was never a choice.
+ */
+export const REVIVE_MIN = 150, REVIVE_SHARE = 0.8;
+export function reviveCost(s) {
+  return Math.max(REVIVE_MIN, Math.ceil((runCredits(s) * REVIVE_SHARE) / 25) * 25);
 }
 
 /** Missions, roughly easy to hard. New ones roll in list order, so progression is predictable. */
