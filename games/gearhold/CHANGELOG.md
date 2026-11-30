@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.12.4 (2026-11-29)
+- Machines now give a quick tilt-and-shudder recoil when a shot hits them.
+
 ## 0.12.3 (2026-11-28)
 - Repair crystals now give off a slow, warm brass shimmer so they are easier to spot across a dim hall.
 

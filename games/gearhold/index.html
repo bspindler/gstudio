@@ -178,7 +178,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.3', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.4', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -531,7 +531,10 @@ function machineDraws(e, t, out) {
   const yaw = Math.PI / 2 - e.face;
   const dead = !!e.dead, mesh = MESH[e.golem ? 'n' : e.kind];
   const look = { tint: dead ? [0.3, 0.29, 0.32] : [1, 1, 1], flash: !dead && e.flash > 0 ? 1 : 0, emi: dead ? 0 : e.atk > 0 ? 1.9 : 1 };
-  const put = (m, model) => out.push({ mesh: m, model, ...look });
+  // Hit recoil: a brief visual tilt and shudder about the machine's feet (about 0.15 s). Draw only; no sim state changes.
+  const amp = !dead && e.recoil > 0 ? Math.min(1, e.recoil / 0.15) : 0;
+  const tilt = amp > 0 ? M4.mul(M4.trs(e.x, 0, e.y), M4.mul(M4.trs(0, 0, 0, 0, 0.14 * amp, 0.05 * amp * Math.sin(t * 70)), M4.trs(-e.x, 0, -e.y))) : null;
+  const put = (m, model) => out.push({ mesh: m, model: tilt ? M4.mul(tilt, model) : model, ...look });
   if (dead) {
     // wreck: squashed, tipped and turned
     const root = M4.trs(e.x, 0.02, e.y, yaw + e.spin, 0.25, 0.18, 1.05 * (e.mite ? 0.6 : 1), 0.32 * (e.mite ? 0.6 : 1), 1.05 * (e.mite ? 0.6 : 1));
@@ -866,7 +869,7 @@ function splitDrone(p) {
 }
 function damageEnemy(e, n) {
   if (e.dead) return;
-  e.hp -= n; e.flash = 0.08; e.awake = true;
+  e.hp -= n; e.flash = 0.08; e.awake = true; e.recoil = 0.15;
   if (e.hp > 0) { sfx.hit(); return; }
   e.dead = true;
   e.spin = rand(-0.6, 0.6);
@@ -1333,6 +1336,7 @@ function update(dt) {
   P.cd -= dt; P.flash -= dt; P.tracer -= dt; P.hitMark -= dt; P.recoil = Math.max(0, P.recoil - dt * 5);
   if (fireHeld && P.cd <= 0) fire();
   if (P.flash > 0) addLight(P.x + cx * 0.5, P.y + sy * 0.5, P.weapon ? 6 : 5.5, [1, 0.7, 0.35], P.weapon ? 1.6 : 1.4);
+  for (const e of enemies) if (e.recoil > 0) e.recoil -= dt;
   updateWorld(dt);
   if (mode !== 'play') return;
   updateEnemies(dt);
