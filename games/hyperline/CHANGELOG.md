@@ -2,6 +2,20 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.0 (2026-11-30)
+- Know why you crashed. The WRECKED screen names what got you and how your jump measured against its real take-off
+  window: "Slot gates · jumped 40 ms late", "no jump in time", "holding jump hopped you again", or "the jump before
+  left no way through". A timing bar shows the window and your take-off on it. The game replays the last second of
+  the run against the course to find the window, so the numbers are exact, not guessed.
+- Practice what killed you: when an obstacle from a sector you have reached ends your run, the death screen offers to
+  practice that sector.
+- Ranks past Apex. Your best run sets your rank: Rookie, Runner, Racer, Velocity, Apex (1,500m), then Overdrive
+  (2,000m), Hypercore (2,750m), Lightspeed (3,500m) and Legend (5,000m). The death screen shows your progress to the
+  next one and calls out a rank up.
+- Player card. The Locker's stats are now a player card: rank, best run, furthest sector, lifetime distance, best
+  chip streak, most near misses, and your nemesis (the obstacle that has ended the most runs). Make player card turns
+  it into an image to screenshot and share.
+
 ## 0.24.0 (2026-11-30)
 From a playtest by a player who got past 1,500m:
 - Opening a Neon Crate is an event now. The crate shakes harder and harder as light rays in the pull's rarity colour

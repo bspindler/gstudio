@@ -123,6 +123,36 @@ export function rollMission(seq, active) {
   return { id: MISSIONS[seq % n].id, seq: seq + 1 };
 }
 
+/* ---------- ranks and career record ---------- */
+
+/** Ranks by best full-run distance. Apex (1500m) unlocks the Apex suit; the ranks past it are the long game. */
+export const RANKS = [
+  { name: 'ROOKIE', at: 0 }, { name: 'RUNNER', at: 250 }, { name: 'RACER', at: 500 }, { name: 'VELOCITY', at: 1000 },
+  { name: 'APEX', at: 1500 }, { name: 'OVERDRIVE', at: 2000 }, { name: 'HYPERCORE', at: 2750 }, { name: 'LIGHTSPEED', at: 3500 },
+  { name: 'LEGEND', at: 5000 },
+];
+/** { i, rank, next (null at the top), k: progress from this rank to the next, 0-1 } for a best distance. */
+export function rankAt(best) {
+  let i = 0;
+  while (i + 1 < RANKS.length && best >= RANKS[i + 1].at) i++;
+  const rank = RANKS[i], next = RANKS[i + 1] || null;
+  return { i, rank, next, k: next ? Math.max(0, Math.min(1, (best - rank.at) / (next.at - rank.at))) : 1 };
+}
+
+/** A run folded into the career record: distance actually run, best chip streak and near misses, and what killed it. */
+export function foldRun(life, s, killer) {
+  const deaths = { ...life.deaths };
+  if (killer) deaths[killer] = (deaths[killer] || 0) + 1;
+  return { m: life.m + Math.floor(Math.max(0, s.dist - (s.from || 0))), streak: Math.max(life.streak, s.maxStreak),
+    near: Math.max(life.near, s.near), deaths };
+}
+/** The pattern that has ended the most runs: { id, n }, or null. */
+export function nemesis(life) {
+  let best = null;
+  for (const [id, n] of Object.entries(life.deaths)) if (!best || n > best.n) best = { id, n };
+  return best;
+}
+
 /* ---------- earned crates ---------- */
 
 /** A free Neon Crate on run 2 (a reward early in the first session), then on every 5th run. */
@@ -143,7 +173,8 @@ export function freshSave() {
   return { v: 3, credits: 150, owned: { volt: 1 }, eq: 'volt', trails: { classic: 1 }, trail: 'classic',
     best: 0, runs: 0, crates: 0, opened: 0, top: [], daily: { day: '', best: 0 },
     missions: ['chips25', 'dist300', 'near3'], missionSeq: 3,
-    settings: { sound: true, music: true, haptics: true, ghost: false, bigRunner: false }, mode: 'endless', far: 1, playS: 0, body: 'm', tone: 1 };
+    settings: { sound: true, music: true, haptics: true, ghost: false, bigRunner: false }, mode: 'endless', far: 1, playS: 0, body: 'm', tone: 1,
+    life: { m: 0, streak: 0, near: 0, deaths: {} } };
 }
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -194,5 +225,7 @@ export function migrateSave(raw) {
     body: s.body === 'f' ? 'f' : 'm',
     // Skin tone shown when an outfit has hair instead of a helmet: an index into gear3d.js SKIN_TONES (0-4).
     tone: Number.isInteger(s.tone) && s.tone >= 0 && s.tone <= 4 ? s.tone : 1,
+    // Career record: lifetime metres run, best chip streak and near misses in a run, and deaths by pattern.
+    life: { m: count(s.life?.m), streak: count(s.life?.streak), near: count(s.life?.near), deaths: counts(s.life?.deaths) },
   };
 }
