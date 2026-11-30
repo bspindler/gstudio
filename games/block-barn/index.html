@@ -536,7 +536,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.5', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.6', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1576,19 +1576,37 @@ function drowseAll() {
 }
 // After SLEEP_AFTER quiet ms at the sun's dusk the drowsy animals fully close their eyes; any tap (quietMs = 0) wakes them.
 const SLEEP_AFTER = 8000;
-let asleep = false;
+let asleep = false, lastSleepers = []; // lastSleepers: who was asleep when the last wake-up happened (for the morning stretch)
 function sleepSync() {
   const want = sunDusk && quietMs >= SLEEP_AFTER;
   if (want === asleep) return; // nothing to change: no DOM work on most ticks
   const on = want && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   asleep = want;
+  if (!on) lastSleepers = [...slotsEl.querySelectorAll('.animal.drowse.sleep')];
   slotsEl.querySelectorAll('.animal').forEach((a) => { if (a.classList.contains('sleep') !== on) a.classList.toggle('sleep', on); });
+}
+// Back to morning: animals that were fully asleep wake one by one, each with the slow dusk-stretch (eyes and body only,
+// no head part, no sound, no text), staggered 700ms apart. CSS only; skipped under reduced motion; no new tap zone.
+function wakeStretch(list) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  list.forEach((a, i) => {
+    const tok = (a._duskTok = (a._duskTok || 0) + 1);
+    setTimeout(() => {
+      if (a._duskTok !== tok || sunDusk || dusk || document.hidden) return;
+      restart(a, 'dusk-stretch');
+      setTimeout(() => { if (a._duskTok === tok) a.classList.remove('dusk-stretch'); }, 2800);
+    }, 500 + i * 700);
+  });
 }
 function tapSun() {
   sunDusk = !sunDusk;
+  // a tap wakes the sleepers (sleepSync, in tapAt) just before this runs, so they were remembered then
+  const sleepers = sunDusk ? [] : lastSleepers.filter((a) => a.isConnected);
+  lastSleepers = [];
   barnEl.classList.toggle('sun-on', sunDusk);
   drowseAll();
   sleepSync();
+  wakeStretch(sleepers);
 }
 function resetSun() {
   sunDusk = false;
