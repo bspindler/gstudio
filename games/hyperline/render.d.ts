@@ -9,6 +9,8 @@ export function createBloom(
 export const SECTOR_HUE: { deg: number; secs: number };
 export function hueShiftHex(hex: string, deg: number): string;
 export function sectorHueShift(x: number): number;
+export const SECTOR_PULSE: { secs: number };
+export function sectorPulse<T extends { t: string; x: number }>(objs: readonly T[], rcx: number): { o: T; a: number } | null;
 
 export function squashScale(q: number): { sx: number; sy: number };
 export const LIGHT_TRAIL_LIFE: number;

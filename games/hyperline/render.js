@@ -412,6 +412,26 @@ export function tickAlpha(ahead) {
   const far = Math.min(1, (TICK.reach - ahead) / TICK.fadeIn), near = Math.min(1, ahead / TICK.fadeOut);
   return TICK.max * far * near;
 }
+/** One magenta outline pulse on a new sector's first hazard (spike, bar, blade, gate) as it nears: a single
+ *  half-sine hump over the last `secs` seconds before it. Visual only; never in sector 0. */
+export const SECTOR_PULSE = { secs: 1.2 };
+const PULSE_KINDS = { spike: 1, bar: 1, blade: 1, gate: 1 };
+export function sectorPulse(objs, rcx) {
+  let seen = -1; // objs are sorted by x, so the first hazard met in a sector is its first
+  for (const o of objs) {
+    if (o.x > rcx + 400) break;
+    if (!PULSE_KINDS[o.t]) continue;
+    const i = sectorAt(o.x);
+    if (i === seen) continue;
+    seen = i;
+    if (i <= 0) continue;
+    const reach = speedAt(o.x) * SECTOR_PULSE.secs, d = o.x - rcx;
+    if (d <= 0 || d >= reach) continue;
+    return { o, a: Math.sin(Math.PI * (1 - d / reach)) };
+  }
+  return null;
+}
+
 export function takeoffTicks(objs, rcx) {
   const out = [];
   for (const o of objs) {

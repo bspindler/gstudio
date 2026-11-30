@@ -4,6 +4,7 @@ Newest first. Each version matches `version` in `game.yaml` and the `createStudi
 
 ## 0.23.10 (2026-11-29)
 - Hyperline no longer sends any anonymous play events during normal play; only ?perf device-test runs send their one frame-time event.
+- A new sector's first hazard gets one soft magenta outline pulse as it nears, so it reads sooner.
 
 ## 0.23.9 (2026-11-27)
 - A near miss now flashes a quick magenta streak down the screen edges and adds a soft whoosh.

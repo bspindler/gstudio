@@ -13,7 +13,7 @@ import { bladeX, pitEnd } from './lib/course.js';
 import { bestMarkShimmer } from './lib/ghost.js';
 import { MESHES } from './lib/proj.js';
 import { BAR_H, CEIL_Y, GRAV, JV, PS, sectorAt, speedAt } from './lib/world.js';
-import { cameraFor, hueShiftHex, lightTrailAlpha, mixHex, paletteAt, sectorHueShift, shardAlpha, skinColors, squashScale, takeoffTicks } from './render.js';
+import { cameraFor, hueShiftHex, lightTrailAlpha, mixHex, paletteAt, sectorHueShift, sectorPulse, shardAlpha, skinColors, squashScale, takeoffTicks } from './render.js';
 
 export const BLOOM3D = { strength: 0.7, radius: 0.45, threshold: 0.68 };
 /** Colour meaning (docs/hyperline/style-guide.md): safe is cyan, hazards magenta (static) or red (live), rewards gold. */
@@ -660,11 +660,21 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
     // take-off ticks
     if (!r.flip) { const L = []; let al = 0; for (const k of takeoffTicks(objs, rcx)) { L.push(k.x, 0.006, -TZ * 0.8, k.x, 0.006, TZ * 0.8); al = Math.max(al, k.a); } segs(L, SAFE, 1.6, al); }
 
+    // a new sector's first hazard: one magenta outline pulse as it nears (visual only)
+    const pulse = st.reduced ? null : sectorPulse(objs, rcx);
+
     // objects
     for (const o of objs) {
       if (o.x > far) break;
       const w = o.w || 0.8;
       if (o.x + w < rx - 6) continue;
+      if (pulse && pulse.o === o) {
+        const y0 = o.t === 'spike' ? (o.inv ? o.y - 0.8 : o.y) : o.t === 'bar' ? o.y : 0;
+        const y1 = o.t === 'spike' ? (o.inv ? o.y : o.y + 0.8) : o.t === 'bar' ? o.y + BAR_H : o.t === 'gate' ? o.h + 1.4 : o.h + 4;
+        const x1 = o.x + (o.t === 'spike' ? 0.8 : w), z = o.t === 'spike' ? 1 : 1.3;
+        segs([o.x, y0, -z, x1, y0, -z, x1, y0, -z, x1, y1, -z, x1, y1, -z, o.x, y1, -z, o.x, y1, -z, o.x, y0, -z,
+          o.x, y0, z, x1, y0, z, x1, y0, z, x1, y1, z, x1, y1, z, o.x, y1, z, o.x, y1, z, o.x, y0, z], HAZ, 3.4, pulse.a);
+      }
       switch (o.t) {
         case 'block': {
           const bx = blockX(o, r.x);
