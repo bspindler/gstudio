@@ -286,6 +286,10 @@ const SPECIAL = {
     { tide: T(4, 3, 'right'),
       intro: 'A sea-turtle pool! Its flippers leave long sand trails behind it: clear pals next to the sand to sweep it away, and fill the kelp goal too. The tide drains sideways to the right, so pals slide with it.' }),
     pool: poolOf(34) },
+  35: { ...L(35, 13, 5, [RESCUE(1), LITTER],
+    ['ll.x.ll', 'l.....l', '.......', '...B...', '.......', 'x.....x', 'x.x.x.x', 'x.x.x.x'],
+    { intro: 'A crab pool! Its two claw tips are full of litter, and a pal is bubbled in its body: clear pals next to the bubble twice to set it free. There is no tide here, so pals always sink down.' }),
+    pool: poolOf(35) },
 };
 /** The highest hand-built level; the Hal scorer's default range follows it. */
 export const LAST_HAND_LEVEL = Math.max(AUTHORED.length, ...Object.keys(SPECIAL).map(Number));

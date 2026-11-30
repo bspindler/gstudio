@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.18.0 (2026-12-05)
+- New level 35: a crab-shaped pool with litter in both claw tips, a bubbled pal in the body and a tide pulling downward.
+
 ## 0.17.5 (2026-12-05)
 - Picking a booster now shows a soft pearly outline on the tiles it would affect before you tap again to use it.
 
