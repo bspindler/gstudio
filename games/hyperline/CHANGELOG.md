@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.23.10 (2026-11-29)
+- Hyperline no longer sends any anonymous play events during normal play; only ?perf device-test runs send their one frame-time event.
+
 ## 0.23.9 (2026-11-27)
 - A near miss now flashes a quick magenta streak down the screen edges and adds a soft whoosh.
 
