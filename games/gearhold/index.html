@@ -173,12 +173,13 @@ import { buildGuns, gunTriangles } from './gun3d.js';
 import { spawnYaw } from './spawn.js';
 import { attackGlint } from './glint.js';
 import { hitArcLife, hitArcOpacity } from './hitarc.js';
+import { spawnGears, gearPose, stepGears } from './gears.js';
 import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.4', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.5', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -373,6 +374,7 @@ function applyCheckpoint(cp) {
 
 // ---------- graphics resources ----------
 const MESH = {}, ITEM_MESH = {}, DOOR_MESH = {};
+let gearFx = []; // tumbling brass gears from wrecked machines (draw only)
 let GUNS = [], G = null;
 if (R3) {
   const m = buildMachines();
@@ -592,6 +594,10 @@ function render(now) {
     draws.push({ mesh: ITEM_MESH[it.kind], model: M4.trs(it.x, it.kind === 'k' ? 0.3 + bob : bob, it.y, t * 1.6 + it.phase) });
   }
   for (const e of enemies) machineDraws(e, t, draws);
+  for (const d of gearFx) {
+    const p = gearPose(d.g, d.age);
+    if (p) draws.push({ mesh: ITEM_MESH.gear, model: M4.trs(p.x, p.z, p.y, p.spin, p.tilt, p.tilt * 0.5, p.scale, p.scale, p.scale), tint: [1, 1, 1], flash: 0, emi: 0 });
+  }
   R3.shadows(draws);
   R3.sky(t);
   draws.push({ mesh: G.scenery, model: I4 });
@@ -873,6 +879,7 @@ function damageEnemy(e, n) {
   if (e.hp > 0) { sfx.hit(); return; }
   e.dead = true;
   e.spin = rand(-0.6, 0.6);
+  if (!e.prop) for (const g of spawnGears(e.x, e.y, !!(e.golem || e.kind === 'b'))) gearFx.push({ g, age: 0 });
   e.smokeT = e.prop ? 3 : 5;
   if (!e.prop) kills += 1;
   sfx.boom();
@@ -1337,6 +1344,7 @@ function update(dt) {
   if (fireHeld && P.cd <= 0) fire();
   if (P.flash > 0) addLight(P.x + cx * 0.5, P.y + sy * 0.5, P.weapon ? 6 : 5.5, [1, 0.7, 0.35], P.weapon ? 1.6 : 1.4);
   for (const e of enemies) if (e.recoil > 0) e.recoil -= dt;
+  gearFx = stepGears(gearFx, dt);
   updateWorld(dt);
   if (mode !== 'play') return;
   updateEnemies(dt);

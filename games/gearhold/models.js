@@ -372,6 +372,12 @@ export function buildItems(mood) {
   for (const x of [-0.03, 0.03]) w.cyl([x, 0.1, 0.08], [x, 0.1, 0.38], 0.028, 0.028, 10, [0.7, 0.73, 0.77]);
   w.obox([0, 0.0, -0.1], X, [0.03, 0.07, 0.03], PAL.brass);
   I.w = w.data();
+  // A small flat brass gear (axis up) for the debris of a destroyed machine. Not emissive.
+  const g = builder();
+  g.cyl([0, -0.015, 0], [0, 0.015, 0], 0.07, 0.07, 10, PAL.brassDark);
+  for (let i = 0; i < 8; i++) { const t = (i / 8) * Math.PI * 2; g.obox([Math.cos(t) * 0.08, 0, Math.sin(t) * 0.08], [[Math.cos(t), 0, Math.sin(t)], [0, 1, 0], [-Math.sin(t), 0, Math.cos(t)]], [0.022, 0.015, 0.02], PAL.brass); }
+  g.cyl([0, -0.017, 0], [0, 0.017, 0], 0.025, 0.025, 8, PAL.conduit);
+  I.gear = g.data();
   return I;
 }
 
