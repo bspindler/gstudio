@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.7 (2026-11-30)
+- A dragged animal now leaves faint hoofprints in the hay that slowly fade away.
+
 ## 0.11.6 (2026-11-29)
 - When you tap the sun back to morning, the sleeping barn animals now wake with a slow, staggered stretch, one after another.
 

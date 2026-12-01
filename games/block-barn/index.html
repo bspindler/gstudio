@@ -383,6 +383,11 @@
     opacity: 0; animation: wisp 1.05s ease-out forwards; }
   @keyframes wisp { 0% { transform: translate(0, 4px) scale(.6); opacity: 0; } 25% { opacity: .65; }
     100% { transform: translate(var(--wx), -34px) rotate(var(--wr)) scale(1.1); opacity: 0; } }
+  /* a dragged animal leaves soft, low-contrast hoofprints in the hay along its trot; each fades over about 2s (code-drawn,
+     no sound, no text, no flashing, no tap zone; skipped under reduced motion) */
+  .hoof { position: absolute; width: 9px; height: 6px; margin: -3px 0 0 -4px; border-radius: 50%; background: rgba(140, 100, 40, .3);
+    opacity: 0; animation: hoof 2.1s ease-out forwards; }
+  @keyframes hoof { 0% { opacity: 0; } 12% { opacity: .55; } 100% { opacity: 0; } }
   .falling { position: absolute; animation: fall 1.3s cubic-bezier(.4,0,.6,1) forwards; }
   /* each block lands, then gives one small eased bounce (up slowing, down speeding) as it settles */
   @keyframes fall { 0% { transform: none; } 45% { transform: translate(calc(var(--dx) * .7), var(--dy)) rotate(var(--rot)); animation-timing-function: cubic-bezier(.2,.6,.4,1); }
@@ -536,7 +541,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.6', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.7', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1117,9 +1122,26 @@ function trotAnimal(l, targetX) {
   a.style.setProperty('--dx', `${cur + (want - (r.left + r.width / 2))}px`);
   a.classList.remove('yawn', 'sway', 'oh', 'look', 'nuz');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    hoofprints(r, want);
     restart(a, 'trot');
     setTimeout(() => a.classList.remove('trot'), 2500);
     welcomeHome(l, 2300);
+  }
+}
+// Faint hoofprints along the trot's path, laid in step with the walk (r = the animal's box before it moves).
+function hoofprints(r, wantX) {
+  const o = fx.getBoundingClientRect();
+  const x0 = r.left + r.width / 2, dist = wantX - x0;
+  const n = Math.min(14, Math.max(2, Math.round(Math.abs(dist) / 22)));
+  const y = r.bottom - o.top - 4;
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('div');
+    p.className = 'hoof';
+    p.style.left = `${x0 + dist * (i + 0.5) / n - o.left}px`;
+    p.style.top = `${y + (i % 2 ? 3 : -3)}px`;
+    p.style.animationDelay = `${(i / n) * 1.7}s`;
+    fx.append(p);
+    setTimeout(() => p.remove(), 4000);
   }
 }
 // Once an animal has trotted home, its own block gives one slow, small wobble. CSS only, never under reduced motion;
