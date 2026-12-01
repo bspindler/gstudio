@@ -302,7 +302,7 @@ import { kick, KICK_JUMP, kickLand, landPitch, nearChain, SLOWMO, springStep } f
 // The version is written once, in createStudio below (Hal's release bump edits that literal and game.yaml);
 // Settings shows the same string, read back from the options when the SDK takes the endpoint.
 let VERSION = '';
-const studio = createStudio({ game: 'hyperline', version: '0.25.0', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
+const studio = createStudio({ game: 'hyperline', version: '0.25.1', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
 const $ = (id) => document.getElementById(id);
 const audio = createAudio({ phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches });
 // The music follows course time at the runner's centre (where take-offs are measured), so its beats are the track's.

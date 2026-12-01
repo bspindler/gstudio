@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.1 (2026-11-30)
+- Sector intro obstacles in Crumble, Riser and Drop bite a little more again, so each new sector asks for a real tap.
+
 ## 0.25.0 (2026-11-30)
 - Know why you crashed. The WRECKED screen names what got you and how your jump measured against its real take-off
   window: "Slot gates · jumped 40 ms late", "no jump in time", "holding jump hopped you again", or "the jump before

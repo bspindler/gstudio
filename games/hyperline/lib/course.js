@@ -241,7 +241,7 @@ export const PATTERNS = [
   // and when it falls away, so the renderer can warn the player. Solid track between holes fits any landing.
   { id: 'crumble', sector: 9, weight: (s) => (s === 9 ? 2.6 : 1.2),
     build(x, d, r, intro) {
-      const v = speedAt(x + 4), rg = range(x + 4), hw = rg * ((intro ? 0.74 : 0.36) + r() * 0.06), gp = rg * 0.7;
+      const v = speedAt(x + 4), rg = range(x + 4), hw = rg * ((intro ? 0.8 : 0.36) + r() * 0.06), gp = rg * 0.7;
       const n = 2 + (d > 0.5 && r() < 0.4 ? 1 : 0), o = [];
       let hx = x + 1;
       for (let i = 0; i < n; i++) {
@@ -278,7 +278,7 @@ export const PATTERNS = [
   // jump before the edge. The pit is as wide as it can be while the take-off window stays at `want` seconds.
   { id: 'riser', sector: 11, weight: (s) => (s === 11 ? 2.6 : 1.1),
     build(x, d, r, intro) {
-      const v = speedAt(x + 6), lead = range(x) * 0.6, bx = x + lead, bw = 2 + r() * 0.8, want = intro ? 0.075 : 0.09;
+      const v = speedAt(x + 6), lead = range(x) * 0.6, bx = x + lead, bw = 2 + r() * 0.8, want = intro ? 0.05 : 0.09;
       const pw = 0.34 + v * (RISER_REACH - want), ex = bx + bw;
       const o = [
         { t: 'block', x: bx, w: bw, h: 1 },
@@ -312,7 +312,7 @@ export const PATTERNS = [
   // take-off window (the last `want` seconds before the edge) still clears its far end.
   { id: 'drop', sector: 13, weight: (s) => (s === 13 ? 1.8 : 0.9),
     build(x, d, r, intro) {
-      const v = speedAt(x + 6), lead = range(x) * 0.6, bx = x + lead, bw = 3 + r() * 0.8, want = intro ? 0.06 : 0.08;
+      const v = speedAt(x + 6), lead = range(x) * 0.6, bx = x + lead, bw = 3 + r() * 0.8, want = intro ? 0.015 : 0.08;
       const ex = bx + bw, sx = ex + 0.5, farEnd = ex - 0.06 + v * (DROP_TOP - want) - 0.44; // last spike's start
       const n = Math.max(3, Math.floor((farEnd - sx) / SW) + 1);
       const o = [{ t: 'block', x: bx, w: bw, h: 1 }, { t: 'chip', x: bx + bw / 2, y: 1.7 }];
