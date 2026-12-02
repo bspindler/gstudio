@@ -11,6 +11,13 @@ describe('block-barn: an animal dropped on another rides piggyback, then hops of
     expect(fn).toMatch(/translate: P\(0, 0\) \}/);
     expect(fn).not.toMatch(/--dx|tower|floor\[/);
   });
+  it('sways the stacked pair together with a small rotate only', () => {
+    expect(fn).toMatch(/r\.animate\(lean/);
+    expect(fn).toMatch(/h\.animate\(lean/);
+    const angles = [...fn.matchAll(/rotate: '(-?[\d.]+)deg'/g)].map((m) => Math.abs(Number(m[1])));
+    expect(angles.length).toBeGreaterThan(2);
+    expect(Math.max(...angles)).toBeLessThanOrEqual(2);
+  });
   it('does nothing under reduced motion and is not stacked while running', () => {
     expect(fn).toMatch(/prefers-reduced-motion: reduce/);
     expect(fn).toMatch(/playState === 'running'/);

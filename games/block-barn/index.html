@@ -541,7 +541,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.7', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.8', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1195,6 +1195,16 @@ function rideAnimal(rl, hl) {
     { translate: P(walk, 0), offset: 0.78, easing: ease },
     { translate: P(0, 0) },
   ], { duration: RIDE_MS });
+  // while the rider sits on the back (the carry), the stacked pair leans slowly left and right together as one unit
+  const lean = [
+    { rotate: '0deg', offset: 0.2, easing: ease },
+    { rotate: '-1.4deg', offset: 0.3, easing: ease },
+    { rotate: '1.4deg', offset: 0.43, easing: ease },
+    { rotate: '-1.2deg', offset: 0.55, easing: ease },
+    { rotate: '0deg', offset: 0.66 },
+  ];
+  r.animate(lean, { duration: RIDE_MS });
+  h.animate(lean, { duration: RIDE_MS });
   r._ride.finished.then(() => { slot.style.zIndex = prevZ; welcomeHome(rl, 0); }, () => { slot.style.zIndex = prevZ; });
   return true;
 }
