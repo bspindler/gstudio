@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.17.2 (2026-12-01)
+- The Moves counter now turns a soft coral when 3 or fewer moves remain, with no pulsing.
+
 ## 0.17.1 (2026-11-30)
 - Clearing the last goal sends a slow, soft bloom ripple through the reef flowers beneath the board.
 
