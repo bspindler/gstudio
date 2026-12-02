@@ -69,6 +69,9 @@
   #needle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -10px 0 0 -3px; border-left: 3px solid transparent; border-right: 3px solid transparent; border-bottom: 10px solid #ffd27a; transform-origin: 3px 10px; }
   #compass::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #b8812a; }
   #key { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, #3a2405 28%, #ffc53d 30%, #ffc53d 62%, transparent 64%); filter: drop-shadow(0 0 6px rgba(255,190,60,.8)); }
+  #key.spin { animation: keyspin .6s cubic-bezier(.2,.7,.3,1) 1; }
+  @keyframes keyspin { from { transform: rotate(-360deg) scale(.15); opacity: 0; } 70% { opacity: 1; } to { transform: rotate(0) scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #key.spin { animation: none; } }
   .btns { display: flex; gap: 6px; pointer-events: auto; }
   .btns button {
     font: inherit; font-size: 12px; color: var(--text); background: var(--glass); border: 1px solid var(--edge);
@@ -179,7 +182,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.5', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.6', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -1167,7 +1170,7 @@ function updateWorld(dt) {
     else if (it.kind === 'k') { P.key = true; say('Gear key. Locked doors will open now. Checkpoint saved.'); }
     else if (it.kind === 'w') { P.scatter = true; P.weapon = 1; P.shells = Math.min(50, P.shells + 8); say(coarse ? 'Scatter cannon! Tap SWAP to switch.' : 'Scatter cannon! Press 1 / 2 to switch.'); }
     items.splice(i, 1); sfx.pickup(); glowFx = 1;
-    if (it.kind === 'k') { keyFx = 1; sfx.keyChime(); saveCheckpoint(); }
+    if (it.kind === 'k') { keyFx = 1; sfx.keyChime(); saveCheckpoint(); $('key').classList.add('spin'); }
   }
 
   // Gear presses: a steady beat. Standing on a plate as it slams costs a little integrity, once per slam.
@@ -1265,6 +1268,7 @@ function updateHud() {
   $('wname').textContent = P.weapon ? 'Scatter cannon' : 'Hand cannon';
   $('ammo').textContent = P.weapon ? String(P.shells) : '∞';
   $('key').hidden = !P.key;
+  if (!P.key) $('key').classList.remove('spin');
   $('lvl').textContent = `${level + 1} · ${LEVELS[level].name}`;
   $('kills').textContent = `${kills} / ${foes}`;
 }
