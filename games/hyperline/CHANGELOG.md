@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.2 (2026-12-01)
+- Ranking up now gets a brief cyan light sweep and a short synth chime on the WRECKED screen.
+
 ## 0.25.1 (2026-11-30)
 - Sector intro obstacles in Crumble, Riser and Drop bite a little more again, so each new sector asks for a real tap.
 

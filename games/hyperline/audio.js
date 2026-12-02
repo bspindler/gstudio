@@ -244,6 +244,8 @@ export function createAudio(opts = {}) {
     },
     sector() { if (!play('sector', { vol: 0.7 })) { const c = ensure(); if (c) [0, 4, 7, 12].forEach((n, i) => tone(523 * 2 ** (n / 12), 0.35, { type: 'triangle', vol: 0.1, at: c.currentTime + i * 0.07 })); } },
     mission() { if (!play('mission', { vol: 0.8 })) tone(659, 0.22, { type: 'square', vol: 0.06 }); },
+    /** Rank-up on the WRECKED card: a short soft synth chime (two rising notes), synthesised so it needs no sample. */
+    rankUp() { const c = ensure(); if (!c) return; [0, 7, 12].forEach((n, i) => tone(784 * 2 ** (n / 12), 0.32, { type: 'triangle', vol: 0.07, at: c.currentTime + 0.12 + i * 0.09 })); },
     streak() { play('streak', { vol: 0.6 }); },
     gate() { play('gate', { vol: 0.5 }); },
     revive() { play('revive', { vol: 0.8 }); },

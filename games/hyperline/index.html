@@ -169,6 +169,9 @@ h3{margin:0;font-size:16px;font-weight:700;letter-spacing:.12em;text-transform:u
 .mcard .col{display:flex;flex-direction:column;gap:8px}
 .wreck{font-family:var(--display);font-size:34px;font-weight:400;color:var(--pink);text-shadow:0 0 8px var(--pink),0 0 24px rgba(255,43,214,.6);margin:0;line-height:1.1}
 .big{font-weight:700;font-size:48px;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 0 12px var(--cyan)}
+.rankup{position:relative;overflow:hidden;padding:2px 10px}
+.rankup::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(100deg,transparent,rgba(34,240,255,.55),transparent);transform:translateX(-120%);animation:rksweep .9s ease-out .15s 1 forwards;pointer-events:none}
+@keyframes rksweep{to{transform:translateX(280%)}}
 .newbest{color:var(--volt);font-weight:700;letter-spacing:.16em;text-shadow:0 0 10px var(--volt)}
 .brk{display:grid;grid-template-columns:1fr auto;gap:4px 12px;text-align:left;font-size:13px;font-weight:600;color:var(--dim);background:var(--void);border:1px solid var(--edge);border-radius:12px;padding:10px 12px;font-variant-numeric:tabular-nums}
 .brk b{color:var(--volt);text-align:right}
@@ -302,7 +305,7 @@ import { kick, KICK_JUMP, kickLand, landPitch, nearChain, SLOWMO, springStep } f
 // The version is written once, in createStudio below (Hal's release bump edits that literal and game.yaml);
 // Settings shows the same string, read back from the options when the SDK takes the endpoint.
 let VERSION = '';
-const studio = createStudio({ game: 'hyperline', version: '0.25.1', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
+const studio = createStudio({ game: 'hyperline', version: '0.25.2', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
 const $ = (id) => document.getElementById(id);
 const audio = createAudio({ phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches });
 // The music follows course time at the runner's centre (where take-offs are measured), so its beats are the track's.
@@ -746,7 +749,7 @@ function deathScreen(d) {
       : `<p class="muted">${daily ? 'Daily best' : 'Best'} ${fmt(d.prevBest)}m${gap > 0 && gap <= 80 ? ` · ${gap}m short` : ''}</p>`}
     ${whyHtml(G.why)}
     <button class="btn retry" data-act="retry">Run again</button>
-    ${d.rankUp ? `<div class="newbest">RANK UP · ${d.rankUp}</div>` : ''}
+    ${d.rankUp ? `<div class="newbest rankup">RANK UP · ${d.rankUp}</div>` : ''}
     ${practice || daily ? '' : rankRow()}
     ${d.done.map((m) => `<div class="mis done"><span>✓ ${m.text}</span><span class="rw"><span class="dia"></span>${m.reward}</span></div>`).join('')}
     ${d.crate ? '<div class="newbest">NEON CRATE EARNED</div>' : ''}
@@ -769,6 +772,7 @@ function deathScreen(d) {
     ${daily ? `<p class="fine">Same course for everyone today. A new one starts at 00:00 UTC (in ${untilReset()}).</p>` : ''}
     </details>`);
   deathUpAt = performance.now();
+  if (d.rankUp) audio.rankUp();
 }
 // One tap or Space anywhere on the game-over card (buttons and the details row keep their own jobs) runs again from the same start.
 // A short guard keeps a mashed jump from skipping the card the instant it appears.
