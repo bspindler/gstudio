@@ -910,6 +910,7 @@ function damageEnemy(e, n) {
     if (dp < 2.6) hurt(Math.round(48 * (1 - dp / 2.6)), false, e.x, e.y);
   }
 }
+let lastBuzz = -Infinity;
 function hurt(n, unseen, sx, sy) {
   if (mode !== 'play' || n <= 0) return;
   if (sx !== undefined) {
@@ -928,6 +929,13 @@ function hurt(n, unseen, sx, sy) {
   hurtFx = Math.min(1, hurtFx + n / 22);
   shake = Math.max(shake, Math.min(0.6, n / 30));
   sfx.hurt();
+  try { // short haptic pulse, at most once per 250 ms; skipped where unsupported
+    const nowMs = performance.now();
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && (!(nowMs - lastBuzz < 250))) {
+      lastBuzz = nowMs;
+      navigator.vibrate(30);
+    }
+  } catch (_) { /* ignore */ }
   if (P.hp <= 0) { sfx.die(); endLevel('lose'); }
 }
 // A shot is a ray from the eye along the crosshair: angle `ang` sideways and slope `slope` up or down.

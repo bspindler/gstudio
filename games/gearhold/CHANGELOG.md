@@ -4,6 +4,7 @@ Newest first. Each version matches `version` in `game.yaml` and the `createStudi
 
 ## 0.12.7 (2026-12-02)
 - Walking through the halls now makes soft brass clockwork footstep ticks in time with the head bob.
+- Taking a hit now gives a short phone vibration pulse where the device supports it.
 
 ## 0.12.6 (2026-12-01)
 - Picking up a gear key now spins a small brass key icon into the HUD.
