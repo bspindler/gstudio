@@ -294,10 +294,12 @@ export const PATTERNS = [
   // take-off window is wide; the second opens a beat after any landing from the first and is as narrow as `want`.
   { id: 'stagger', sector: 12, weight: (s) => (s === 12 ? 1.8 : 0.9),
     build(x, d, r, intro) {
-      const v = speedAt(x + 6), want = intro ? 0.15 : 0.18, w1 = 0.28 + r() * 0.04;
+      const v = speedAt(x + 6), want = intro ? 0.08 : 0.18, w1 = 0.28 + r() * 0.04;
       const cw1 = (T2 - T1 - w1) * v - 0.08, cw2 = (T2 - T1 - want) * v - 0.08; // cluster widths: first spike start to last spike end
       const hi1 = -0.44 - T1 * v;
-      const lo2 = hi1 + (AIR + 0.05) * v;
+      // In the intro the second window opens from a mid-window landing (a late first jump lands inside it and must
+      // jump at once); later sectors keep the beat after the latest landing.
+      const lo2 = hi1 + (AIR + (intro ? -0.05 : 0.05)) * v;
       const sx2 = lo2 - cw2 + 0.36 + T2 * v, ax = x + 1, bx = ax + sx2;
       const o = [
         { t: 'spike', x: ax, y: 0, inv: false }, { t: 'spike', x: ax + cw1 - SW, y: 0, inv: false },
