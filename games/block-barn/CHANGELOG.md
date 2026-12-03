@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.9 (2026-12-02)
+- Sleeping animals at dusk now breathe out a tiny, soft bubble that drifts up and fades; any tap wakes them and clears it.
+
 ## 0.11.8 (2026-12-01)
 - Animals riding piggyback now lean gently side to side together as one slow, sleepy unit.
 

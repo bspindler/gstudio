@@ -16,6 +16,12 @@ describe('block-barn: idle animals sleep at the sun dusk', () => {
     expect(html).toMatch(/\.animal\.drowse\.sleep \.art \{ animation-duration: 11s/);
     expect(html).toMatch(/\.animal\.drowse\.sleep \.art \{ animation: none/);
   });
+  it('sleepers breathe out a soft code-drawn bubble that exists only while asleep, off under reduced motion', () => {
+    expect(html).toMatch(/\.animal\.drowse\.sleep::after \{ content: ""[^}]*animation: sleep-bubble 6s/);
+    expect(html).not.toMatch(/\.animal::after|\.animal\.drowse::after/);
+    expect(html).toMatch(/@keyframes sleep-bubble/);
+    expect(html).toMatch(/\.animal\.drowse\.sleep::after \{ animation: none; display: none/);
+  });
   it('a tap wakes them before it answers', () => {
     const tap = html.slice(html.indexOf('function tapAt('), html.indexOf('function tapAt(') + 200);
     expect(tap.indexOf('quietMs = 0')).toBeLessThan(tap.indexOf('sleepSync()'));
