@@ -100,6 +100,9 @@ button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 .fx{pointer-events:none}
 .tile{position:absolute;left:0;top:0;width:calc(100% / 7);height:calc(100% / 8);padding:.7%;border:0;background:none;cursor:pointer;transition:transform .32s cubic-bezier(.3,1.32,.55,1);touch-action:none;user-select:none;-webkit-user-select:none}
 .tile.now{transition:none}
+.tile.swirl .tl{animation:tideswirl .7s ease-in-out}
+@keyframes tideswirl{0%{transform:translate(0,0) rotate(0) scale(1)}50%{transform:translate(var(--sx,0),var(--sy,0)) rotate(180deg) scale(.82)}100%{transform:translate(0,0) rotate(360deg) scale(1)}}
+@media (prefers-reduced-motion:reduce){.tile.swirl .tl{animation:none}}
 .tl{display:block;width:100%;height:100%;transition:transform .12s}
 .tl svg,.ice svg{width:100%;height:100%;display:block;overflow:visible;pointer-events:none}
 .ice{position:absolute;inset:1%;pointer-events:none}
@@ -643,7 +646,7 @@ import { BOOSTERS, DECOR, addPal, bankShell, buyBoosters, useBooster, buyDecor, 
 import { FIELD_NOTES, PAL_HOME, POOL_SIZE, STAGES, claimThriving, continueAt, didYouKnow, homeScenery, initReef, pendingThriving,
   poolInfo, poolOf, poolProgress, reefPools, residents, takeStageUps } from './reef.js';
 
-const studio = createStudio({ game: 'tidepool-pals', version: '0.17.2', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
+const studio = createStudio({ game: 'tidepool-pals', version: '0.17.3', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
 /** Game-specific events ride on the SDK's 'custom' event (the ingest accepts a fixed list of names). */
 const ev = (event, props = {}) => studio.track('custom', { event, ...props });
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1596,8 +1599,26 @@ function check() {
   if (lvl.snap) { goalStatus(lvl.def, lvl.prog).forEach((g, i) => { lvl.best[i] = Math.max(lvl.best[i], g.got - lvl.snap[i]); }); lvl.snap = null; }
   if (goalsMet(lvl.def, lvl.prog)) { lvl.over = true; bloomWave(); setTimeout(win, 380); return; }
   if (lvl.moves <= 0) { outOfMoves(); return; }
-  if (!hasMoves(grid)) { shuffle(grid, rng, lvl.def.colors, newId); render(); toast('No matches left, so the tide reshuffled the pool'); }
+  if (!hasMoves(grid)) { reshuffle(); return; }
   armIdle();
+}
+/** No moves left: the pals drift on one slow, soft swirl (about 0.7s), the new colours settle in mid-swirl, then the toast shows. */
+function reshuffle() {
+  const L = lvl, say = () => toast('No matches left, so the tide reshuffled the pool');
+  if (!motion()) { shuffle(grid, rng, L.def.colors, newId); render(); say(); armIdle(); return; }
+  busy = true; clearHint();
+  const list = [...els.values()].filter((el) => !el._dying);
+  list.forEach((el) => {
+    const a = Math.random() * Math.PI * 2, d = 30 + Math.random() * 30;
+    el.style.setProperty('--sx', (Math.cos(a) * d).toFixed(0) + '%'); el.style.setProperty('--sy', (Math.sin(a) * d).toFixed(0) + '%');
+    el.classList.add('swirl');
+  });
+  setTimeout(() => { if (lvl === L && !L.over) { shuffle(grid, rng, L.def.colors, newId); render(); } }, 330);
+  setTimeout(() => {
+    list.forEach((el) => { el.classList.remove('swirl'); el.style.removeProperty('--sx'); el.style.removeProperty('--sy'); });
+    if (lvl !== L || L.over) return;
+    busy = false; say(); armIdle();
+  }, 700);
 }
 
 /* ---------- effects ---------- */
