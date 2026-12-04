@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.12.8 (2026-12-03)
+- Low health now has a slow, quiet brass heartbeat tick at 35 or below, so close finishes can be heard.
+
 ## 0.12.7 (2026-12-02)
 - Walking through the halls now makes soft brass clockwork footstep ticks in time with the head bob.
 - Taking a hit now gives a short phone vibration pulse where the device supports it.

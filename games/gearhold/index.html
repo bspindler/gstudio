@@ -182,7 +182,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.7', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.8', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -274,8 +274,14 @@ const sfx = {
     tone(f, f * 0.6, 0.025, 'triangle', 0.012 + 0.014 * a);
     tone(f * 0.4, f * 0.3, 0.04, 'sine', 0.01 * a);
   },
+  // Slow, quiet brass heartbeat (two soft ticks) while integrity is low. Audio only.
+  heartbeat() {
+    tone(210, 150, 0.07, 'triangle', 0.035);
+    tone(840, 600, 0.02, 'triangle', 0.008);
+    tone(180, 130, 0.08, 'triangle', 0.025, 0.17);
+  },
 };
-let footStep = 0;
+let footStep = 0, beatT = 0;
 
 // ---------- entity tables ----------
 const STATS = {
@@ -1356,6 +1362,8 @@ function update(dt) {
   const stepIdx = Math.floor((P.bob + Math.PI / 4) / Math.PI);
   if (stepIdx > footStep && P.bobAmp > 0.2) sfx.step(P.bobAmp, stepIdx);
   footStep = stepIdx;
+  // Heartbeat tick while health is 35 or less (audio only; own timer, no RNG or play state).
+  if (P.hp > 0 && P.hp <= 35) { beatT -= dt; if (beatT <= 0) { sfx.heartbeat(); beatT = 1.1; } } else beatT = 0;
 
   // Gun sway: lags behind turning, pitching and strafing.
   const yawRate = (P.a - a0) / Math.max(dt, 1e-3), pitchRate = (P.look - l0) / Math.max(dt, 1e-3);
