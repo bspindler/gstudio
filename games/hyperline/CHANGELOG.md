@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.4 (2026-12-03)
+- With your device's reduced-motion setting on, the crash flash is now a gentle glow and any screen shake is softened.
+
 ## 0.25.3 (2026-12-02)
 - STAGGER SPIKES' first appearance is a little sharper: the second spike pair now lines up with where you land after the first pair, so you have to read the gap and jump promptly.
 

@@ -837,7 +837,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
     ortho.left = 0; ortho.right = W; ortho.top = H; ortho.bottom = 0; ortho.updateProjectionMatrix();
     ovQuad.scale.set(W, H, 1); flashQuad.scale.set(W, H, 1); vigQuad.scale.set(W, H, 1);
     ovQuad.visible = !!st.overlayDirty; if (ovQuad.visible) ovTex.needsUpdate = true;
-    flashQuad.visible = st.flash > 0; flashQuad.material.opacity = Math.min(0.6, st.flash || 0);
+    flashQuad.visible = st.flash > 0; flashQuad.material.opacity = Math.min(st.reduced ? 0.12 : 0.6, st.flash || 0);
     vigQuad.visible = st.nearFlash > 0; vigMat.uniforms.a.value = Math.min(0.5, st.nearFlash || 0); vigMat.uniforms.aspect.value = W / H;
     streakQuad.scale.set(W, H, 1); streakQuad.visible = st.nearStreak > 0;
     streakMat.uniforms.a.value = Math.min(0.25, st.nearStreak || 0) * 2.4; streakMat.uniforms.aspect.value = W / H;

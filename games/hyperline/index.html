@@ -305,7 +305,7 @@ import { kick, KICK_JUMP, kickLand, landPitch, nearChain, SLOWMO, springStep } f
 // The version is written once, in createStudio below (Hal's release bump edits that literal and game.yaml);
 // Settings shows the same string, read back from the options when the SDK takes the endpoint.
 let VERSION = '';
-const studio = createStudio({ game: 'hyperline', version: '0.25.3', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
+const studio = createStudio({ game: 'hyperline', version: '0.25.4', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
 const $ = (id) => document.getElementById(id);
 const audio = createAudio({ phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches });
 // The music follows course time at the runner's centre (where take-offs are measured), so its beats are the track's.
@@ -602,7 +602,7 @@ function simStep() {
 const HITSTOP = 0.07;
 function die() {
   const r = G.runner, sk = SK[S.eq];
-  G.state = 'dead'; G.hitstop = HITSTOP; G.shake = reduced ? 0 : 0.5; G.flash = 0.5;
+  G.state = 'dead'; G.hitstop = HITSTOP; G.shake = reduced ? 0 : 0.5; G.flash = reduced ? 0.12 : 0.5;
   spawn(r.x + PS / 2, r.y + PS / 2, 46, sk.a, 9, 0.9, 0.16, 2); spawn(r.x + PS / 2, r.y + PS / 2, 20, '#FF2BD6', 7, 0.7, 0.12, 2);
   G.shards = makeShards(r.x + PS / 2, r.y + PS / 2, 9, Math.random);
   audio.death(); audio.stopBeat(); buzz(70);

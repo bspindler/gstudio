@@ -502,7 +502,8 @@ export function leeMark(cx) {
 export function cameraFor(st, W, H) {
   const rx = st.rx, f = st.flipT;
   const k = st.kick || 0; // camera spring: up on take-off, a dip on landing
-  const eye = [rx - 5.6 + st.shakeX, 3.1 + st.lift - f * 1.5 + st.shakeY + k, 2.5];
+  const sk = st.reduced ? 0.2 : 1; // reduced motion: shake scaled to a gentle minimum
+  const eye = [rx - 5.6 + st.shakeX * sk, 3.1 + st.lift - f * 1.5 + st.shakeY * sk + k, 2.5];
   const target = [rx + 6.5, 0.55 + st.lift * 0.85 + f * 2.4 + k * 0.6, -0.25];
   return makeCamera(eye, target, fovFor(st.speed, W > H), W, H);
 }
@@ -830,5 +831,5 @@ export function drawScene(c, W, H, st) {
       c.fillStyle = g; c.fillRect(Math.min(x0, x1), 0, w, H);
     }
   }
-  if (st.flash > 0) { c.fillStyle = `rgba(255,255,255,${Math.min(0.6, st.flash)})`; c.fillRect(0, 0, W, H); }
+  if (st.flash > 0) { c.fillStyle = `rgba(255,255,255,${Math.min(st.reduced ? 0.12 : 0.6, st.flash)})`; c.fillRect(0, 0, W, H); }
 }
