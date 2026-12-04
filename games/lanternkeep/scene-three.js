@@ -290,7 +290,7 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     stones.forEach(([x, z, w, d, v], i) => {
       T.position.set(x, -0.12 + v * 0.02, z); T.rotation.set(0, (v - 0.5) * 0.12, 0); T.scale.set(w, 0.08, d); T.updateMatrix();
       stoneMesh.setMatrixAt(i, T.matrix);
-      stoneMesh.setColorAt(i, col(R.path).multiplyScalar(0.36 + v * 0.22));
+      stoneMesh.setColorAt(i, col(R.path).multiplyScalar(0.5 + v * 0.26));
     });
     stoneMesh.receiveShadow = true;
     world.add(stoneMesh);
