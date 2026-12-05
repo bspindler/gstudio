@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.17.4 (2026-12-04)
+- Pals right beside a big match of 4 or more now lean away for a moment as the splash ring passes.
+
 ## 0.17.3 (2026-12-03)
 - When no matches are left, the pals now drift on one slow, soft swirl as the pool reshuffles, then a toast explains what happened.
 

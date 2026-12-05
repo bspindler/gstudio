@@ -143,6 +143,10 @@ button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 .splash{position:absolute;width:calc(300% / 7);aspect-ratio:1;border-radius:50%;border:4px solid var(--sp,#fff);box-shadow:0 0 18px var(--sp,#fff),inset 0 0 14px var(--sp,#fff);transform:translate(-50%,-50%) scale(.25);opacity:.85;pointer-events:none;animation:splash .5s cubic-bezier(.2,.7,.3,1) forwards}
 .splash.s2{width:calc(220% / 7);border-width:2px;animation-delay:.07s;opacity:0}
 @keyframes splash{to{transform:translate(-50%,-50%) scale(1.2);opacity:0}}
+/* pals beside a 4+ match lean away briefly as the splash ring passes (--lx, --ly, --lr) */
+.tile.leanaway:not(.pop):not(.crumble):not(.matchglow) .tl{animation:leanaway .5s ease-out 1}
+@keyframes leanaway{0%,100%{transform:translate(0,0) rotate(0)}35%{transform:translate(var(--lx,0),var(--ly,0)) rotate(var(--lr,0))}}
+@media (prefers-reduced-motion:reduce){.tile.leanaway .tl{animation:none}}
 .crab{position:absolute;width:calc(100% / 8);aspect-ratio:1.3;pointer-events:none;left:var(--x0);top:var(--y0);transform:translate(-50%,-50%) scale(.3);opacity:0;animation:crabwalk 2s ease-in-out forwards}
 .crab svg{width:100%;height:100%;display:block;overflow:visible;animation:crabstep .28s ease-in-out infinite alternate}
 @keyframes crabwalk{0%{left:var(--x0);top:var(--y0);opacity:0;transform:translate(-50%,-50%) scale(.3)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}85%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{left:var(--x1);top:var(--y1);opacity:0;transform:translate(-50%,-50%) scale(.3)}}
@@ -646,7 +650,7 @@ import { BOOSTERS, DECOR, addPal, bankShell, buyBoosters, useBooster, buyDecor, 
 import { FIELD_NOTES, PAL_HOME, POOL_SIZE, STAGES, claimThriving, continueAt, didYouKnow, homeScenery, initReef, pendingThriving,
   poolInfo, poolOf, poolProgress, reefPools, residents, takeStageUps } from './reef.js';
 
-const studio = createStudio({ game: 'tidepool-pals', version: '0.17.3', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
+const studio = createStudio({ game: 'tidepool-pals', version: '0.17.4', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
 /** Game-specific events ride on the SDK's 'custom' event (the ingest accepts a fixed list of names). */
 const ev = (event, props = {}) => studio.track('custom', { event, ...props });
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1297,6 +1301,21 @@ function bigMatchFx(res) {
   const r = pals.reduce((a, p) => a + p.r, 0) / pals.length, c = pals.reduce((a, p) => a + p.c, 0) / pals.length;
   const col = TC[pals[0].cell.c][0], pos = `left:${cx(c)};top:${cy(r)};--sp:${col}`;
   fxNode('splash', pos, 520); fxNode('splash s2', pos, 620);
+  leanAway(pals, r, c);
+}
+/** Feedback only: pals right beside a big match lean away from it for a moment as the splash ring passes (inner .tl only). */
+function leanAway(pals, mr, mc) {
+  const gone = new Set(pals.map((p) => p.cell.id));
+  for (const [id, t] of els) {
+    if (gone.has(id) || t._r == null || t._dying || t.classList.contains('lost') || t.querySelector('.ice')) continue;
+    if (!pals.some((p) => Math.max(Math.abs(p.r - t._r), Math.abs(p.c - t._c)) <= 1)) continue;
+    const dx = t._c - mc, dy = t._r - mr, d = Math.hypot(dx, dy) || 1;
+    t.style.setProperty('--lx', (dx / d * 7).toFixed(1) + '%');
+    t.style.setProperty('--ly', (dy / d * 7).toFixed(1) + '%');
+    t.style.setProperty('--lr', (dx < 0 ? -7 : 7) + 'deg');
+    t.classList.remove('leanaway'); void t.offsetWidth; t.classList.add('leanaway');
+    setTimeout(() => t.classList.remove('leanaway'), 520);
+  }
 }
 const CRAB_CHAIN = 2; // the swap's own match plus 2 chain clears = a chain of 3
 const CRAB_SVG = '<svg viewBox="0 0 40 30" aria-hidden="true"><g stroke="#E8573F" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M10 20l-6 4M12 23l-5 5M30 20l6 4M28 23l5 5M12 12l-5-6M28 12l5-6"/></g><ellipse cx="20" cy="18" rx="11" ry="8" fill="#FF7A5C"/><circle cx="3.5" cy="5" r="3.2" fill="#FF7A5C"/><circle cx="36.5" cy="5" r="3.2" fill="#FF7A5C"/><path d="M15 11v-4M25 11v-4" stroke="#FF7A5C" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="6" r="2.3" fill="#fff"/><circle cx="25" cy="6" r="2.3" fill="#fff"/><circle cx="15.4" cy="6.2" r="1.1" fill="#3A2A2A"/><circle cx="25.4" cy="6.2" r="1.1" fill="#3A2A2A"/></svg>';
