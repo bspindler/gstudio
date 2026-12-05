@@ -12,6 +12,7 @@ import { BEAT } from './lib/world.js';
 const SIX = BEAT / 4; // a sixteenth note, in seconds of course time
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 /** Per theme: chords (root note, minor or major), one per bar, and the sound. */
+const DUCK_HOLD = 0.6; // seconds the music stays ducked under the crash before easing back
 export const MUSIC_THEMES = [
   { prog: [[57, 'm'], [53, 'M'], [60, 'M'], [55, 'M']], arp: [0, 1, 2, 1, 0, 2, 1, 2], wave: 'square', cutoff: 2200 }, // Neon District: Am F C G
   { prog: [[50, 'm'], [58, 'M'], [55, 'm'], [57, 'M']], arp: [0, 2, 1, 2, 0, 1, 2, 1], wave: 'sawtooth', cutoff: 1800 }, // Flip City: Dm Bb Gm A
@@ -240,7 +241,7 @@ export function createAudio(opts = {}) {
     death() {
       const a = play('crash', { vol: 0.9 }), b = play('crashLow', { vol: 1 });
       if (!a && !b) { hiss(0.5, { vol: 0.45, f0: 3000, f1: 80, type: 'lowpass', q: 0.8 }); tone(180, 0.45, { type: 'sawtooth', to: 30, vol: 0.25 }); }
-      if (ctx) { const t = ctx.currentTime; musicDuck.gain.cancelScheduledValues(t); musicDuck.gain.setTargetAtTime(0.12, t, 0.04); }
+      if (ctx) { const t = ctx.currentTime; musicDuck.gain.cancelScheduledValues(t); musicDuck.gain.setTargetAtTime(0.12, t, 0.04); musicDuck.gain.setTargetAtTime(1, t + DUCK_HOLD, 0.2); } // dip, hold ~0.6 s, ease back
     },
     sector() { if (!play('sector', { vol: 0.7 })) { const c = ensure(); if (c) [0, 4, 7, 12].forEach((n, i) => tone(523 * 2 ** (n / 12), 0.35, { type: 'triangle', vol: 0.1, at: c.currentTime + i * 0.07 })); } },
     mission() { if (!play('mission', { vol: 0.8 })) tone(659, 0.22, { type: 'square', vol: 0.06 }); },
