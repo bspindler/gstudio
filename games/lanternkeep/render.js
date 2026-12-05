@@ -588,6 +588,18 @@ export function createRenderer(canvas, opts = {}) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (view.previewType && view.sel) {
+      // faint moonlit reach of the plant card being chosen, centred on the picked tile
+      const pr = stats({ type: view.previewType, tier: 0 }).range;
+      const px = (view.sel.c + 0.5) * s, py = (view.sel.r + 0.5) * s;
+      ctx.fillStyle = 'rgba(190,205,255,0.06)';
+      ctx.strokeStyle = 'rgba(200,214,255,0.4)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, pr * s, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // lantern
     const lx = (g.lantern.c + 0.5) * s, ly = (g.lantern.r + 0.5) * s;

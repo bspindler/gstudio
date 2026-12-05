@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.11.2 (2026-12-04)
+- Choosing a plant card now shows a faint moonlit ring of its reach on the tile you picked, so you can plan your spacing before planting.
+
 ## 0.11.1 (2026-12-03)
 - The moonlit road stones are a little brighter in the 3D garden, so the route reads more clearly against the dark board.
 

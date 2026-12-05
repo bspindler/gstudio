@@ -385,7 +385,7 @@ import { createAudio } from './audio.js';
 
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 // Keep version the same as in game.yaml and CHANGELOG.md. Under the test robot the SDK sends nothing.
-const studio = createStudio({ game: 'lanternkeep', version: '0.11.1', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'lanternkeep', version: '0.11.2', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -554,12 +554,18 @@ function renderPerks() {
 
 // ---------- tray ----------
 const cards = {};
+let chosenCard = null;
 for (const type of TOWER_ORDER) {
   const b = document.createElement('button');
   b.className = 'card';
   b.innerHTML = `<canvas></canvas><span class="name"></span><span class="price"></span>`;
   b.querySelector('.name').textContent = TOWERS[type].name;
   b.addEventListener('click', () => onCard(type));
+  // while a card is chosen (hovered, focused or held) the picked tile shows that plant's reach
+  const choose = () => { chosenCard = type; };
+  const unchoose = () => { if (chosenCard === type) chosenCard = null; };
+  for (const ev of ['pointerenter', 'pointerdown', 'focus']) b.addEventListener(ev, choose);
+  for (const ev of ['pointerleave', 'pointercancel', 'pointerup', 'blur']) b.addEventListener(ev, unchoose);
   $('tray').appendChild(b);
   cards[type] = b;
 }
@@ -1072,7 +1078,7 @@ function frame(now) {
   if (selTowerId != null && !g.towers.some((t) => t.id === selTowerId)) selTowerId = null;
   if (selTile && !canBuild(g, selTile.c, selTile.r)) selTile = null;
   const selTower = selTowerId != null ? g.towers.find((t) => t.id === selTowerId) : null;
-  renderer.draw(g, { alpha: modal ? 1 : Math.min(1, acc / DT), prev, time, sel: selTile, selTower, hint: hintTile(), ghost: null });
+  renderer.draw(g, { alpha: modal ? 1 : Math.min(1, acc / DT), prev, time, sel: selTile, selTower, hint: hintTile(), ghost: null, previewType: selTile && g.level.towers.includes(chosenCard) ? chosenCard : null });
   refreshHud();
   refreshTray();
   refreshBar();

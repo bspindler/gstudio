@@ -222,7 +222,10 @@ export function createRendererThree(canvas, overlay, opts = {}) {
   const rangeRing = new THREE.Mesh(ringGeo, addMat(0xffffff, 0.8));
   const rangeDisc = new THREE.Mesh(discGeo, addMat(0xffffff, 0.06));
   const flareRing = new THREE.Mesh(ringGeo, addMat(new THREE.Color(1.6, 1, 0.4), 0.3));
-  for (const m of [selMesh, hintMesh, rangeRing, rangeDisc, flareRing]) { m.renderOrder = 2; scene.add(m); }
+  const moonRing = new THREE.Mesh(ringGeo, addMat(new THREE.Color(0.7, 0.78, 1.2), 0.3));
+  const moonDisc = new THREE.Mesh(discGeo, addMat(new THREE.Color(0.7, 0.78, 1.2), 0.04));
+  moonRing.visible = moonDisc.visible = false;
+  for (const m of [selMesh, hintMesh, rangeRing, rangeDisc, flareRing, moonRing, moonDisc]) { m.renderOrder = 2; scene.add(m); }
   const ringPool = Array.from({ length: 18 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 64).rotateX(-Math.PI / 2), addMat(0xffffff, 1)); m.visible = false; m.renderOrder = 3; scene.add(m); return m; });
   const beamPool = Array.from({ length: 12 }, () => { const g = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true); g.translate(0, 0.5, 0); g.rotateX(Math.PI / 2); const m = new THREE.Mesh(g, addMat(new THREE.Color(3, 2.2, 0.8), 1)); m.visible = false; scene.add(m); return m; });
 
@@ -669,6 +672,12 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     if (view.hint) { hintMesh.position.set(view.hint.c + 0.5, 0.035, view.hint.r + 0.5); hintMesh.material.opacity = 0.35 + 0.25 * Math.sin(t * 4); }
     selMesh.visible = !!view.sel;
     if (view.sel) selMesh.position.set(view.sel.c + 0.5, 0.04, view.sel.r + 0.5);
+    // faint moonlit reach of the plant card being chosen, centred on the picked tile
+    moonRing.visible = moonDisc.visible = !!(view.previewType && view.sel);
+    if (moonRing.visible) {
+      const pr = stats({ type: view.previewType, tier: 0 }).range;
+      for (const m of [moonRing, moonDisc]) { m.position.set(view.sel.c + 0.5, 0.045, view.sel.r + 0.5); m.scale.setScalar(pr); }
+    }
     const st = view.selTower;
     rangeRing.visible = rangeDisc.visible = !!st;
     if (st) {
