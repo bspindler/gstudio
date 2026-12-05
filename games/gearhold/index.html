@@ -182,7 +182,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.8', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.9', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -256,6 +256,8 @@ const sfx = {
   // Brass tick plus a soft click.
   hit() { tone(1800, 1000, 0.05, 'square', 0.035); tone(2600, 2300, 0.07, 'triangle', 0.03); noise(0.02, 0.04, 4500, 'highpass'); },
   boom() { noise(0.9, 0.5, 520); noise(0.25, 0.3, 2400); tone(110, 28, 0.6, 'sawtooth', 0.14); },
+  // Soft brass ratchet: two short clicks and a quiet dull thunk.
+  swap() { tone(1500, 1100, 0.025, 'square', 0.03); tone(2100, 1700, 0.03, 'triangle', 0.025, 0.07); noise(0.02, 0.05, 3500, 'highpass'); noise(0.03, 0.04, 700); },
   pickup() { tone(520, 1040, 0.09, 'triangle', 0.1); tone(780, 1560, 0.12, 'triangle', 0.08, 0.07); },
   // Clockwork ratchet: three quick brass clicks climbing, then a soft bell.
   keyChime() {
@@ -718,12 +720,18 @@ function render(now) {
 }
 
 // The gun: a 3D model held low and right, angled slightly inward, its bore aimed down the crosshair.
+// Player-initiated weapon change: ratchet click and a short gun dip (viewmodel only, no gameplay effect).
+function swapTo(w) {
+  if (P.weapon === w) return;
+  P.weapon = w; P.swap = 1; sfx.swap();
+}
 function drawViewmodel() {
   if ((mode !== 'play' && mode !== 'paused') || hal.overhead) return null; // no gun in Hal's overhead layout shots
   const amp = P.bobAmp, rc = P.recoil * P.recoil;
+  const dip = Math.sin(Math.PI * (P.swap || 0)) * 0.05; // down and back up over ~0.22s
   const pos = [
     0.13 + Math.sin(P.bob) * 0.007 * amp + P.swayX * 0.22,
-    0.066 + Math.abs(Math.cos(P.bob)) * 0.007 * amp + P.swayY * 0.22 + rc * 0.008,
+    0.066 + Math.abs(Math.cos(P.bob)) * 0.007 * amp + P.swayY * 0.22 + rc * 0.008 - dip,
     0.285 - rc * 0.04,
   ];
   const al = Math.hypot(pos[0], pos[1], 30 - pos[2]), aim = [-pos[0] / al, -pos[1] / al, (30 - pos[2]) / al];
@@ -1225,8 +1233,8 @@ addEventListener('keydown', (e) => {
   if (mode !== 'play') return;
   keys[e.code] = true;
   if (e.code === 'Space') fireHeld = true;
-  if (e.code === 'Digit1') P.weapon = 0;
-  if (e.code === 'Digit2' && P.scatter) P.weapon = 1;
+  if (e.code === 'Digit1') swapTo(0);
+  if (e.code === 'Digit2' && P.scatter) swapTo(1);
   if (e.code === 'KeyP' || e.code === 'Escape') pause();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
@@ -1272,7 +1280,7 @@ stage.addEventListener('pointercancel', release);
 const fireBtn = $('fire');
 fireBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); fireHeld = true; });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) fireBtn.addEventListener(ev, () => { fireHeld = false; });
-$('swap').addEventListener('pointerdown', (e) => { e.preventDefault(); if (P.scatter) P.weapon = 1 - P.weapon; else say('No second weapon yet.'); });
+$('swap').addEventListener('pointerdown', (e) => { e.preventDefault(); if (P.scatter) swapTo(1 - P.weapon); else say('No second weapon yet.'); });
 $('pause').addEventListener('click', () => pause());
 $('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? 'MUTE' : 'SND'; });
 
@@ -1371,7 +1379,7 @@ function update(dt) {
   P.swayX += (Math.max(-0.06, Math.min(0.06, -yawRate * 0.012 - strafeV * 0.006)) - P.swayX) * ks;
   P.swayY += (Math.max(-0.05, Math.min(0.05, pitchRate * 0.03)) - P.swayY) * ks;
 
-  P.cd -= dt; P.flash -= dt; P.tracer -= dt; P.hitMark -= dt; P.recoil = Math.max(0, P.recoil - dt * 5);
+  P.cd -= dt; P.flash -= dt; P.tracer -= dt; P.hitMark -= dt; P.recoil = Math.max(0, P.recoil - dt * 5); P.swap = Math.max(0, (P.swap || 0) - dt * 4.5);
   if (fireHeld && P.cd <= 0) fire();
   if (P.flash > 0) addLight(P.x + cx * 0.5, P.y + sy * 0.5, P.weapon ? 6 : 5.5, [1, 0.7, 0.35], P.weapon ? 1.6 : 1.4);
   for (const e of enemies) if (e.recoil > 0) e.recoil -= dt;
