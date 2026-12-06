@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.12.10 (2026-12-05)
+- Opening a sealed gate with the gear key now gives a heavy brass clank and a slow, low gear grind.
+
 ## 0.12.9 (2026-12-04)
 - Swapping weapons now gives a soft brass ratchet click and a short dip-and-rise of the gun.
 

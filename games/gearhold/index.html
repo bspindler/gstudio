@@ -182,7 +182,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.9', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.10', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -265,6 +265,12 @@ const sfx = {
     tone(1046, 1040, 0.5, 'sine', 0.07, 0.19); tone(2093, 2085, 0.35, 'sine', 0.025, 0.19);
   },
   door() { noise(0.8, 0.09, 300); tone(90, 70, 0.7, 'sawtooth', 0.03); },
+  // Sealed (gear-key) gate: a heavy brass clank, then a slow low gear grind. Audio only.
+  gate() {
+    tone(220, 110, 0.12, 'square', 0.06); tone(330, 160, 0.09, 'triangle', 0.04); noise(0.05, 0.12, 2200); tone(62, 40, 0.3, 'sine', 0.12);
+    noise(1.1, 0.07, 260, 'lowpass'); tone(70, 55, 1.1, 'sawtooth', 0.028, 0.14);
+    [0.2, 0.42, 0.64, 0.86].forEach((d) => tone(480, 380, 0.03, 'triangle', 0.012, d));
+  },
   bite() { noise(0.1, 0.18, 2400); tone(300, 120, 0.08, 'square', 0.05); },
   thump() { noise(0.22, 0.2, 240); tone(75, 38, 0.22, 'sine', 0.12); },
   locked() { tone(150, 130, 0.14, 'square', 0.07); tone(120, 100, 0.18, 'square', 0.07, 0.15); },
@@ -1187,7 +1193,7 @@ function updateWorld(dt) {
       if (lockedNag <= 0) { say('Locked. Find the gear key.'); sfx.locked(); lockedNag = 2.5; }
       continue;
     }
-    doorMoving[i] = 1; sfx.door();
+    doorMoving[i] = 1; if (c === 'K') sfx.gate(); else sfx.door();
   }
   for (let i = 0; i < doorMoving.length; i++) if (doorMoving[i] && doorOpen[i] < 1) doorOpen[i] = Math.min(1, doorOpen[i] + dt * 1.4);
 
