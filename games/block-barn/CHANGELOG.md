@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.10 (2026-12-05)
+- Floor animals' eyes now slowly follow a friend being dragged across the hay, then drift back when it's let go.
+
 ## 0.11.9 (2026-12-02)
 - Sleeping animals at dusk now breathe out a tiny, soft bubble that drifts up and fades; any tap wakes them and clears it.
 

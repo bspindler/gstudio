@@ -291,6 +291,10 @@
   .animal.watch .eye { transform-box: fill-box; transform-origin: 50% 50%; animation: watch 2.6s ease-in-out; }
   @keyframes watch { 20%, 75% { transform: translateX(calc(var(--dir) * 3px)) scaleX(.9); } }
 
+  /* while a friend is dragged along the hay, the other floor animals' eyes slowly slide toward it and slip back when it
+     is let go or the drag is cancelled (eyes only, the separate translate property, no sound, no flashing) */
+  .animal.track .eye { translate: calc(var(--track, 0) * 3px) 0; transition: translate 1.4s ease-in-out; }
+
   /* a named animal now and then gives one slow, soft blink: the eyes squash shut and open again, no flashing */
   .animal.blink .eye { transform-box: fill-box; transform-origin: 50% 50%; animation: blink 1.1s ease-in-out; }
   @keyframes blink { 40%, 60% { transform: scaleY(.12); } }
@@ -442,6 +446,7 @@
     .animal.look .art { animation: none; }
     .animal.blink .eye { animation: none; }
     .animal.watch .eye { animation: none; }
+    .animal.track .eye { translate: none; transition: none; }
     .animal.warm .eye { transition: none; }
     .animal.look.nuz .art { animation: none; }
     .animal.sway .art { animation: none; }
@@ -550,7 +555,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.9', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.10', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1767,7 +1772,39 @@ barnEl.addEventListener('pointerdown', (e) => {
 });
 // A press that began on a named floor animal and is let go DRAG px or more away makes it trot there instead of the tap.
 const DRAG = 28;
-document.addEventListener('pointermove', (e) => { if (gesture && e.pointerId === gesture.id) { gesture.mx = e.clientX; gesture.my = e.clientY; } });
+document.addEventListener('pointermove', (e) => {
+  if (gesture && e.pointerId === gesture.id) { gesture.mx = e.clientX; gesture.my = e.clientY; eyesFollowDrag(gesture); }
+});
+// While a named floor animal is dragged, the other floor animals' eyes slowly follow it (eyes only; nothing sticks:
+// every end or cancel of the gesture clears it). Never under reduced motion.
+let trackedEyes = [];
+function clearEyeFollow() {
+  trackedEyes.forEach((a) => a.classList.remove('track'));
+  trackedEyes = [];
+}
+function eyesFollowDrag(g) {
+  if (g.fired || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (g.dragL === undefined) {
+    if (Math.hypot(g.mx - g.x, g.my - g.y) < DRAG) return;
+    const b = hitBoxes().find((o) => o.kind === 'animal' && distTo(o, g.x, g.y) === 0);
+    g.dragL = b ? b.letter : null;
+  }
+  if (!g.dragL) return;
+  const cx = g.mx;
+  const seen = [];
+  floor.forEach((l, j) => {
+    if (l === g.dragL || !named.has(l) || inside.has(l)) return;
+    const a = slotsEl.children[j].querySelector('.animal');
+    if (!a) return;
+    const r = a.getBoundingClientRect();
+    const dx = cx - (r.left + r.width / 2);
+    a.style.setProperty('--track', Math.abs(dx) < 4 ? '0' : dx > 0 ? '1' : '-1');
+    a.classList.add('track');
+    seen.push(a);
+  });
+  trackedEyes.filter((a) => !seen.includes(a)).forEach((a) => a.classList.remove('track'));
+  trackedEyes = seen;
+}
 function trotAt(g, x, y) {
   if (Math.hypot(x - g.x, y - g.y) < DRAG) return false;
   const b = hitBoxes().find((b) => b.kind === 'animal' && distTo(b, g.x, g.y) === 0);
@@ -1783,6 +1820,7 @@ function trotAt(g, x, y) {
 }
 function endPointer(e, cancelled) {
   if (!gesture || !gesture.fingers.has(e.pointerId)) return;
+  if (e.pointerId === gesture.id) clearEyeFollow();
   if (e.pointerId === gesture.id && !gesture.fired) {
     gesture.fired = true;
     if (!cancelled && !cornerOpen) {
