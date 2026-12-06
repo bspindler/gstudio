@@ -188,6 +188,7 @@ button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 .tb[disabled]{opacity:.4;cursor:not-allowed}
 @keyframes armed{50%{box-shadow:0 0 0 4px rgba(255,217,138,.25)}}
 @media (prefers-reduced-motion:reduce){.tb[aria-pressed="true"]{animation:none}}
+.bpv{position:absolute;width:calc(100% / 7);height:calc(100% / 8);box-sizing:border-box;border:2px solid rgba(255,255,255,.55);border-radius:30%;box-shadow:0 0 8px rgba(255,255,255,.35);pointer-events:none}
 .pop-in{animation:popin .5s cubic-bezier(.34,1.8,.6,1)}
 @keyframes popin{from{transform:scale(0)}}
 
@@ -650,7 +651,7 @@ import { BOOSTERS, DECOR, addPal, bankShell, buyBoosters, useBooster, buyDecor, 
 import { FIELD_NOTES, PAL_HOME, POOL_SIZE, STAGES, claimThriving, continueAt, didYouKnow, homeScenery, initReef, pendingThriving,
   poolInfo, poolOf, poolProgress, reefPools, residents, takeStageUps } from './reef.js';
 
-const studio = createStudio({ game: 'tidepool-pals', version: '0.17.4', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
+const studio = createStudio({ game: 'tidepool-pals', version: '0.17.5', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
 /** Game-specific events ride on the SDK's 'custom' event (the ingest accepts a fixed list of names). */
 const ev = (event, props = {}) => studio.track('custom', { event, ...props });
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1892,25 +1893,42 @@ function renderTray() {
   const tray = $('tray');
   const show = !!lvl && !lvl.over && !lvl.preview && lvl.n >= 3;
   if (tray.hidden === show) { tray.hidden = !show; fitBelow(); }
-  if (!show) { armedBoost = null; return; }
+  if (!show) { armedBoost = null; boostPreview(); return; }
+  boostPreview();
   tray.innerHTML = `<div class="trayhead"><b>Need a hand?</b><span>Uses pearls · no shell this level</span></div>
     <div class="tbs">${BOOSTERS.map((b) => {
       const on = armedBoost === b.id, can = S.pearls >= b.pearls && !busy;
       return `<button class="tb" data-act="tray" data-id="${b.id}" aria-pressed="${on}" ${can ? '' : 'disabled'} aria-label="${BOOST_NAME[b.id]}, ${b.pearls} pearls${on ? '. Tap again to use it' : ''}"><span class="bi">${BOOST_ICON[b.id] || (b.id === 'bomb' ? BOMB : WAVE_H)}</span><span class="bt">${on ? 'Tap to use' : BOOST_NAME[b.id]}<span class="bp">${PEARL}${b.pearls}</span></span></button>`;
     }).join('')}</div>`;
 }
+/** Feedback only: a faint pearly outline on the cells the armed booster would hit where it lands (urchin: 3x3, wave: its row). */
+let armedAt = null;
+function boostPreview() {
+  fxEl.querySelectorAll('.bpv').forEach((x) => x.remove());
+  if (!armedBoost || armedBoost === 'moves3' || !armedAt || !lvl || lvl.over) return;
+  const [r0, c0] = armedAt, bomb = armedBoost === 'bomb';
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (!grid[r][c]) continue;
+    if (bomb ? Math.abs(r - r0) > 1 || Math.abs(c - c0) > 1 : r !== r0) continue;
+    const d = document.createElement('div');
+    d.className = 'bpv'; d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = `left:${(c / COLS * 100)}%;top:${(r / ROWS * 100)}%`;
+    fxEl.appendChild(d);
+  }
+}
 function trayTap(id) {
   if (!lvl || lvl.over || lvl.preview || busy) return;
   clearTimeout(armT);
-  if (armedBoost !== id) { armedBoost = id; sfx.tap(); renderTray(); armT = setTimeout(() => { armedBoost = null; renderTray(); }, 3000); return; }
-  armedBoost = null;
+  if (armedBoost !== id) { armedBoost = id; armedAt = id === 'moves3' ? null : freeCell(); sfx.tap(); renderTray(); armT = setTimeout(() => { armedBoost = null; renderTray(); }, 3000); return; }
+  armedBoost = null; boostPreview();
   const b = BOOSTERS.find((x) => x.id === id);
   if (!useBooster(S, lvl, id)) { toast('Not enough pearls for that'); renderTray(); return; }
   ev('booster_used', { level: lvl.n, booster: id, pearls: b.pearls, when: 'in_play' });
   persist();
   if (id === 'moves3') { lvl.moves += 3; bumpEl($('movesBox')); }
   else {
-    const at = freeCell();
+    const pk = armedAt && grid[armedAt[0]][armedAt[1]], keep = pk && pk.k === 'pal' && !pk.ice ? armedAt : null;
+    const at = keep || freeCell();
     if (at) {
       grid[at[0]][at[1]] = { id: newId(), k: 'sp', s: id === 'bomb' ? 'bomb' : 'wave-h', c: 0 };
       render();
