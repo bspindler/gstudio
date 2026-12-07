@@ -290,6 +290,11 @@ const SPECIAL = {
     ['ll.x.ll', 'l.....l', '.......', '...B...', '.......', 'x.....x', 'x.x.x.x', 'x.x.x.x'],
     { intro: 'A crab pool! Its two claw tips are full of litter, and a pal is bubbled in its body: clear pals next to the bubble twice to set it free. There is no tide here, so pals always sink down.' }),
     pool: poolOf(35) },
+  36: { ...L(36, 22, 5, [RESCUE(1), ICE(4), C(2, 20)],
+    ['x..x..x', 'x.....x', 'i.....i', 'i.....i', '...P...','x.....x', 'xxx.xxx', 'xxx.xxx'],
+    { tide: T(5, 3, 'left'), exit: 'down',
+      intro: 'A manta-ray pool! Untangle the nets on both wing tips and fill the droplet goal. Clear the pals under the stranded one so it sinks out through the tail (a wing\'s lower edge works too). At low tide the water pulls left.' }),
+    pool: poolOf(36) },
 };
 /** The highest hand-built level; the Hal scorer's default range follows it. */
 export const LAST_HAND_LEVEL = Math.max(AUTHORED.length, ...Object.keys(SPECIAL).map(Number));

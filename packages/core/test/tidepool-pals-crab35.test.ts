@@ -3,9 +3,9 @@ import { LAST_HAND_LEVEL, difficulty, features, levelDef, validateLevel } from '
 
 describe('tidepool pals: level 35, crab pool', () => {
   const def = levelDef(35);
-  it('is valid and is the last hand-built level', () => {
+  it('is valid and is a hand-built level', () => {
     expect(def.n).toBe(35);
-    expect(LAST_HAND_LEVEL).toBe(35);
+    expect(LAST_HAND_LEVEL).toBeGreaterThanOrEqual(35);
     expect(validateLevel(def)).toEqual([]);
   });
   it('has litter in the claws, a bubbled pal, no sand and no tide', () => {

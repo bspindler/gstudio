@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.19.0 (2026-12-09)
+- New level 36: a manta-ray pool with nets on both wing tips, a stranded pal to sink out through the tail, a droplet goal and a tide pulling left.
+
 ## 0.18.1 (2026-12-09)
 - Win a level and the pals still on the board give one happy little hop, rippling across the pool.
 
