@@ -176,13 +176,14 @@ import { buildGuns, gunTriangles } from './gun3d.js';
 import { spawnYaw } from './spawn.js';
 import { attackGlint } from './glint.js';
 import { hitArcLife, hitArcOpacity } from './hitarc.js';
+import { whirState, WHIR_MAX } from './whir.js';
 import { spawnGears, gearPose, stepGears } from './gears.js';
 import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.10', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.11', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -290,6 +291,31 @@ const sfx = {
   },
 };
 let footStep = 0, beatT = 0;
+
+// Clockwork whir of the nearest closing machine: one quiet looping voice (a buzz chopped by a ratchet-rate
+// wobble), built on first need, then only its level and side change. Audio only.
+let whir = null;
+function setWhir({ gain, pan }) {
+  if (!ac || (!whir && (muted || !gain))) return;
+  if (!whir) {
+    const o = ac.createOscillator(), f = ac.createBiquadFilter(), chop = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain(), g = ac.createGain();
+    const p = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    o.type = 'sawtooth'; o.frequency.value = 165;
+    f.type = 'bandpass'; f.frequency.value = 950; f.Q.value = 2.5;
+    lfo.type = 'square'; lfo.frequency.value = 14; chop.gain.value = 0.6; depth.gain.value = 0.4;
+    lfo.connect(depth).connect(chop.gain);
+    g.gain.value = 0;
+    o.connect(f).connect(chop).connect(g);
+    if (p) g.connect(p).connect(master); else g.connect(master);
+    o.start(); lfo.start();
+    whir = { g, p, lfo };
+  }
+  const t = ac.currentTime, v = muted ? 0 : gain;
+  whir.g.gain.setTargetAtTime(v, t, 0.08);
+  whir.lfo.frequency.setTargetAtTime(11 + 8 * (v / WHIR_MAX), t, 0.15);
+  if (whir.p) whir.p.pan.setTargetAtTime(pan, t, 0.05);
+}
+const NO_WHIR = { gain: 0, pan: 0 };
 
 // ---------- entity tables ----------
 const STATS = {
@@ -1418,6 +1444,7 @@ function loop(now) {
   last = now;
   if (mode === 'play') update(dt);
   else if (mode === 'title') { P.a += dt * 0.1; P.look += (0.1 - P.look) * 0.02; }
+  setWhir(mode === 'play' ? whirState(enemies, P) : NO_WHIR);
   if (mode !== 'paused') updateFx(dt);
   shake = Math.max(0, shake - dt * 2.5);
   if (shake > 0.01) {
@@ -1432,6 +1459,7 @@ function loop(now) {
 
 const overlay = $('overlay');
 function showOverlay(title, tag, detail, stats, buttons) {
+  setWhir(NO_WHIR); // here too: a hidden tab pauses but runs no more frames
   $('title').textContent = title;
   $('tag').textContent = tag;
   $('detail').textContent = detail;
