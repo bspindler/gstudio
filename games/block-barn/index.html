@@ -203,6 +203,9 @@
   /* a named animal dragged along the hay trots there slowly, a faint bob on the way, and settles where the finger lifted */
   .animal.trot .art { transform-box: fill-box; transform-origin: 50% 100%; animation: trot-bob 2.4s ease-in-out; }
   @keyframes trot-bob { 12%, 37%, 62%, 87% { transform: translateY(-3%) rotate(1.5deg); } 25%, 50%, 75% { transform: translateY(0) rotate(-1deg); } }
+  /* as it arrives where it was let go, it lands with one slow, soft squash and settles (picture only; no sound, no flash) */
+  .animal.land .pic { animation: land-squash 1.4s ease-in-out; }
+  @keyframes land-squash { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(1.07, .9); } 72% { transform: scale(.98, 1.03); } }
   .animal .pic, .tanimal .pic { position: absolute; inset: 0; width: 100%; height: 100%; }
   /* before its block is tapped, the animal peeks out from behind it: a soft silhouette in a darker hay tone,
      its lower part tucked behind the block (--peek), bobbing slowly; it is not a tap target of its own */
@@ -456,6 +459,7 @@
     .animal.dusk-stretch .art, .animal.dusk-stretch .eye { animation: none; }
     .animal { transition: none; }
     .animal.trot .art { animation: none; }
+    .animal.land .pic { animation: none; }
     .animal.oh .art { animation: none; }
     .animal.oh .eye { animation: none; }
     #door .leaf { transition: none; }
@@ -555,7 +559,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.10', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.11', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -897,6 +901,7 @@ const animalEl = (l) => { const k = floor.indexOf(l); return k < 0 || !named.has
 function moveAnimal(l, variant) {
   const a = animalEl(l);
   if (!a) return;
+  cancelLand(a);
   a.classList.remove('mv', 'alt1', 'alt2', 'alt3', 'dance', 'pop');
   void a.offsetWidth;
   a.classList.add('mv');
@@ -1120,6 +1125,7 @@ const LONGPRESS = 600;
 function yawnAnimal(l) {
   const a = animalEl(l);
   if (!a) return;
+  cancelLand(a);
   a.classList.remove('mv', 'alt1', 'alt2', 'alt3', 'dance', 'pop', 'blink', 'look', 'nuz', 'sway', 'oh');
   restart(a, 'yawn');
   setTimeout(() => a.classList.remove('yawn'), 3000);
@@ -1135,12 +1141,31 @@ function trotAnimal(l, targetX) {
   const want = Math.min(hi, Math.max(lo, targetX));
   a.style.setProperty('--dx', `${cur + (want - (r.left + r.width / 2))}px`);
   a.classList.remove('yawn', 'sway', 'oh', 'look', 'nuz');
+  cancelLand(a);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     hoofprints(r, want);
     restart(a, 'trot');
     setTimeout(() => a.classList.remove('trot'), 2500);
     welcomeHome(l, 2300);
+    landAnimal(a, l, 2400);
   }
+}
+// Drops a pending or playing landing squash, so a newer answer (a tap, a yawn, another drag) has the animal to itself.
+function cancelLand(a) {
+  a._landTok = (a._landTok || 0) + 1;
+  a.classList.remove('land');
+}
+// As the trot arrives, one soft squash on the picture. Skipped if the animal has since gone indoors, joined the parade
+// or a piggyback, or its slot was redrawn. An earlier tap's finished move is cleared so it cannot replay afterwards.
+function landAnimal(a, l, delay) {
+  const tok = a._landTok;
+  setTimeout(() => {
+    if (a._landTok !== tok || animalEl(l) !== a || inside.has(l)) return;
+    if (a.classList.contains('parade') || (a._ride && a._ride.playState === 'running')) return;
+    a.classList.remove('mv', 'alt1', 'alt2', 'alt3', 'dance', 'pop');
+    restart(a, 'land');
+    setTimeout(() => { if (a._landTok === tok) a.classList.remove('land'); }, 1500);
+  }, delay);
 }
 // Faint hoofprints along the trot's path, laid in step with the walk (r = the animal's box before it moves).
 function hoofprints(r, wantX) {

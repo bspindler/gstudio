@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.11 (2026-12-06)
+- An animal you drag across the hay now lands with one slow, soft squash and settles where you let it go.
+
 ## 0.11.10 (2026-12-05)
 - Floor animals' eyes now slowly follow a friend being dragged across the hay, then drift back when it's let go.
 
