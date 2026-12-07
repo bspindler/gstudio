@@ -58,7 +58,9 @@ button:focus-visible{outline:2px solid var(--volt);outline-offset:2px}
 .hud{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-variant-numeric:tabular-nums}
 .dist{font-weight:700;font-size:30px;line-height:1;text-shadow:0 0 10px var(--cyan)}
 .dist small{font-size:12px;color:var(--dim);display:block;text-shadow:none;letter-spacing:.1em;margin-top:4px}
-.dist .sec{color:var(--cyan);opacity:.85}
+.dist .sec{color:var(--cyan);opacity:.85;transition:opacity .3s}
+/* the big banner already names the sector, so the small line steps aside while it is up */
+.stage:has(.banner:not([hidden])) .dist .sec{opacity:0}
 .hudr{display:flex;align-items:center;gap:8px}
 .chips{display:flex;align-items:center;gap:6px;font-weight:700;font-size:18px;color:var(--volt);text-shadow:0 0 8px var(--volt)}
 .chips i{width:10px;height:10px;background:var(--volt);transform:rotate(45deg)}
@@ -305,7 +307,7 @@ import { kick, KICK_JUMP, kickLand, landPitch, nearChain, SLOWMO, springStep } f
 // The version is written once, in createStudio below (Hal's release bump edits that literal and game.yaml);
 // Settings shows the same string, read back from the options when the SDK takes the endpoint.
 let VERSION = '';
-const studio = createStudio({ game: 'hyperline', version: '0.25.5', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
+const studio = createStudio({ game: 'hyperline', version: '0.25.6', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
 const $ = (id) => document.getElementById(id);
 const audio = createAudio({ phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches });
 // The music follows course time at the runner's centre (where take-offs are measured), so its beats are the track's.
