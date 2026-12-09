@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.7 (2026-12-08)
+- The 'Tap to jump' hint on the ready screen now sits on a soft dark backing, so it's easier to read over the glowing track.
+
 ## 0.25.6 (2026-12-06)
 - The small sector line under your best now steps aside while the big sector banner is on screen, so the sector name isn't shown twice.
 
