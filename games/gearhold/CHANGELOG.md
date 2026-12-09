@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.12.12 (2026-12-08)
+- Gearhold's ambient clockwork whir and footsteps now dip briefly under shots, hits, damage and gate clanks, so the important sounds read clearly; the low-health heartbeat stays audible.
+
 ## 0.12.11 (2026-12-06)
 - Gearhold's roaming machines now give off a faint clockwork whir that grows and leans left or right as the nearest one closes in.
 
