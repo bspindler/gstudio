@@ -369,6 +369,9 @@
   /* when an animal trots home, its block gives one slow, small wobble to welcome it (block body only; no sound, no flash) */
   .body.welcome { animation: welcome-wobble 1.6s ease-in-out; }
   @keyframes welcome-wobble { 20% { transform: rotate(-1.6deg); } 45% { transform: rotate(1.3deg); } 70% { transform: rotate(-.7deg); } 90% { transform: rotate(.3deg); } }
+  /* the blocks right beside a tapped block give one tiny, slow sympathetic sway (block body only; no sound, no flash) */
+  .body.nsway { animation: neighbour-sway 1s ease-in-out; }
+  @keyframes neighbour-sway { 25% { transform: rotate(-.9deg); } 55% { transform: rotate(.6deg); } 80% { transform: rotate(-.2deg); } }
   #bale-bump.bump { animation: nudge .4s ease-out; }
   /* a tumbled block settles on the bale: it gives one slow, soft squash and eases back (no sound, no flash) */
   #bale-bump { transform-origin: 50% 100%; }
@@ -455,6 +458,7 @@
     .animal.sway .art { animation: none; }
     .animal.hopout { animation: none; }
     .body.welcome { animation: none; }
+    .body.nsway { animation: none; }
     .animal.yawn .art { animation: none; }
     .animal.dusk-stretch .art, .animal.dusk-stretch .eye { animation: none; }
     .animal { transition: none; }
@@ -1117,7 +1121,21 @@ function nameBlock(k) {
   react(l);
   lookToward(k);
   hayWisps(k);
+  neighbourSway(k);
   if (rng() < 0.14) hiddenFriend(k);
+}
+// The blocks directly beside a tapped block give one tiny, slow sway, settling in about a second. Part of the tap's one
+// answer: CSS only, block body only, never under reduced motion; skipped for a block busy with its own entrance.
+function neighbourSway(k) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  [k - 1, k + 1].forEach((j) => {
+    const slot = slotsEl.children[j];
+    const body = slot && slot.querySelector('.body');
+    if (!body || body.classList.contains('arrive') || body.classList.contains('flip') || body.classList.contains('welcome')) return;
+    const tok = (body._nswayTok = (body._nswayTok || 0) + 1);
+    restart(body, 'nsway');
+    setTimeout(() => { if (body._nswayTok === tok) body.classList.remove('nsway'); }, 1100);
+  });
 }
 // A press held LONGPRESS ms or more and let go on a named animal is answered by one slow yawn instead of the tap
 // reaction, so the gesture still answers exactly once. A cancelled touch never reaches here. No sound, no text.

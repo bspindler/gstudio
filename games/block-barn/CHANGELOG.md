@@ -4,6 +4,7 @@ Newest first. Each version matches `version` in `game.yaml` and the `createStudi
 
 ## 0.11.12 (2026-12-08)
 - Tap an empty spot on the hay and the nearest animal's eyes slowly turn to look at the puff, then drift back.
+- Tapping a block now makes the blocks beside it give one tiny, slow sympathetic sway.
 
 ## 0.11.11 (2026-12-06)
 - An animal you drag across the hay now lands with one slow, soft squash and settles where you let it go.
