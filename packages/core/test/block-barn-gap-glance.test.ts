@@ -80,7 +80,7 @@ describe('block-barn: a gap tap gets a glance from the nearest floor animal', ()
   });
   it('is part of the gap tap only, with no sound of its own', () => {
     expect(html).toMatch(/if \(!best \|\| bestD > NEAR\) \{ puffAt\(x, y\); glanceAt\(x, y\); return; \}/);
-    expect(html.match(/glanceAt\(/g)).toHaveLength(2); // the definition and that one call
+    expect(html.match(/glanceAt\(/g)).toHaveLength(3); // the definition, that one call and the idle butterfly glance
     expect(fn('glanceAt')).not.toMatch(/sfx|say|opacity/);
   });
   it('hands the eyes over to a drag without a stale timer clearing them', () => {

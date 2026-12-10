@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.13 (2026-12-09)
+- Now and then, while the barn is quiet, the nearest animal on the hay slowly looks up at the window butterfly, then looks back.
+
 ## 0.11.12 (2026-12-08)
 - Tap an empty spot on the hay and the nearest animal's eyes slowly turn to look at the puff, then drift back.
 - Tapping a block now makes the blocks beside it give one tiny, slow sympathetic sway.
