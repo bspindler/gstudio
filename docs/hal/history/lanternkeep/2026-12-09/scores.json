@@ -1,0 +1,20 @@
+{
+  "night": "2026-12-09",
+  "runs": [
+    {
+      "run": "run-2026-12-10T06-00-05-797Z",
+      "at": "2026-12-10T06:37:23.721Z",
+      "scorers": {
+        "lanternkeep": {
+          "fitness": 96.53,
+          "measures": {
+            "inBand": 100,
+            "noSpikes": 100,
+            "watch": 89.58,
+            "tension": 91.1
+          }
+        }
+      }
+    }
+  ]
+}

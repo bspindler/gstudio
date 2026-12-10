@@ -1,0 +1,22 @@
+{
+  "night": "2026-12-09",
+  "runs": [
+    {
+      "run": "run-2026-12-10T06-00-05-797Z",
+      "at": "2026-12-10T06:37:23.721Z",
+      "scorers": {
+        "block-barn": {
+          "fitness": 100,
+          "measures": {
+            "responsive": 100,
+            "noDeadEnds": 100,
+            "bigTargets": 100,
+            "alphabet": 100,
+            "calm": 100,
+            "variety": 100
+          }
+        }
+      }
+    }
+  ]
+}
