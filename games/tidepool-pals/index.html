@@ -147,6 +147,9 @@ button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 .tile.leanaway:not(.pop):not(.crumble):not(.matchglow) .tl{animation:leanaway .5s ease-out 1}
 @keyframes leanaway{0%,100%{transform:translate(0,0) rotate(0)}35%{transform:translate(var(--lx,0),var(--ly,0)) rotate(var(--lr,0))}}
 @media (prefers-reduced-motion:reduce){.tile.leanaway .tl{animation:none}}
+/* level won: each free pal gives one soft happy hop, staggered across the board (--hd) */
+.tile.winhop:not(.pop):not(.crumble) .tl{animation:winhop .45s ease-in-out var(--hd,0ms) 1;transform-origin:50% 90%}
+@keyframes winhop{0%,100%{transform:translateY(0) scale(1)}20%{transform:translateY(0) scale(1.06,.92)}50%{transform:translateY(-18%) scale(.97,1.04)}80%{transform:translateY(0) scale(1.05,.94)}}
 .crab{position:absolute;width:calc(100% / 8);aspect-ratio:1.3;pointer-events:none;left:var(--x0);top:var(--y0);transform:translate(-50%,-50%) scale(.3);opacity:0;animation:crabwalk 2s ease-in-out forwards}
 .crab svg{width:100%;height:100%;display:block;overflow:visible;animation:crabstep .28s ease-in-out infinite alternate}
 @keyframes crabwalk{0%{left:var(--x0);top:var(--y0);opacity:0;transform:translate(-50%,-50%) scale(.3)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}85%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{left:var(--x1);top:var(--y1);opacity:0;transform:translate(-50%,-50%) scale(.3)}}
@@ -651,7 +654,7 @@ import { BOOSTERS, DECOR, addPal, bankShell, buyBoosters, useBooster, buyDecor, 
 import { FIELD_NOTES, PAL_HOME, POOL_SIZE, STAGES, claimThriving, continueAt, didYouKnow, homeScenery, initReef, pendingThriving,
   poolInfo, poolOf, poolProgress, reefPools, residents, takeStageUps } from './reef.js';
 
-const studio = createStudio({ game: 'tidepool-pals', version: '0.18.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
+const studio = createStudio({ game: 'tidepool-pals', version: '0.18.1', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG ?? { endpoint: '' }) });
 /** Game-specific events ride on the SDK's 'custom' event (the ingest accepts a fixed list of names). */
 const ev = (event, props = {}) => studio.track('custom', { event, ...props });
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1614,10 +1617,21 @@ function bloomWave() {
   const pp = document.querySelector('#poolPanel .pp'); if (!pp) return;
   pp.classList.remove('bloomwave'); void pp.offsetWidth; pp.classList.add('bloomwave');
 }
+/** Feedback only: on a win, the pals still swimming on the board each hop once, rippling from the top-left corner. */
+function palHop() {
+  if (!motion()) return;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const cell = grid[r][c]; if (!cell || cell.k !== 'pal' || cell.ice) continue;
+    const el = els.get(cell.id); if (!el) continue;
+    el.style.setProperty('--hd', (r + c) * 30 + 'ms');
+    el.classList.add('winhop');
+    setTimeout(() => el.classList.remove('winhop'), 900);
+  }
+}
 function check() {
   if (!lvl || lvl.over) return;
   if (lvl.snap) { goalStatus(lvl.def, lvl.prog).forEach((g, i) => { lvl.best[i] = Math.max(lvl.best[i], g.got - lvl.snap[i]); }); lvl.snap = null; }
-  if (goalsMet(lvl.def, lvl.prog)) { lvl.over = true; bloomWave(); setTimeout(win, 380); return; }
+  if (goalsMet(lvl.def, lvl.prog)) { lvl.over = true; bloomWave(); palHop(); setTimeout(win, 380); return; }
   if (lvl.moves <= 0) { outOfMoves(); return; }
   if (!hasMoves(grid)) { reshuffle(); return; }
   armIdle();

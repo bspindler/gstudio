@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.18.1 (2026-12-09)
+- Win a level and the pals still on the board give one happy little hop, rippling across the pool.
+
 ## 0.18.0 (2026-12-05)
 - New level 35: a crab-shaped pool with litter in both claw tips, a bubbled pal in the body and a tide pulling downward.
 
