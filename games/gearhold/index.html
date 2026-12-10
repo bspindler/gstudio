@@ -176,14 +176,14 @@ import { buildGuns, gunTriangles } from './gun3d.js';
 import { spawnYaw } from './spawn.js';
 import { attackGlint } from './glint.js';
 import { hitArcLife, hitArcOpacity } from './hitarc.js';
-import { whirState, WHIR_MAX } from './whir.js';
+import { whirState, sidePan, WHIR_MAX } from './whir.js';
 import { spawnGears, gearPose, stepGears } from './gears.js';
 import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.12', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.13', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -271,6 +271,18 @@ const sfx = {
   // Soft brass ratchet: two short clicks and a quiet dull thunk.
   swap() { tone(1500, 1100, 0.025, 'square', 0.03); tone(2100, 1700, 0.03, 'triangle', 0.025, 0.07); noise(0.02, 0.05, 3500, 'highpass'); noise(0.03, 0.04, 700); },
   pickup() { tone(520, 1040, 0.09, 'triangle', 0.1); tone(780, 1560, 0.12, 'triangle', 0.08, 0.07); },
+  // A machine has noticed you: two brass ratchet teeth and a short rising chirp, from its side. Machines waking
+  // together (one gunshot) share a chirp so they don't stack into a loud one.
+  notice(pan) {
+    if (!ac || muted || ac.currentTime - noticedAt < 0.12) return;
+    noticedAt = ac.currentTime;
+    const p = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    if (p) { p.pan.value = pan; p.connect(master); }
+    duck(0.5, 0.15);
+    tone(1300, 1000, 0.02, 'square', 0.025, 0, p || master);
+    tone(1550, 1200, 0.02, 'square', 0.025, 0.04, p || master);
+    tone(1500, 2600, 0.07, 'triangle', 0.045, 0.08, p || master);
+  },
   // Clockwork ratchet: three quick brass clicks climbing, then a soft bell.
   keyChime() {
     [0, 0.06, 0.12].forEach((d, i) => { tone(2200 + i * 350, 1500 + i * 250, 0.03, 'square', 0.03, d); noise(0.025, 0.05, 4000, 'highpass'); });
@@ -302,7 +314,7 @@ const sfx = {
     tone(180, 130, 0.08, 'triangle', 0.025, 0.17);
   },
 };
-let footStep = 0, beatT = 0;
+let footStep = 0, beatT = 0, noticedAt = -1;
 
 // Clockwork whir of the nearest closing machine: one quiet looping voice (a buzz chopped by a ratchet-rate
 // wobble), built on first need, then only its level and side change. Audio only.
@@ -1141,7 +1153,7 @@ function updateEnemies(dt) {
     e.flash -= dt; e.cd -= dt; e.atk -= dt;
     const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy);
     const sees = d < 18 && lineOfSight(e.x, e.y, P.x, P.y);
-    if (!e.awake && ((sees && d < 14) || d < noiseRadius)) { e.awake = true; e.cd = 0.5 + Math.random() * 0.6; }
+    if (!e.awake && ((sees && d < 14) || d < noiseRadius)) { e.awake = true; e.cd = 0.5 + Math.random() * 0.6; sfx.notice(sidePan(e, P)); }
     e.hz = 0.64 + Math.sin(levelTime * 2.1 + e.anim) * 0.05;
     if (!e.awake) { e.moving = 0; continue; }
     e.anim += dt;

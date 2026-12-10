@@ -3,6 +3,13 @@
 export const WHIR_RANGE = 7;
 export const WHIR_MAX = 0.06;
 
+/** Stereo pan, -0.85 (left) .. 0.85 (right), of the machine `e` as heard by the player `P`. */
+export function sidePan(e, P) {
+  const d = Math.hypot(e.x - P.x, e.y - P.y);
+  const side = -(e.x - P.x) * Math.sin(P.a) + (e.y - P.y) * Math.cos(P.a);
+  return d > 0 ? 0.85 * side / d : 0;
+}
+
 /** `P` is the player ({x, y, a}). Returns gain 0..WHIR_MAX and pan -1 (left) .. 1 (right). */
 export function whirState(enemies, P) {
   let near = null, nd = WHIR_RANGE;
@@ -12,7 +19,6 @@ export function whirState(enemies, P) {
     if (d < nd) { nd = d; near = e; }
   }
   if (!near) return { gain: 0, pan: 0 };
-  const side = -(near.x - P.x) * Math.sin(P.a) + (near.y - P.y) * Math.cos(P.a);
   const close = Math.min(1, (WHIR_RANGE - nd) / (WHIR_RANGE - 1));
-  return { gain: WHIR_MAX * close * close, pan: nd > 0 ? 0.85 * side / nd : 0 };
+  return { gain: WHIR_MAX * close * close, pan: sidePan(near, P) };
 }
