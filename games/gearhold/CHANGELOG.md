@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.12.14 (2026-12-10)
+- Starting or restarting a level now draws the hall before the gun and HUD appear, to avoid a flash of black.
+
 ## 0.12.13 (2026-12-09)
 - A machine that spots you, or hears your gunfire, now gives a short brass ratchet chirp from its side, so you can hear trouble coming.
 

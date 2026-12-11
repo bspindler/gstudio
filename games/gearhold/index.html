@@ -183,7 +183,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.13', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.12.14', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -421,7 +421,7 @@ function loadLevel(i) {
   const sx = Math.floor(P.x), sy = Math.floor(P.y);
   P.a = spawnYaw(map, sx, sy, WALLS + 'DK');
   kills = 0; levelTime = 0; noiseRadius = 0;
-  if (R3) buildGfx();
+  if (R3) { buildGfx(); coldLevel = true; }
 }
 
 // Picking up the key: remember the level as it stands (taken is filled in by the caller once the key is gone).
@@ -656,8 +656,11 @@ function machineDraws(e, t, out) {
   }
 }
 
+let coldLevel = false; // a freshly built level has not been drawn yet
 function render(now) {
   if (!R3 || !G) return;
+  // The first draw of a new level can come out without its hall, so draw it once and then again for real.
+  if (coldLevel) { coldLevel = false; render(now); }
   const t = now / 1000, cam = camera();
   R3.begin({ eye: cam.eye, view: cam.view, proj: cam.proj, mood: hal.overhead ? { ...mood, fog: 0 } : mood, lights: frameLights(cam.eye), center: [mw / 2, 0, mh / 2], radius: Math.max(mw, mh) * 0.72 });
   const draws = [{ mesh: G.level, model: I4 }];
@@ -1518,7 +1521,8 @@ function startLevel(i, cp = null) {
   if (coarse) $('touchui').hidden = false;
   hudKey = '';
   updateHud();
-  say(cp ? 'Rebooted at the gear key.' : LEVELS[i].hint);
+  if (R3) render(performance.now()); // the first play frame, in the same task that shows the HUD
+  say(cp ?'Rebooted at the gear key.' : LEVELS[i].hint);
   lockPointer();
   studio.track('level_start', cp ? { level: i + 1, checkpoint: true } : { level: i + 1 });
 }
