@@ -7,6 +7,7 @@ import { COLS, ROWS, FLARE_RADIUS, TOWERS, flareCharge, stats } from './lib/sim.
 import { createSwell } from './swell.js';
 import { createFootprints } from './footprints.js';
 import { createRouteGlow } from './routeglow.js';
+import { hintMotes } from './hintmotes.js';
 import { creatureModel, glow, hash, lanternModel, mat, plantModel, rockGeometry, treeModel } from './models-three.js';
 
 const TAU = Math.PI * 2;
@@ -670,6 +671,8 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     // selection, hint, range
     hintMesh.visible = !!view.hint;
     if (view.hint) { hintMesh.position.set(view.hint.c + 0.5, 0.035, view.hint.r + 0.5); hintMesh.material.opacity = 0.35 + 0.25 * Math.sin(t * 4); }
+    // slow moonlit motes drift up from the hint tile
+    if (view.hint) for (const m of hintMotes(t, reduced)) glowP.add(view.hint.c + 0.5 + m.dx, 0.1 + m.up * 1.1, view.hint.r + 0.5 + m.dz, 0.13, 0.8 * m.a, 0.95 * m.a, 1.25 * m.a, 1);
     selMesh.visible = !!view.sel;
     if (view.sel) selMesh.position.set(view.sel.c + 0.5, 0.04, view.sel.r + 0.5);
     // faint moonlit reach of the plant card being chosen, centred on the picked tile

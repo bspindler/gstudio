@@ -5,6 +5,7 @@ import { COLS, ROWS, stats } from './lib/sim.js';
 import { createSwell } from './swell.js';
 import { createFootprints } from './footprints.js';
 import { createRouteGlow } from './routeglow.js';
+import { hintMotes } from './hintmotes.js';
 
 export const COLOR = {
   night: '#1b1530',
@@ -733,6 +734,10 @@ export function createRenderer(canvas, opts = {}) {
       ctx.restore();
     };
     pathGlow();
+    // slow moonlit motes drift up from the hint tile (drawn above the darkness so they read clearly)
+    if (view.hint) {
+      for (const m of hintMotes(t, reduced)) glow((view.hint.c + 0.5 + m.dx) * s, (view.hint.r + 0.8 + m.dz * 0.5 - m.up * 0.9) * s, s * 0.11, '#cfe0ff', 0.75 * m.a);
+    }
     glow(lx, ly - s * 0.2, s * (0.6 + 0.9 * life) * flick * (1 + 0.4 * sw), COLOR.lantern, Math.min(0.85, 0.55 + 0.25 * sw));
     for (const tw of g.towers) {
       const ready = tw.cd < 0.15 ? 1 : 0.6;
