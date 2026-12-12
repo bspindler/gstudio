@@ -295,6 +295,11 @@ const SPECIAL = {
     { tide: T(5, 3, 'left'), exit: 'down',
       intro: 'A manta-ray pool! Untangle the nets on both wing tips and fill the droplet goal. Clear the pals under the stranded one so it sinks out through the tail (a wing\'s lower edge works too). At low tide the water pulls left.' }),
     pool: poolOf(36) },
+  37: { ...L(37, 20, 5, [RESCUE(2), { t: 'sand' }],
+    ['xx...xx', 'x.....x', '.......', '..B.B..', '.......', '.s...s.', 'sx.x.xs', 'oxoxoxo'],
+    { tide: T(5, 3, 'up'),
+      intro: 'An octopus pool! Two pals are bubbled in its head: clear pals right next to each bubble twice to set them free. Its tentacle tips are rock pools that only hold pals at low tide, and sand clings to its arms: sweep it away too.' }),
+    pool: poolOf(37) },
 };
 /** The highest hand-built level; the Hal scorer's default range follows it. */
 export const LAST_HAND_LEVEL = Math.max(AUTHORED.length, ...Object.keys(SPECIAL).map(Number));
