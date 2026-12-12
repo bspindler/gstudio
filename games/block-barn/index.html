@@ -563,7 +563,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.13', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.14', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1575,8 +1575,10 @@ let dusk = false;
 function skyBox() {
   const r = $('window').getBoundingClientRect(), w = $('wall').getBoundingClientRect();
   if (!r.width || !r.height) return null; // the window is hidden on a very short wall
-  const bw = Math.max(r.width, 88), cx = r.left + r.width / 2;
-  return { x: cx - bw / 2, y: w.top, w: bw, h: w.height };
+  // palm-sized (at least 88px wide), padded leftwards from the window's right edge so the zone ends with the window and
+  // leaves the strip to its right to the vane (clear of the grown-up corner)
+  const bw = Math.max(r.width, 88), x = Math.max(r.right - bw, w.left);
+  return { x, y: w.top, w: bw, h: w.height };
 }
 function napAll() {
   floor.forEach((l, k) => slotsEl.children[k]?.querySelector('.animal')?.classList.toggle('nap', dusk && named.has(l)));

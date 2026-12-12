@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.14 (2026-12-11)
+- The weathervane on the barn roof can be tapped again: the window's tap area no longer crowds it out.
+
 ## 0.11.13 (2026-12-09)
 - Now and then, while the barn is quiet, the nearest animal on the hay slowly looks up at the window butterfly, then looks back.
 
