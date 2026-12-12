@@ -1,0 +1,21 @@
+{
+  "night": "2026-12-11",
+  "runs": [
+    {
+      "run": "run-2026-12-12T06-00-05-715Z",
+      "at": "2026-12-12T07:01:35.566Z",
+      "scorers": {
+        "tidepool-pals": {
+          "fitness": 98.42,
+          "measures": {
+            "inBand": 98.49,
+            "noWalls": 100,
+            "goalReach": 96.56,
+            "variety": 98.62,
+            "tension": 79.5
+          }
+        }
+      }
+    }
+  ]
+}
