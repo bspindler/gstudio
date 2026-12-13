@@ -171,7 +171,8 @@ import { LEVELS, WALLS } from './levels.js';
 import { startIndexFromSearch } from './startlink.js';
 import { PRESS, pressState } from './press.js';
 import { createRenderer, M4 } from './render3d.js';
-import { buildLevel, buildDoor, buildLantern, buildMachines, buildItems, buildScenery, buildArmillary } from './models.js';
+import { buildLevel, buildDoor, buildLantern, buildMachines, buildItems, buildScenery, buildArmillary, buildPendulum } from './models.js';
+import { PENDULUM, pendulumSwing, pendulumBlocks } from './pendulum.js';
 import { buildGuns, gunTriangles } from './gun3d.js';
 import { spawnYaw } from './spawn.js';
 import { attackGlint } from './glint.js';
@@ -183,7 +184,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.12.14', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.13.0', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -382,7 +383,7 @@ try { sens = Math.max(0.3, Math.min(3, Number(localStorage.getItem('gearhold.sen
 const viewLook = () => P.look + P.kick;
 
 let level = 0, mw = 0, mh = 0, grid = [], doorOpen = new Float32Array(0), doorMoving = new Uint8Array(0);
-let enemies = [], items = [], shots = [], fx = [], foes = 0, presses = [], waves = [];
+let enemies = [], items = [], shots = [], fx = [], foes = 0, presses = [], waves = [], pendulums = [];
 let hitFx = 0, hitDeg = 0, arcFx = 0;
 let kills = 0, levelTime = 0, noiseRadius = 0, msgTime = 0, lockedNag = 0, hurtFx = 0, glowFx = 0, keyFx = 0, shake = 0;
 let mode = 'title';
@@ -406,12 +407,13 @@ function loadLevel(i) {
   grid = new Array(mw * mh);
   doorOpen = new Float32Array(mw * mh);
   doorMoving = new Uint8Array(mw * mh);
-  enemies = []; items = []; shots = []; fx = []; presses = []; waves = [];
+  enemies = []; items = []; shots = []; fx = []; presses = []; waves = []; pendulums = [];
   Object.assign(P, { hp: 100, shells: 0, scatter: false, weapon: 0, key: false, cd: 0, recoil: 0, flash: 0, vx: 0, vy: 0, av: 0, look: 0, kick: 0, hitMark: 0, tracer: 0 });
   for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
     const c = map[y][x];
-    grid[y * mw + x] = c === 'S' || c === 'u' || STATS[c] || ITEM_KINDS.includes(c) ? '.' : c;
+    grid[y * mw + x] = c === 'S' || c === 'u' || c === 'q' || STATS[c] || ITEM_KINDS.includes(c) ? '.' : c;
     if (c === 'u') presses.push({ x, y, was: 'open', hit: false });
+    else if (c === 'q') pendulums.push({ x, y });
     else if (c === 'S') { P.x = x + 0.5; P.y = y + 0.5; }
     else if (STATS[c]) {
       enemies.push({ kind: c, ...(c === 'b' && i === GOLEM_LEVEL ? GOLEM : STATS[c]), ...(c === 'b' && i === 1 ? { hp: 230 } : null), ...(c === 'b' && i === 0 ? { hp: 190 } : null), x: x + 0.5, y: y + 0.5, awake: false, cd: 0, atk: 0, flash: 0, anim: Math.random() * 3, strafe: 1, strafeT: 0, dead: false, smokeT: 0, puffT: 0, face: Math.random() * 6, hz: 0.62, moving: 0, spin: 0, rm: 'seek', rt: 0, rdx: 1, rdy: 0, hitP: false, ...(c === 'd' && LEVELS[i].fission ? { split: true } : null), ...(c === 't' ? { tm: 'scan', sl: 0, fa: 0, rt: 0.3 + Math.random() * 1.2, strafe: Math.random() < 0.5 ? 1 : -1 } : null), ...(c === 'b' && i === GOLEM_LEVEL ? { tm: 'scan', fa: 0, rt: 0.8 } : null) });
@@ -457,6 +459,7 @@ if (R3) {
   for (const k in it) ITEM_MESH[k] = R3.mesh(it[k]);
   for (const axis of ['x', 'z']) for (const kind of ['D', 'K']) DOOR_MESH[axis + kind] = R3.mesh(buildDoor(axis, kind));
   MESH.armillary = R3.mesh(buildArmillary());
+  MESH.pendulum = R3.mesh(buildPendulum());
   GUNS = buildGuns();
 }
 // Floating crystal lanterns: room interiors first, then corridors, spaced apart.
@@ -550,6 +553,8 @@ function wallsBetween(ax, ay, bx, by, doorsBlock) {
     const t = i / n, x = Math.floor(ax + (bx - ax) * t), y = Math.floor(ay + (by - ay) * t);
     if (doorsBlock ? solid(x, y) : isWall(cell(x, y))) return true;
   }
+  // A swinging brass bob also blocks sight (not walking) while it is in the way.
+  if (doorsBlock) for (const p of pendulums) if (pendulumBlocks(levelTime, p.x, p.y, ax, ay, bx, by)) return true;
   return false;
 }
 const lineOfSight = (ax, ay, bx, by) => !wallsBetween(ax, ay, bx, by, true);
@@ -671,6 +676,7 @@ function render(now) {
     draws.push({ mesh: ITEM_MESH[it.kind], model: M4.trs(it.x, it.kind === 'k' ? 0.3 + bob : bob, it.y, t * 1.6 + it.phase) });
   }
   for (const e of enemies) machineDraws(e, t, draws);
+  for (const p of pendulums) draws.push({ mesh: MESH.pendulum, model: M4.trs(p.x + 0.5 + pendulumSwing(levelTime, p.x), PENDULUM.height, p.y + 0.5) });
   for (const d of gearFx) {
     const p = gearPose(d.g, d.age);
     if (p) draws.push({ mesh: ITEM_MESH.gear, model: M4.trs(p.x, p.z, p.y, p.spin, p.tilt, p.tilt * 0.5, p.scale, p.scale, p.scale), tint: [1, 1, 1], flash: 0, emi: 0 });
@@ -1034,6 +1040,16 @@ function hitscan(ang, slope, dmg) {
       const th = tc - Math.sqrt(r * r - d2);
       if (th < bestT) { best = e; bestT = th; }
     }
+  }
+  // A brass pendulum bob stops the shot like a wall: the first thing the ray passes through.
+  for (const p of pendulums) {
+    const L = [p.x + 0.5 + pendulumSwing(levelTime, p.x) - O[0], PENDULUM.height - O[1], p.y + 0.5 - O[2]];
+    const tc = L[0] * D[0] + L[1] * D[1] + L[2] * D[2];
+    if (tc <= 0) continue;
+    const d2 = L[0] * L[0] + L[1] * L[1] + L[2] * L[2] - tc * tc, r = PENDULUM.radius;
+    if (d2 > r * r) continue;
+    const th = tc - Math.sqrt(r * r - d2);
+    if (th < bestT) { best = null; bestT = th; }
   }
   const t = Math.max(0.1, bestT - 0.04);
   const ix = O[0] + D[0] * t, iz = O[1] + D[1] * t, iy = O[2] + D[2] * t;

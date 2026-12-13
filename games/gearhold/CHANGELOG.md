@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.13.0 (2026-12-12)
+- New brass pendulum hazard for future halls: a heavy bob swings across a corridor on a slow, learnable beat and blocks sight and shots while it is in the way.
+
 ## 0.12.14 (2026-12-10)
 - Starting or restarting a level now draws the hall before the gun and HUD appear, to avoid a flash of black.
 

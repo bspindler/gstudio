@@ -406,6 +406,14 @@ export function buildScenery(cx, cz) {
   }
   return b.data();
 }
+// A solid brass pendulum bob with a short stem on top, drawn matte (no glow). Origin is the bob's centre.
+export function buildPendulum() {
+  const b = builder();
+  b.sphere([0, 0, 0], 0.32, 0.32, 0.32, 14, 9, PAL.brass);
+  b.cyl([0, 0.3, 0], [0, 0.9, 0], 0.04, 0.04, 6, PAL.brassDark);
+  b.cyl([0, -0.04, 0], [0, 0.04, 0], 0.34, 0.34, 14, PAL.brassDark);
+  return b.data();
+}
 export function buildArmillary() {
   const b = builder();
   ring(b, 30, 64, [1.5, 0.6, 0.9], PAL.brass, 0, 0);
