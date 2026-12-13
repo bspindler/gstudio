@@ -563,7 +563,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.14', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.15', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1615,11 +1615,17 @@ function vaneBox() {
   const best = widestFree([d, ...(sk ? [sk] : []), ...(lf ? [lf] : [])]);
   if (!best || best.w < 44) { v.style.display = 'none'; return null; }
   v.style.display = 'block';
-  v.style.left = `${best.x - w.left + best.w / 2 - 20}px`;
-  // palm-sized hit box (at least 88px wide): a strip squeezed between zones is padded, centred on the vane (which stays
-  // put), and kept inside the wall; the door, sky and loft are tested first in tapAt, so they keep every tap they had
+  // palm-sized hit box (at least 88px wide): a strip squeezed between zones is padded, centred on the strip,
+  // and kept inside the wall; the door, sky and loft are tested first in tapAt, so they keep every tap they had
   const bw = Math.max(best.w, 88), cx = best.x + best.w / 2;
   const x = Math.min(Math.max(cx - bw / 2, w.left), w.right - bw);
+  // the drawing sits in the centre of its strip, but slides left (inside its own zone) so it never goes under the
+  // grown-up corner's ring at the top right
+  let drawX = cx - 20;
+  const c = $('corner').getBoundingClientRect();
+  if (c.width && w.top + 30 < c.bottom + 4 && drawX + 40 > c.left - 6 && drawX < c.right + 6) drawX = c.left - 6 - 40;
+  drawX = Math.max(drawX, x);
+  v.style.left = `${drawX - w.left}px`;
   return { x, y: w.top, w: bw, h: w.height };
 }
 
