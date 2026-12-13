@@ -137,13 +137,25 @@ export const PATTERNS = [
 
   // Sector 2: jump pads, over a long pit or up a wall too tall to jump.
   { id: 'padPit', sector: 2, weight: (s) => (s === 2 ? 2.6 : 1.1),
-    build(x, d, r) {
+    build(x, d, r, intro) {
       const v = speedAt(x), rp = v * PAD_AIR, px = x + 0.5;
       const pw = rp * (0.48 + r() * 0.1), pitX = px + 2.2;
       const o = [{ t: 'pad', x: px, w: 1.6 }, { t: 'pit', x: pitX, w: pw }];
       for (const f of [0.3, 0.5, 0.7]) {
         const t = f * PAD_AIR;
         o.push({ t: 'chip', x: px + f * rp, y: PAD_V * t - (GRAV / 2) * t * t + PS / 2 });
+      }
+      if (intro) {
+        // The first pad also asks for a tap: a spike field starts just after the landing, as long as it can be while the
+        // clear-jump window stays at 0.1 s (never under 50 ms), so the player lands, then times one jump.
+        const left = px - 0.4 + rp;
+        let n = 3;
+        while (n < 10 && (spikeWindow(0, n + 1, v)[1] - spikeWindow(0, n + 1, v)[0]) / v >= 0.1) n++;
+        const [lo0] = spikeWindow(0, n, v);
+        const sx = Math.max(left + 1, left + v * 0.05 - lo0);
+        spikes(o, sx, n);
+        o.push({ t: 'chip', x: sx + n * SW / 2, y: 2.7 });
+        return { o, len: sx + n * SW - x + 0.5 };
       }
       return { o, len: Math.max(pitX + pw, px + rp + 1.5) - x };
     } },
