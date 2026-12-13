@@ -1,0 +1,22 @@
+{
+  "night": "2026-12-12",
+  "runs": [
+    {
+      "run": "run-2026-12-13T06-00-05-691Z",
+      "at": "2026-12-13T06:38:09.470Z",
+      "scorers": {
+        "hyperline": {
+          "fitness": 96.53,
+          "measures": {
+            "inBand": 100,
+            "noSpikes": 100,
+            "reach": 94.42,
+            "fair": 100,
+            "bites": 88.24,
+            "tension": 47.95
+          }
+        }
+      }
+    }
+  ]
+}
