@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.9 (2026-12-13)
+- BAR's first appearance now ends in a spike field right after you leave the low ceiling, so you have to clear the bar and then time one jump.
+
 ## 0.25.8 (2026-12-12)
 - PAD JUMP's first appearance now ends in a spike field right after the landing, so you have to land and time one jump.
 

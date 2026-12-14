@@ -120,10 +120,22 @@ export const PATTERNS = [
 
   // Sector 1: low ceilings. Stay grounded; chips run along the floor underneath.
   { id: 'bar', sector: 1, weight: (s) => (s === 1 ? 3 : 1.6),
-    build(x, d, r) {
+    build(x, d, r, intro) {
       const lead = range(x) * 0.5, w = 2.5 + r() * (2 + d * 1.5), bx = x + lead;
       const o = [{ t: 'bar', x: bx, w, y: BAR_Y }];
       for (let k = 0.6; k < w - 0.3; k += 1.1) o.push({ t: 'chip', x: bx + k, y: 0.45 });
+      if (intro) {
+        // The first bar also asks for a tap: a spike field starts just after the slab's far edge, as long as it can be
+        // while the clear-jump window stays at 0.07 s (never under 50 ms), so the player leaves the bar, then times one jump.
+        const v = speedAt(bx), end = bx + w;
+        let n = 3;
+        while (n < 12 && (spikeWindow(0, n + 1, v)[1] - spikeWindow(0, n + 1, v)[0]) / v >= 0.07) n++;
+        const [lo0] = spikeWindow(0, n, v);
+        const sx = end + v * 0.04 - lo0;
+        spikes(o, sx, n);
+        o.push({ t: 'chip', x: sx + n * SW / 2, y: 2.7 });
+        return { o, len: sx + n * SW - x + 0.5 };
+      }
       return { o, len: lead + w };
     } },
   { id: 'spikeBar', sector: 1, weight: (s) => (s === 1 ? 1.4 : 1),
