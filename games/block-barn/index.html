@@ -290,6 +290,10 @@
   .animal.look.nuz .art { animation: look 2s ease-in-out, nuz-in 2.6s ease-in-out 2s; }
   @keyframes nuz-in { 0%, 100% { transform: none; } 40%, 60% { transform: translateX(calc(var(--dir) * 9px)) rotate(calc(var(--dir) * 8deg)); } }
 
+  /* a tapped animal's nearest friend gives one tiny, slow answering nod (the picture dips and tips a little, then settles) */
+  .animal.fnod .art { transform-box: fill-box; transform-origin: 50% 100%; animation: fnod 2s ease-in-out; }
+  @keyframes fnod { 30%, 55% { transform: translateY(2px) rotate(2.5deg); } 75% { transform: translateY(0) rotate(-1deg); } }
+
   /* the nearest neighbour also turns its head to watch the newly named animal: the eyes slide toward it and hold, then slide back */
   .animal.watch .eye { transform-box: fill-box; transform-origin: 50% 50%; animation: watch 2.6s ease-in-out; }
   @keyframes watch { 20%, 75% { transform: translateX(calc(var(--dir) * 3px)) scaleX(.9); } }
@@ -452,6 +456,7 @@
     .animal.look .art { animation: none; }
     .animal.blink .eye { animation: none; }
     .animal.watch .eye { animation: none; }
+    .animal.fnod .art { animation: none; }
     .animal.track .eye { translate: none; transition: none; }
     .animal.warm .eye { transition: none; }
     .animal.look.nuz .art { animation: none; }
@@ -563,7 +568,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.15', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.16', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1274,6 +1279,45 @@ function tapAnimal(l) {
   duskStretch(l);
   const k = floor.indexOf(l);
   if (k >= 0) hayWisps(k);
+  friendNod(l);
+}
+// Part of the tap's one answer: about 0.4 s after the tapped animal's own reaction starts, its nearest other floor
+// animal gives one tiny, slow nod. Skipped under reduced motion and when the friend sleeps (dusk), is dragged, rides a
+// piggyback or is in the parade/indoors. Any new gesture clears it, so nothing stays stuck. No sound, text or tap zone.
+let nodTimer = 0, nodding = null;
+function clearNod() {
+  clearTimeout(nodTimer);
+  nodTimer = 0;
+  nodding?.classList.remove('fnod');
+  nodding = null;
+}
+function friendNod(l) {
+  clearNod();
+  if (dusk || sunDusk || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const k = floor.indexOf(l);
+  if (k < 0) return;
+  const me = slotsEl.children[k].getBoundingClientRect();
+  let best = null, bestD = Infinity;
+  floor.forEach((f, j) => {
+    if (j === k || !named.has(f) || inside.has(f)) return;
+    const a = slotsEl.children[j].querySelector('.animal');
+    if (!a || a.classList.contains('parade') || a.classList.contains('sleep')) return;
+    if (a._ride && a._ride.playState === 'running') return;
+    if (gesture && gesture.dragL === f) return;
+    const r = slotsEl.children[j].getBoundingClientRect();
+    const d = Math.hypot(me.left + me.width / 2 - r.left - r.width / 2, me.top + me.height / 2 - r.top - r.height / 2);
+    if (d < bestD) { best = { a, f }; bestD = d; }
+  });
+  if (!best) return;
+  const { a, f } = best;
+  nodTimer = setTimeout(() => {
+    nodTimer = 0;
+    if (dusk || sunDusk || animalEl(f) !== a || inside.has(f)) return;
+    if (a.classList.contains('parade') || a.classList.contains('sleep') || (a._ride && a._ride.playState === 'running')) return;
+    restart(a, 'fnod');
+    nodding = a;
+    nodTimer = setTimeout(clearNod, 2200);
+  }, 400);
 }
 // At dusk the tapped animal also gives one slow sleepy stretch (eyes and body only; no head part). CSS only, never under
 // reduced motion; the class is removed on a timer and when the slot is redrawn. No sound, text or tap zone.
@@ -1816,6 +1860,7 @@ let gesture = null; // { id, x, y, start, fired, fingers }
 barnEl.addEventListener('pointerdown', (e) => {
   if (cornerOpen) return;
   e.preventDefault();
+  clearNod();
   const now = performance.now();
   if (gesture && now - gesture.start < REST) { gesture.fingers.add(e.pointerId); return; }
   gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, mx: e.clientX, my: e.clientY, start: now, fired: false, fingers: new Set([e.pointerId]) };

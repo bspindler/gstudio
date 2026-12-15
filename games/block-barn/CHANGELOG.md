@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.16 (2026-12-14)
+- When you tap a barn animal, its nearest friend now gives one tiny, slow nod back.
+
 ## 0.11.15 (2026-12-12)
 - The roof weathervane now sits fully clear of the grown-up corner's ring, so the whole vane shows.
 
