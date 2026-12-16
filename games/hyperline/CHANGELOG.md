@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.10 (2026-12-15)
+- Each sector's intro banner now shows a small neon silhouette of the new obstacle, so you know what's coming before it reaches you.
+
 ## 0.25.9 (2026-12-13)
 - BAR's first appearance now ends in a spike field right after you leave the low ceiling, so you have to clear the bar and then time one jump.
 

@@ -102,6 +102,7 @@ button:focus-visible{outline:2px solid var(--volt);outline-offset:2px}
 .banner .k{font-size:12px;font-weight:700;letter-spacing:.3em;color:var(--dim)}
 .banner .n{font-family:var(--display);font-size:clamp(26px,8.5vw,40px);line-height:1.1;color:var(--volt);text-shadow:0 0 8px var(--volt),0 0 26px rgba(255,228,92,.55)}
 .banner .h{margin:6px auto 0;max-width:300px;font-size:13px;font-weight:600;color:var(--text);background:rgba(7,3,15,.6);border-radius:8px;padding:4px 10px;display:inline-block}
+.banner .ic svg{display:block;width:72px;height:30px;margin:6px auto 0;filter:drop-shadow(0 0 4px rgba(255,43,214,.6))}
 @keyframes ban{0%{opacity:0;transform:scale(1.25)}10%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
 
 /* tabs */
@@ -257,7 +258,7 @@ h3{margin:0;font-size:16px;font-weight:700;letter-spacing:.12em;text-transform:u
         <div class="hudr"><div class="chips"><i></i><span id="chipTxt">0</span><span class="mult" id="multTxt" hidden>x2</span></div>
           <button class="pause" id="pauseBtn" data-act="pause" aria-label="Pause" hidden><svg viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="1" width="3.5" height="12" rx="1"/><rect x="8.5" y="1" width="3.5" height="12" rx="1"/></svg></button></div>
       </div>
-      <div class="banner" id="banner" hidden><div class="k" id="banK">SECTOR 1</div><div class="n" id="banN">NEON DISTRICT</div><div class="h" id="banH"></div></div>
+      <div class="banner" id="banner" hidden><div class="k" id="banK">SECTOR 1</div><div class="n" id="banN">NEON DISTRICT</div><div class="ic" id="banI"></div><div class="h" id="banH"></div></div>
       <div class="overlay ready" id="ready">
         <div class="modes" role="radiogroup" aria-label="Mode">
           <button class="mode" role="radio" data-act="mode" data-mode="endless" aria-checked="true">Endless<small id="modeBestE">Best 0m</small></button>
@@ -303,12 +304,13 @@ import { createBloom, drawOverlay, drawScene, drawSkinThumb, makeShards, setThum
 import { createRenderer3d } from './render3d.js';
 import { SKIN_TONES } from './gear3d.js';
 import { createAudio } from './audio.js';
+import { introIcon } from './lib/introicon.js';
 import { kick, KICK_JUMP, kickLand, landPitch, nearChain, SLOWMO, springStep } from './lib/feel.js';
 
 // The version is written once, in createStudio below (Hal's release bump edits that literal and game.yaml);
 // Settings shows the same string, read back from the options when the SDK takes the endpoint.
 let VERSION = '';
-const studio = createStudio({ game: 'hyperline', version: '0.25.9', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
+const studio = createStudio({ game: 'hyperline', version: '0.25.10', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
 const $ = (id) => document.getElementById(id);
 const audio = createAudio({ phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches });
 // The music follows course time at the runner's centre (where take-offs are measured), so its beats are the track's.
@@ -523,6 +525,7 @@ let banT;
 function banner(i) {
   const s = sectorInfo(i), b = $('banner');
   $('banK').textContent = `SECTOR ${i + 1}`; $('banN').textContent = s.name; $('banH').textContent = s.hint;
+  $('banI').innerHTML = introIcon(i);
   b.hidden = true; void b.offsetWidth; b.hidden = false;
   clearTimeout(banT); banT = setTimeout(() => { b.hidden = true; }, 2600);
 }
