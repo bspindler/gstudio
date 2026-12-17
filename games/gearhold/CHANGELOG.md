@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.14.0 (2026-12-16)
+- New level 11, Escapement Yard: fetch the gear key from the far end of short brass halls, then fight back through the lower halls to the sealed exit.
+
 ## 0.13.0 (2026-12-12)
 - New brass pendulum hazard for future halls: a heavy bob swings across a corridor on a slow, learnable beat and blocks sight and shots while it is in the way.
 

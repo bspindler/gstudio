@@ -250,4 +250,27 @@ export const LEVELS = [
       '##############################################',
     ],
   },
+  {
+    name: 'Escapement Yard',
+    hint: 'The gear key waits at the far end of the yard. Work down the short brass halls to it, then take the lower halls back to the sealed exit.',
+    mood: {
+      skyTop: [0.14, 0.24, 0.44], skyHorizon: [0.98, 0.72, 0.38], cloud: [0.9, 0.78, 0.62],
+      sunDir: [-0.45, 0.34, -0.4], sunColor: [1.6, 1.1, 0.65],
+      ambient: [0.42, 0.44, 0.58], ground: [0.38, 0.28, 0.16], lamp: [1.0, 0.72, 0.34], crystal: [0.95, 0.7, 0.3],
+      fog: 0.018, stars: 0,
+    },
+    map: [
+      '#################################',
+      '#.......#.......#.......#.......#',
+      '#.a.....#...P...#...P...#.......#',
+      '#S.w....D..d.c..D..c.d..D..c.d.k#',
+      '#.......#...P...#...P...#..h....#',
+      '#MMMMMMMMMMMMMMMMMMMMMMMMMMMDMMM#',
+      '#.....#.......#.......#.........#',
+      '#..h..#...P...#...P...#..a......#',
+      'X.....K...d...D.c.....D.....c...#',
+      '#.....#...P...#...P...#.....d...#',
+      '#################################',
+    ],
+  },
 ];

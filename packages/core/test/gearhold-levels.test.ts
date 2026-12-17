@@ -118,6 +118,24 @@ describe('gearhold levels', () => {
     expect(find(l.map, 'b')).toHaveLength(1);
   });
 
+  it('Escapement Yard (level 11) has its key at the far end, the exit by the start, and only plain machines', () => {
+    const l = LEVELS[10]!;
+    expect(l.name).toBe('Escapement Yard');
+    const [[kx]] = find(l.map, 'k') as [[number, number]];
+    expect(kx).toBeGreaterThan(l.map[0]!.length - 4);
+    expect(find(l.map, 'X')[0]![0]).toBe(0);
+    expect(find(l.map, 'K')).toHaveLength(1);
+    for (const ch of 'bgmrtu') expect(find(l.map, ch), ch).toHaveLength(0);
+  });
+
+  it('Escapement Yard is no difficulty wall after Bellworks', async () => {
+    const { scoreGearhold, GEARHOLD_BANDS: B } = await import('../src/hal/gearhold-score.js');
+    const [prev, yard] = scoreGearhold().levels.slice(9, 11);
+    expect(yard!.threat / yard!.routeLen, JSON.stringify([prev, yard])).toBeLessThanOrEqual(
+      B.wallRatio * Math.max(prev!.threat / prev!.routeLen, B.minThreatPerStep),
+    );
+  });
+
   it('places explosive canisters (o) somewhere in the campaign', () => {
     expect(FLOOR_THINGS).toContain('o');
     expect(LEVELS.some((l) => l.map.some((row) => row.includes('o')))).toBe(true);
