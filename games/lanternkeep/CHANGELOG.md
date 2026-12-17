@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.11.4 (2026-12-16)
+- Plant cards show each plant's full name, including the ones that unlock on later nights.
+
 ## 0.11.3 (2026-12-10)
 - On night 1, soft moonlit motes now rise from the glowing tile so your first planting spot is easier to find.
 
