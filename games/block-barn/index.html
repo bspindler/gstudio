@@ -568,7 +568,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.16', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.17', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1663,14 +1663,40 @@ function vaneBox() {
   // and kept inside the wall; the door, sky and loft are tested first in tapAt, so they keep every tap they had
   const bw = Math.max(best.w, 88), cx = best.x + best.w / 2;
   const x = Math.min(Math.max(cx - bw / 2, w.left), w.right - bw);
-  // the drawing sits in the centre of its strip, but slides left (inside its own zone) so it never goes under the
-  // grown-up corner's ring at the top right
-  let drawX = cx - 20;
   const c = $('corner').getBoundingClientRect();
-  if (c.width && w.top + 30 < c.bottom + 4 && drawX + 40 > c.left - 6 && drawX < c.right + 6) drawX = c.left - 6 - 40;
-  drawX = Math.max(drawX, x);
-  v.style.left = `${drawX - w.left}px`;
+  const ring = c.width ? { x: c.left + c.width / 2 - w.left, y: c.top + c.height / 2 - w.top, r: c.width / 2 } : null;
+  const p = vanePlace({ x: x - w.left, w: bw }, w.height, cx - w.left, ring);
+  v.style.left = `${p.ax - 20}px`;
+  v.style.top = `${(p.ay - 0.4 * w.height) / 0.6}px`; // the arrow's pivot sits 40% down the vane's box
+  for (const e of v.querySelectorAll('.arrow, .hub')) e.style.scale = p.s;
   return { x, y: w.top, w: bw, h: w.height };
+}
+/**
+ * Where the arrow's pivot goes (wall px) and how big it is drawn: the nearest spot to its usual one where the whole
+ * circle the arrow sweeps as it spins stays inside the zone and clear of the grown-up corner's ring, full size if it fits.
+ */
+function vanePlace(zone, H, cx, ring) {
+  const ay0 = 30 + 0.4 * (H - 30);
+  let best = null;
+  for (const s of [1, .9, .8, .7, .6, .5]) {
+    const r = Math.hypot(19, 13) * s;
+    const lo = zone.x + r, hi = zone.x + zone.w - r, ax0 = Math.min(Math.max(cx, lo), hi);
+    const xs = [ax0];
+    for (let ax = lo; ax <= hi; ax += 1) xs.push(ax);
+    for (let ay = ay0; ay === ay0 || ay + r <= H; ay += 1) {
+      if (ay + r > H) continue;
+      for (const ax of xs) {
+        if (ring) {
+          const ball = ay - 0.18 * (H - ay) / 0.6 + 0.5;
+          if (Math.hypot(ax - ring.x, ay - ring.y) < ring.r + r + 2 || Math.hypot(ax - ring.x, ball - ring.y) < ring.r + 7) continue;
+        }
+        const cost = Math.abs(ax - cx) + Math.abs(ay - ay0);
+        if (!best || cost < best.cost) best = { ax, ay, s, cost };
+      }
+    }
+    if (best) return { ax: best.ax, ay: best.ay, s };
+  }
+  return { ax: zone.x + 12, ay: Math.max(ay0, H - 12), s: .5 };
 }
 
 // ---------- the loft window: slow seasons ----------
