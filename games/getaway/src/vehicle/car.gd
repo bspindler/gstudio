@@ -6,7 +6,7 @@ extends RigidBody3D
 ## So placing a car on a road means giving it the road's position.
 ##
 ## Everything about how it drives comes from `spec`. The collision box and the four wheel rays are built
-## from the spec in _ready, so a scene only adds what you see. A scene may have Node3D children at
+## from the spec when it first enters the tree, so a scene only adds what you see. A scene may have Node3D children at
 ## Wheels/FL, Wheels/FR, Wheels/RL and Wheels/RR; they are moved with the suspension and the steering.
 ##
 ## Tyres: each wheel's sideways force follows a Pacejka-style curve of its slip angle, which peaks near
@@ -16,13 +16,16 @@ extends RigidBody3D
 ## out. A tyre that is nearly still grips a spot on the road, which holds a parked car on a slope.
 ##
 ## Steering: the front wheels self-align with the way the nose is travelling, and the driver's input is
-## added to that. Letting go in a slide straightens the car; holding the turn keeps it sliding.
+## added to that. Off the power and hands off, a slide straightens. On the power it does not: drive force
+## takes grip from the rear tyres, and the driver holds the slide with the throttle and countersteer.
 ##
 ## Damage: every crash adds to `damage`. Damage cuts the tyres' grip and the top speed, and a car with too
 ## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes.
 ##
-## A script that extends Car and defines _integrate_forces must call super, or crashes go unreported and
-## do no damage.
+## Extending Car: Godot does not run a base script's _ready, _physics_process or _integrate_forces when a
+## subclass defines its own without calling super. So Car uses none of them. It builds itself and does
+## its per-tick work in _notification, which Godot runs at every level of a script's ancestry, and a
+## subclass may define those three freely. A subclass that defines _notification is safe too.
 
 ## A collision passed at least `impulse` newton-seconds to the car. `other` is the body it hit.
 signal crashed(impulse: float, other: Node)
@@ -45,6 +48,8 @@ const OFF_WHEELS_UP_DOT := 0.5
 
 ## A collision is a crash when it changes the car's speed by at least this much, in m/s.
 const CRASH_MIN_SPEED_CHANGE := 1.0
+## After a crash with a body is reported, further contact with that body is the same crash for this long.
+const CRASH_REPEAT_SECONDS := 0.25
 
 ## Shape of the sideways tyre curve: force = grip * load * sin(C * atan(B * slip angle)).
 const TYRE_STIFFNESS_B := 12.0
@@ -63,11 +68,12 @@ const ROLLING_RESISTANCE := 0.015
 const DRAG_PER_FRONTAL_AREA := 0.21
 
 ## The most of a driven tyre's grip the engine may use.
-const DRIVE_GRIP_SHARE := 0.8
-## What a newton of drive or brake force costs from a tyre's grip budget, against 1 for a newton of
-## cornering force. At 0.75, a tyre braking or driving as hard as it can keeps about two thirds of its
-## cornering grip.
-const FORWARD_GRIP_COST := 0.75
+const DRIVE_GRIP_SHARE := 0.95
+## What a newton of brake force costs from a tyre's grip budget, against 1 for a newton of cornering
+## force. At 0.75, a tyre braking as hard as it can keeps about two thirds of its cornering grip, so the
+## car still steers under full braking. Drive force is charged in full: power takes grip from the rear
+## tyres, which is what lets the throttle hold a slide.
+const BRAKE_GRIP_COST := 0.75
 const BRAKE_FRONT_SHARE := 0.6
 ## Reverse gear: its share of the engine's push and of the top speed.
 const REVERSE_FORCE_SHARE := 0.6
@@ -77,9 +83,14 @@ const STEER_INPUT_SPEED := 6.0
 ## The steering lock halves at this speed (m/s) and keeps shrinking above it.
 const STEER_HALF_LOCK_SPEED := 14.0
 
-## How much of the front wheels' self-aligning a driver holding full lock holds back. Holding the turn in a
-## slide then leaves the wheels turned into it by a shrinking amount, so the slide settles at an angle.
+## How much of the front wheels' self-aligning a driver holding full lock into the turn holds back.
 const SELF_ALIGN_HELD_BACK := 0.5
+## How much of the self-aligning full throttle and the handbrake each take away.
+const SELF_ALIGN_POWER_CUT := 0.5
+const SELF_ALIGN_HANDBRAKE_CUT := 0.5
+## Travel angles of the nose (radians) between which a wobble becomes a slide, for the power cut.
+const SELF_ALIGN_SLIDE_FROM := 0.14
+const SELF_ALIGN_SLIDE_FULL := 0.44
 ## Forward speeds (m/s) between which self-aligning fades in.
 const SELF_ALIGN_FROM_SPEED := 3.0
 const SELF_ALIGN_FULL_SPEED := 8.0
@@ -117,7 +128,10 @@ class Wheel:
 	var anchor := Vector3.ZERO
 
 
+var _built := false
 var _wheels: Array[Wheel] = []
+## Seconds left, by instance id, for each body whose crash was just reported.
+var _recent_crashes := {}
 var _free_length := 0.0
 var _throttle := 0.0
 var _brake := 0.0
@@ -131,11 +145,21 @@ var _reset_held_for := 0.0
 var _since_reset_request := INF
 
 
-func _ready() -> void:
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			if not _built:
+				_build()
+		NOTIFICATION_INTERNAL_PHYSICS_PROCESS:
+			_tick(get_physics_process_delta_time())
+
+
+## Runs once, the first time the car enters the tree. `spec` must be set by then.
+func _build() -> void:
 	if spec == null:
 		push_error("Car '%s' has no spec, so it cannot drive." % name)
-		set_physics_process(false)
 		return
+	_built = true
 	mass = spec.mass
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, spec.com_height, 0.0)
@@ -150,6 +174,9 @@ func _ready() -> void:
 	max_contacts_reported = 8
 	_build_body()
 	_build_wheels()
+	# The internal tick is separate from set_physics_process, so a subclass that pauses its own
+	# _physics_process does not switch the car's physics off.
+	set_physics_process_internal(true)
 
 
 ## Sets what the driver is doing. It holds until the next call.
@@ -181,7 +208,20 @@ func request_reset() -> void:
 	_since_reset_request = 0.0
 
 
-func _physics_process(delta: float) -> void:
+## Puts the car at `xform`, standing still. Use this, not global_transform, to move a car from outside
+## (a spawner, a swap, a reset): it also lets go of the road the tyres were gripping at the old place.
+func teleport(xform: Transform3D) -> void:
+	global_transform = xform
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	_steer_held = 0.0
+	_steer_angle = 0.0
+	_reset_held_for = 0.0
+	for wheel in _wheels:
+		wheel.gripping = false
+
+
+func _tick(delta: float) -> void:
 	_update_steering(delta)
 	_read_suspension()
 	_apply_anti_roll()
@@ -193,26 +233,36 @@ func _physics_process(delta: float) -> void:
 			apply_force(_tyre_force(wheel, grip, delta), at)
 		_place_visual(wheel)
 	apply_central_force(-linear_velocity * linear_velocity.length() * _air_drag())
+	_report_crashes(delta)
 	_update_reset(delta)
 
 
-func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	if spec == null:
-		return
-	var hits := {}
+## Emits `crashed` once for each hit. A hit can take several ticks to play out, so after reporting a body
+## the car does not report it again for CRASH_REPEAT_SECONDS. Damage is not held back: every tick of a hit
+## adds its own impulse to `damage`, so the whole hit is counted however many ticks it takes.
+func _report_crashes(delta: float) -> void:
+	for id: int in _recent_crashes.keys():
+		_recent_crashes[id] -= delta
+		if _recent_crashes[id] <= 0.0:
+			_recent_crashes.erase(id)
+	var state := PhysicsServer3D.body_get_direct_state(get_rid())
+	var impulses := {}
 	# The push each body gave the car, as a vector. It points away from where the hit came from.
 	var pushes := {}
 	for i in state.get_contact_count():
-		var other := state.get_contact_collider_object(i)
+		var id := state.get_contact_collider_id(i)
 		var push := state.get_contact_impulse(i)
-		hits[other] = hits.get(other, 0.0) + push.length()
-		pushes[other] = pushes.get(other, Vector3.ZERO) + push
-	for other in hits:
-		if hits[other] >= spec.mass * CRASH_MIN_SPEED_CHANGE:
-			# Scaled by mass, so the same change of speed does the same damage to a heavy car as to a light one.
-			var from: Vector3 = -(state.transform.basis.inverse() * pushes[other])
-			damage.apply_impact(from, hits[other] * CarDamage.REFERENCE_MASS / spec.mass)
-			crashed.emit(hits[other], other as Node)
+		impulses[id] = impulses.get(id, 0.0) + push.length()
+		pushes[id] = pushes.get(id, Vector3.ZERO) + push
+	for id: int in impulses:
+		if impulses[id] < spec.mass * CRASH_MIN_SPEED_CHANGE:
+			continue
+		# Scaled by mass, so the same change of speed does the same damage to a heavy car as to a light one.
+		var from: Vector3 = -(state.transform.basis.inverse() * pushes[id])
+		damage.apply_impact(from, impulses[id] * CarDamage.REFERENCE_MASS / spec.mass)
+		if not _recent_crashes.has(id):
+			_recent_crashes[id] = CRASH_REPEAT_SECONDS
+			crashed.emit(impulses[id], instance_from_id(id) as Node)
 
 
 func _build_body() -> void:
@@ -276,8 +326,20 @@ func _self_aligning_angle() -> float:
 	if forward_speed < SELF_ALIGN_FROM_SPEED:
 		return 0.0
 	var travel_angle := atan2(velocity.dot(global_basis.x), forward_speed)
-	# Hands off, the wheels follow the road fully. A driver holding lock holds them partly against it.
-	var share := 1.0 - SELF_ALIGN_HELD_BACK * absf(_steer_held)
+	# Hands off and off the power, the wheels follow the road fully, and in a small wobble they always
+	# do. In a real slide, power and the handbrake take part of that away, so a slide under power does
+	# not straighten by itself: the driver has to steer it or lift.
+	var sliding := smoothstep(SELF_ALIGN_SLIDE_FROM, SELF_ALIGN_SLIDE_FULL, absf(travel_angle))
+	var share := 1.0 - SELF_ALIGN_POWER_CUT * maxf(_throttle, 0.0) * sliding
+	if _handbrake:
+		share *= 1.0 - SELF_ALIGN_HANDBRAKE_CUT
+	# The driver decides the rest. Steering the way the nose is travelling (countersteer) brings the
+	# wheels all the way round to it; steering against it (holding the turn) holds them back further.
+	var countersteer := _steer_held * signf(travel_angle)
+	if countersteer > 0.0:
+		share = lerpf(share, 1.0, countersteer)
+	else:
+		share *= 1.0 + SELF_ALIGN_HELD_BACK * countersteer
 	return travel_angle * share * smoothstep(SELF_ALIGN_FROM_SPEED, SELF_ALIGN_FULL_SPEED, forward_speed)
 
 
@@ -299,16 +361,18 @@ func _read_suspension() -> void:
 		wheel.load = maxf(spring + spec.damping * closing_speed, 0.0)
 
 
-## The anti-roll bar moves load from the less squeezed wheel of an axle to the more squeezed one.
+## The anti-roll bar moves load from the less squeezed wheel of an axle to the more squeezed one. With a
+## wheel in the air it has nothing to push against and does nothing.
 func _apply_anti_roll() -> void:
 	for first in [0, 2]:
 		var left := _wheels[first]
 		var right := _wheels[first + 1]
-		var shift := spec.anti_roll * (right.length - left.length)
-		if left.grounded:
-			left.load = maxf(left.load + shift, 0.0)
-		if right.grounded:
-			right.load = maxf(right.load - shift, 0.0)
+		if not (left.grounded and right.grounded):
+			continue
+		# Never take more off a wheel than it carries, so the bar adds no load to the axle as a whole.
+		var shift := clampf(spec.anti_roll * (right.length - left.length), -left.load, right.load)
+		left.load += shift
+		right.load -= shift
 
 
 ## The force of the road on one grounded tyre, along the road surface.
@@ -353,10 +417,11 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 		var drive_limit := limit * DRIVE_GRIP_SHARE
 		forward_force += clampf(_engine_force() * 0.5, -drive_limit, drive_limit)
 
-	# Drive, brake and cornering share one grip budget. Forward force is charged at a discount, so a tyre
-	# at full throttle or full braking still steers; charged in full it would only plough straight on.
+	# Drive, brake and cornering share one grip budget.
 	forward_force = clampf(forward_force, -limit, limit)
-	var asked := Vector2(forward_force * FORWARD_GRIP_COST, side_force).length()
+	var braking_now := forward_force * forward_speed < 0.0
+	var forward_cost := BRAKE_GRIP_COST if braking_now else 1.0
+	var asked := Vector2(forward_force * forward_cost, side_force).length()
 	if asked > limit:
 		wheel.gripping = false
 		forward_force *= limit / asked
@@ -448,13 +513,10 @@ func _ground_below() -> Vector3:
 
 
 func _put_back_on_road() -> void:
-	var at := _ground_below() + Vector3.UP * RESET_DROP
-	if reset_target_provider.is_valid():
-		var target: Variant = reset_target_provider.call()
-		if target is Vector3:
-			at = target + Vector3.UP * RESET_DROP
-		else:
-			push_warning("Car '%s': the reset target provider did not return a Vector3; resetting in place." % name)
+	var target: Variant = reset_target_provider.call() if reset_target_provider.is_valid() else _ground_below()
+	if not target is Vector3:
+		push_warning("Car '%s': the reset target provider did not return a Vector3; resetting in place." % name)
+		target = _ground_below()
 	# Keep the way the car was pointing. A car standing on its nose has no heading, so use its roof's.
 	var heading := -global_basis.z
 	heading.y = 0.0
@@ -463,10 +525,4 @@ func _put_back_on_road() -> void:
 		heading.y = 0.0
 	if heading.length() < 0.1:
 		heading = Vector3.FORWARD
-	global_transform = Transform3D(Basis.looking_at(heading.normalized(), Vector3.UP), at)
-	linear_velocity = Vector3.ZERO
-	angular_velocity = Vector3.ZERO
-	_steer_held = 0.0
-	_steer_angle = 0.0
-	for wheel in _wheels:
-		wheel.gripping = false
+	teleport(Transform3D(Basis.looking_at(heading.normalized(), Vector3.UP), target + Vector3.UP * RESET_DROP))
