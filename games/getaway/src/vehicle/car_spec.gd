@@ -18,11 +18,11 @@ extends Resource
 @export var com_height := 0.5
 
 @export_group("Drive")
-## Push at the driven (rear) wheels at full throttle from a standstill. It fades to nothing at top speed.
+## Push at the driven (rear) wheels at full throttle from a standstill. It falls as speed rises.
 @export var engine_force := 6500.0
 ## Total braking force at full brake, shared 60/40 front to rear. Above the tyres' grip it locks them.
 @export var brake_force := 16000.0
-## Speed at which the engine has no push left.
+## Top speed on a level road: here the engine's push only just balances drag and rolling resistance.
 @export var top_speed_kmh := 190.0
 ## Front wheel lock at walking pace. Car reduces it as speed rises.
 @export var max_steer_deg := 34.0

@@ -11,6 +11,23 @@ const TICKS_PER_SECOND := 60
 const SPEED_UP := 10
 const KMH := 1.0 / 3.6
 
+
+## A car whose script overrides the usual callbacks and never calls super, as a careless subclass might.
+class OverridingCar:
+	extends Car
+	var ready_ran := false
+	var ticks := 0
+
+	func _ready() -> void:
+		ready_ran = true
+
+	func _physics_process(_delta: float) -> void:
+		ticks += 1
+
+	func _integrate_forces(_state: PhysicsDirectBodyState3D) -> void:
+		pass
+
+
 var _saved_time_scale: float
 var _saved_ticks: int
 var _saved_max_steps: int
@@ -134,6 +151,35 @@ func _moved_in_5s(car: Car) -> float:
 	return start.distance_to(car.global_position)
 
 
+## Degrees between where the nose points and where the car is going. Positive when the tail has stepped
+## out to the left, as it does in a right turn.
+func _slide_angle(car: Car) -> float:
+	return rad_to_deg((-car.global_basis.z).signed_angle_to(car.linear_velocity.normalized(), Vector3.UP))
+
+
+## A saloon that has just started a slide to the right: 50 km/h, full right lock, half a second of handbrake.
+func _handbrake_entry(wet: bool, at: Vector3) -> Car:
+	var car := await _settled(SALOON, at)
+	car.surface_wet = wet
+	_set_forward_speed(car, 50.0)
+	car.set_input(0.0, 0.0, 1.0, true)
+	await _seconds(0.5)
+	return car
+
+
+func _wall(at: Vector3) -> StaticBody3D:
+	var wall := StaticBody3D.new()
+	wall.name = "Wall"
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(10.0, 4.0, 1.0)
+	shape.shape = box
+	wall.add_child(shape)
+	wall.position = at
+	add_child_autofree(wall)
+	return wall
+
+
 func _upside_down(at: Vector3) -> Car:
 	var car := _spawn(SALOON, at + Vector3.UP * (car_height(SALOON) + 0.2), Basis(Vector3.BACK, PI))
 	await _seconds(1.5)
@@ -189,6 +235,42 @@ func test_wheel_visuals_sit_on_the_road_and_turn_with_the_steering():
 	await _seconds(0.5)
 	assert_lt(front.rotation.y, deg_to_rad(-20.0), "front wheels turn right")
 	assert_eq(rear.rotation.y, 0.0, "rear wheels do not steer")
+
+
+func test_subclass_that_overrides_callbacks_without_super_still_drives():
+	var car := OverridingCar.new()
+	car.spec = load("res://data/cars/saloon.tres")
+	car.position = Vector3(0.0, 0.3, 0.0)
+	add_child_autofree(car)
+	await _seconds(2.0)
+	assert_true(car.ready_ran, "the subclass's own _ready ran")
+	assert_gt(car.ticks, 100, "the subclass's own _physics_process ran")
+	assert_almost_eq(car.ride_height(), car.spec.suspension_rest, 0.05, "it sits on its springs")
+	assert_almost_eq(car.global_position.y, 0.0, 0.05, "it did not fall through the road")
+	car.set_input(1.0, 0.0, 0.0, false)
+	await _seconds(2.0)
+	assert_gt(car.speed_kmh(), 20.0, "it drives")
+
+	_wall(Vector3(0.0, 2.0, car.global_position.z - 15.0))
+	watch_signals(car)
+	await _seconds(2.0)
+	assert_signal_emitted(car, "crashed", "it reports its crashes")
+
+
+func test_teleport_moves_a_parked_car_without_a_kick():
+	var car := await _settled(SALOON)
+	car.set_input(0.0, 0.0, 0.0, true)
+	await _seconds(0.5)
+	var target := Transform3D(Basis(Vector3.UP, 1.0), Vector3(40.0, 0.0, -25.0))
+	car.linear_velocity = Vector3(0.0, 0.0, -0.2)
+	car.teleport(target)
+	assert_eq(car.linear_velocity, Vector3.ZERO, "teleport stops the car")
+	var furthest := 0.0
+	for tick in TICKS_PER_SECOND:
+		await get_tree().physics_frame
+		furthest = maxf(furthest, car.global_position.distance_to(target.origin))
+	assert_lt(furthest, 0.01, "the tyres do not pull it back toward where it was")
+	assert_almost_eq(car.rotation.y, 1.0, 0.01, "it keeps the heading it was given")
 
 
 func test_parked_car_does_not_creep():
@@ -271,6 +353,67 @@ func test_handbrake_turn_rotates_more_than_plain_turn():
 	assert_gt(handbrake, plain * 1.25, "the handbrake swings the tail round")
 
 
+func test_power_and_countersteer_hold_a_slide_after_a_handbrake_entry():
+	for wet in [false, true]:
+		var car := await _handbrake_entry(wet, Vector3(60.0 if wet else 0.0, 0.0, 0.0))
+		# The driver stays flat on the throttle and steers for a 25 degree slide: into the turn while
+		# the angle is smaller, against it (countersteer) while it is larger or growing fast.
+		var smallest := INF
+		var largest := 0.0
+		var last := _slide_angle(car)
+		for tick in 2 * TICKS_PER_SECOND:
+			var angle := _slide_angle(car)
+			var growth := (angle - last) * TICKS_PER_SECOND
+			last = angle
+			car.set_input(1.0, 0.0, clampf((25.0 - angle) / 15.0 - growth / 60.0, -1.0, 1.0), false)
+			await get_tree().physics_frame
+			if tick >= TICKS_PER_SECOND / 3:
+				smallest = minf(smallest, _slide_angle(car))
+				largest = maxf(largest, _slide_angle(car))
+		var road := "wet" if wet else "dry"
+		gut.p("%s: slide held between %.0f and %.0f deg for 1.7 s on power" % [road, smallest, largest])
+		assert_gt(smallest, 15.0, road + ": the slide is still there after 2 s on the throttle")
+		assert_lt(largest, 45.0, road + ": and it has not become a spin")
+		assert_gt(car.speed_kmh(), 35.0, road + ": the car keeps its speed through the slide")
+		car.free()
+
+
+func test_lifting_off_ends_the_slide():
+	for wet in [false, true]:
+		var car := await _handbrake_entry(wet, Vector3(60.0 if wet else 0.0, 0.0, 0.0))
+		car.set_input(0.0, 0.0, 0.0, false)
+		var largest := 0.0
+		for tick in roundi(1.5 * TICKS_PER_SECOND):
+			await get_tree().physics_frame
+			largest = maxf(largest, _slide_angle(car))
+		var road := "wet" if wet else "dry"
+		assert_gt(largest, 10.0, road + ": the handbrake did start a slide")
+		assert_lt(absf(_slide_angle(car)), 3.0, road + ": off the power and hands off, the car is straight within 1.5 s")
+		car.free()
+
+
+func test_power_alone_does_not_straighten_a_slide():
+	var car := await _handbrake_entry(false, Vector3.ZERO)
+	car.set_input(1.0, 0.0, 0.0, false)
+	await _seconds(1.5)
+	assert_gt(_slide_angle(car), 20.0, "hands off but on the throttle, the tail stays out")
+
+
+func test_swerve_at_speed_on_full_throttle_settles():
+	for wet in [false, true]:
+		var car := await _settled(SALOON, Vector3(60.0 if wet else 0.0, 0.0, 0.0))
+		car.surface_wet = wet
+		_set_forward_speed(car, 130.0)
+		car.set_input(1.0, 0.0, 1.0, false)
+		await _seconds(0.4)
+		car.set_input(1.0, 0.0, -1.0, false)
+		await _seconds(0.4)
+		car.set_input(1.0, 0.0, 0.0, false)
+		await _seconds(2.0)
+		assert_lt(absf(_slide_angle(car)), 3.0, "a quick swerve does not turn into a spin")
+		car.free()
+
+
 func test_hard_turn_keeps_the_saloon_on_its_wheels():
 	var car := await _settled(SALOON)
 	_set_forward_speed(car, 90.0)
@@ -335,26 +478,29 @@ func test_stuck_upright_car_can_reset():
 	assert_lt(car.global_position.distance_to(road_node), 0.3, "a car going nowhere may reset too")
 
 
-func test_hitting_a_wall_reports_a_crash():
-	var wall := StaticBody3D.new()
-	wall.name = "Wall"
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(10.0, 4.0, 1.0)
-	shape.shape = box
-	wall.add_child(shape)
-	wall.position = Vector3(0.0, 2.0, -12.0)
-	add_child_autofree(wall)
-
+func test_hitting_a_wall_reports_one_crash():
+	var wall := _wall(Vector3(0.0, 2.0, -12.0))
 	var car := await _settled(SALOON)
 	watch_signals(car)
 	_set_forward_speed(car, 40.0)
 	await _seconds(1.5)
-	assert_signal_emitted(car, "crashed")
+	assert_signal_emit_count(car, "crashed", 1, "one hit is one crash, however many ticks it takes")
 	var args: Array = get_signal_parameters(car, "crashed", 0)
 	assert_gt(args[0], car.spec.mass * 2.0, "the impulse is that of a real hit")
 	assert_eq(args[1], wall, "the wall is named as the thing hit")
 	assert_lt(car.speed_kmh(), 15.0, "the wall stopped the car")
+
+
+func test_a_second_hit_later_is_a_second_crash():
+	_wall(Vector3(0.0, 2.0, -12.0))
+	var car := await _settled(SALOON)
+	watch_signals(car)
+	_set_forward_speed(car, 30.0)
+	await _seconds(1.5)
+	car.teleport(Transform3D.IDENTITY)
+	_set_forward_speed(car, 30.0)
+	await _seconds(1.5)
+	assert_signal_emit_count(car, "crashed", 2)
 
 
 func test_resting_and_driving_on_the_ground_is_not_a_crash():
