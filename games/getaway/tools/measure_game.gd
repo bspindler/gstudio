@@ -4,6 +4,14 @@ extends SceneTree
 ##
 ##   tools/godot.sh --path . -s tools/measure_game.gd -- [seconds=30] [warmup=8] [traffic=on|off]
 ##       [preset=High|Low] [size=2560x1440] [still=<file.png>@<second>] [lamps=on|unshadowed|off]
+##       [scale=<render scale>] [at=x,y,z,yaw]
+##
+## `scale` is a render scale to use in place of the preset's (1 draws every pixel). `at` parks the car at
+## a place, facing `yaw` degrees, and leaves it there: for a still of the same view twice.
+##
+## `without` and `atlas` are for finding what a part of the look costs. `without` is a comma list of parts to
+## switch off after the preset is applied: fog (volumetric), ssr, gi, ssao, glow, shadows (every lamp's),
+## rain. `atlas` is a shadow atlas size to use in place of the preset's.
 ##
 ## `lamps` is for telling what the player's own head lamps cost: as the game has them, casting no shadows,
 ## or switched off.
@@ -13,6 +21,10 @@ extends SceneTree
 ##
 ## What it prints, each as mean / 99th percentile / worst, in milliseconds:
 ##   frame            from one drawn frame to the next
+##   frame spread     the share of frames in each 2 ms band
+##   render, CPU      the renderer's own work on the processor for the frame: culling and draw calls
+##                    (the engine's own figure for the graphics card's time reads zero on Metal, so what a
+##                    part of the look costs there is found by running with and `without` it)
 ##   traffic scripts  one physics tick's worth of everything under the Traffic node: the spawner, each
 ##                    traffic car's driving and tyre model, the pedestrians, the signals
 ##   physics tick     the engine's own figure for a whole physics tick, scripts and physics server
@@ -33,7 +45,7 @@ class Probe:
 		mark.call()
 
 
-var _options := {"seconds": 30.0, "warmup": 8.0, "traffic": "on", "preset": "High", "size": "2560x1440", "still": "", "lamps": "on"}
+var _options := {"seconds": 30.0, "warmup": 8.0, "traffic": "on", "preset": "High", "size": "2560x1440", "still": "", "lamps": "on", "scale": 0.0, "at": "", "without": "", "atlas": 0.0}
 var _game: Game
 var _frames := 0
 var _elapsed := 0.0
@@ -41,6 +53,7 @@ var _last_usec := 0
 var _frame_ms := PackedFloat32Array()
 var _traffic_ms := PackedFloat32Array()
 var _tick_ms := PackedFloat32Array()
+var _render_cpu_ms := PackedFloat32Array()
 var _tick_started := 0
 var _last_tick_monitor := -1.0
 var _route := PackedInt32Array()
@@ -52,6 +65,7 @@ var _car_counts := PackedInt32Array()
 var _far_counts := PackedInt32Array()
 var _still_done := false
 var _skip_frame := false
+var _parked := false
 var _travelled := 0.0
 var _was_at := Vector3.INF
 
@@ -76,6 +90,7 @@ func _process(delta: float) -> bool:
 		_skip_frame = false
 	elif _elapsed > _options.warmup:
 		_frame_ms.append((now - _last_usec) / 1000.0)
+		_render_cpu_ms.append(RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu())
 		var tick := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 		if tick != _last_tick_monitor:
 			_last_tick_monitor = tick
@@ -106,7 +121,18 @@ func _start() -> void:
 	_game.save_path = ""
 	_game.traffic_enabled = _options.traffic == "on"
 	root.add_child(_game)
+	_game.night.render_scale = _options.scale
 	_game.set_preset(_options.preset)
+	if _options.at == "start":
+		_parked = true
+	elif _options.at != "":
+		var place: PackedStringArray = _options.at.split(",")
+		_game.player.car.teleport(Transform3D(
+			Basis(Vector3.UP, deg_to_rad(float(place[3]))), Vector3(float(place[0]), float(place[1]), float(place[2]))
+		))
+		_parked = true
+	_strip()
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var look: CarLook = _game.player.car.get_node("Look")
 	if _options.lamps == "unshadowed":
 		look.keep_headlights_unshadowed()
@@ -127,11 +153,36 @@ func _start() -> void:
 	_last_usec = Time.get_ticks_usec()
 
 
+func _strip() -> void:
+	var env := _game.night.get_node("WorldEnvironment").environment as Environment
+	for part: String in _options.without.split(",", false):
+		match part:
+			"fog":
+				env.volumetric_fog_enabled = false
+			"ssr":
+				env.ssr_enabled = false
+			"gi":
+				env.sdfgi_enabled = false
+			"ssao":
+				env.ssao_enabled = false
+			"glow":
+				env.glow_enabled = false
+			"shadows":
+				root.positional_shadow_atlas_size = 0
+			"rain":
+				for rain in root.get_tree().get_nodes_in_group(LookPresets.RAIN_GROUP):
+					rain.visible = false
+			_:
+				push_error("measure_game: nothing called \"%s\" to do without." % part)
+	if _options.atlas > 0.0:
+		root.positional_shadow_atlas_size = int(_options.atlas)
+
+
 # Steers the player's car along a route of street corners, in the lane traffic uses, and picks a new route
 # when it runs out. Held up for a few seconds, it backs off and tries again.
 func _drive(delta: float) -> void:
 	var car := _game.player.car
-	if not is_instance_valid(car):
+	if not is_instance_valid(car) or _parked:
 		return
 	var at := car.global_position
 	if _was_at != Vector3.INF and _elapsed > _options.warmup:
@@ -177,8 +228,8 @@ func _drive(delta: float) -> void:
 
 func _report() -> void:
 	var viewport := root.get_visible_rect().size
-	print("measure_game: %s preset, traffic %s, %dx%d, %.0f s after %.0f s of warm-up" % [
-		_options.preset, _options.traffic, viewport.x, viewport.y, _options.seconds, _options.warmup,
+	print("measure_game: %s preset, traffic %s, %dx%d at render scale %.2f, %.0f s after %.0f s of warm-up" % [
+		_options.preset, _options.traffic, viewport.x, viewport.y, root.scaling_3d_scale, _options.seconds, _options.warmup,
 	])
 	print("  driven %.0f m; %d frames, %.0f a second" % [_travelled, _frame_ms.size(), _frame_ms.size() / _options.seconds])
 	if not _car_counts.is_empty():
@@ -191,6 +242,16 @@ func _report() -> void:
 			float(cars) / _car_counts.size(), float(far) / _car_counts.size(), _game.traffic.pedestrians().size(),
 		])
 	print("  frame            %s" % _summary(_frame_ms))
+	var spread := PackedInt32Array()
+	spread.resize(16)
+	for frame in _frame_ms:
+		spread[mini(int(frame / 2.0), 15)] += 1
+	var shares := PackedStringArray()
+	for bucket in spread.size():
+		if spread[bucket] > 0:
+			shares.append("%d-%d ms: %.1f%%" % [bucket * 2, bucket * 2 + 2, 100.0 * spread[bucket] / _frame_ms.size()])
+	print("  frame spread     %s" % ", ".join(shares))
+	print("  render, CPU      %s" % _summary(_render_cpu_ms))
 	if not _traffic_ms.is_empty():
 		print("  traffic scripts  %s" % _summary(_traffic_ms))
 	print("  physics tick     %s   (worst tick of each second)" % _summary(_tick_ms))

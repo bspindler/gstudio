@@ -126,6 +126,23 @@ func test_switching_the_preset_reaches_the_look_the_effects_and_the_head_lamps()
 	get_viewport().positional_shadow_atlas_size = atlas
 
 
+func test_the_render_scale_is_applied_and_kept_for_the_next_run():
+	var path := "user://test_game_settings_%d.cfg" % OS.get_process_id()
+	var viewport := get_viewport()
+	var was := [viewport.scaling_3d_scale, viewport.scaling_3d_mode, viewport.msaa_3d]
+	game.set_render_scale(0.8, path)
+	assert_almost_eq(viewport.scaling_3d_scale, 0.8, 0.0001)
+	assert_almost_eq(Settings.load_from(path).render_scale, 0.8, 0.0001)
+	game.set_preset("Low")
+	assert_almost_eq(viewport.scaling_3d_scale, 0.8, 0.0001, "the player's choice outlasts a change of preset")
+	game.set_render_scale(Settings.RENDER_SCALE_AUTO, path)
+	assert_eq(viewport.scaling_3d_scale, LookPresets.render_scale_for("Low"))
+	DirAccess.remove_absolute(path)
+	viewport.scaling_3d_scale = was[0]
+	viewport.scaling_3d_mode = was[1]
+	viewport.msaa_3d = was[2]
+
+
 func test_the_tyres_smoke_while_the_handbrake_slides_the_car():
 	var car := game.player.car
 	var smoke: TyreSmoke = car.get_node("TyreSmoke")

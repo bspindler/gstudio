@@ -106,6 +106,9 @@ static func build(district: DistrictGen.District) -> Node3D:
 		light.omni_attenuation = 1.4
 		light.light_volumetric_fog_energy = 3.0
 		light.shadow_bias = 0.08
+		# Two shadow pictures for each lamp and not a cube's six: a third of the drawing whenever a car
+		# passes under it.
+		light.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 		light.add_to_group(GROUP)
 		root.add_child(light)
 

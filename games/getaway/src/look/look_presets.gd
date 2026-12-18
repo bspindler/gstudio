@@ -5,6 +5,10 @@ extends RefCounted
 ## The presets are the ones Settings offers. High is the full look. Low drops the volumetric fog, the
 ## screen-space reflections and the global illumination, shadows fewer lights (and no head lamps), and thins the rain; its
 ## plain depth fog is thickened so the night still reads as wet and hazy.
+##
+## High draws the 3D view below the window's size and scales it up with a temporal upscaler (MetalFX on
+## Metal, FSR 2.2 elsewhere), which is what lets the full look hold 60 frames a second at 1440p. The
+## upscaler smooths edges itself, so multisampling is off whenever it is on. Low draws every pixel.
 
 ## Rain emitters join this group. apply() sets the share of their particles that are drawn.
 const RAIN_GROUP := &"look_rain"
@@ -20,7 +24,9 @@ const _PRESETS := {
 		"gi": true,
 		"ssao": true,
 		"shadowed_lights": 64,
-		"moon_shadows": true,
+		# The moon is far fainter than any streetlight, so its shadows do not show, and drawing them
+		# over 160 m every frame cost most of a millisecond.
+		"moon_shadows": false,
 		"headlight_shadows": true,
 		"rain_ratio": 1.0,
 		# About 256 MB of video memory. Fine on the machines High is for; Low's is a sixteenth of it.
@@ -33,6 +39,7 @@ const _PRESETS := {
 			Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_64,
 		],
 		"msaa": Viewport.MSAA_2X,
+		"render_scale": 0.67,
 		"anisotropy": Viewport.ANISOTROPY_16X,
 		"light_fade_begin_m": 420.0,
 		# The volumetric fog carries the haze near the camera; the depth fog only greys the distance.
@@ -56,6 +63,7 @@ const _PRESETS := {
 			Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16,
 		],
 		"msaa": Viewport.MSAA_DISABLED,
+		"render_scale": 1.0,
 		"anisotropy": Viewport.ANISOTROPY_4X,
 		"light_fade_begin_m": 140.0,
 		"depth_fog_density": 0.014,
@@ -65,8 +73,9 @@ const _PRESETS := {
 
 ## Sets the environment, the viewport, and every rain emitter and car head lamp inside that viewport to a
 ## preset: "High" or "Low".
-## Any other name gives Low, with a warning.
-static func apply(env: Environment, viewport: Viewport, preset: String) -> void:
+## Any other name gives Low, with a warning. `render_scale` is Settings.render_scale: the player's own
+## choice, or Settings.RENDER_SCALE_AUTO for the preset's.
+static func apply(env: Environment, viewport: Viewport, preset: String, render_scale := Settings.RENDER_SCALE_AUTO) -> void:
 	var look := _look(preset, true)
 
 	env.volumetric_fog_enabled = look.volumetric_fog
@@ -80,7 +89,11 @@ static func apply(env: Environment, viewport: Viewport, preset: String) -> void:
 	viewport.positional_shadow_atlas_size = look.shadow_atlas_size
 	for quad in 4:
 		viewport.set_positional_shadow_atlas_quadrant_subdiv(quad, look.shadow_atlas_quads[quad])
-	viewport.msaa_3d = look.msaa
+	var scale := render_scale_for(preset, render_scale)
+	var upscaled := scale < 1.0
+	viewport.scaling_3d_mode = upscaler() if upscaled else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale = scale
+	viewport.msaa_3d = Viewport.MSAA_DISABLED if upscaled else look.msaa
 	viewport.anisotropic_filtering_level = look.anisotropy
 
 	if viewport.is_inside_tree():
@@ -90,6 +103,19 @@ static func apply(env: Environment, viewport: Viewport, preset: String) -> void:
 		for node in viewport.get_tree().get_nodes_in_group(HEADLIGHT_GROUP):
 			if node is Light3D and viewport.is_ancestor_of(node):
 				node.shadow_enabled = look.headlight_shadows
+
+
+## The render scale in use under a preset: the player's `chosen` one, or the preset's own when that is
+## Settings.RENDER_SCALE_AUTO.
+static func render_scale_for(preset: String, chosen := Settings.RENDER_SCALE_AUTO) -> float:
+	return chosen if chosen > 0.0 else _look(preset, false).render_scale
+
+
+## The temporal upscaler this machine has: MetalFX where the renderer is Metal, FSR 2.2 anywhere else.
+static func upscaler() -> Viewport.Scaling3DMode:
+	if RenderingServer.get_current_rendering_driver_name() == "metal":
+		return Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
+	return Viewport.SCALING_3D_MODE_FSR2
 
 
 ## True when `preset` names a preset. Any other name is treated as FALLBACK.

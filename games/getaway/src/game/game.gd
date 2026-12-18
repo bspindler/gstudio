@@ -117,6 +117,15 @@ func set_preset(preset: String) -> void:
 		traffic.set_preset(night.preset)
 
 
+## Sets the render scale (Settings.render_scale) and keeps it for the next run. Settings.RENDER_SCALE_AUTO
+## goes back to the preset's own.
+func set_render_scale(scale: float, settings_path := Settings.PATH) -> void:
+	settings.render_scale = scale
+	night.set_render_scale(settings.render_scale)
+	if not settings_path.is_empty():
+		settings.save_to(settings_path)
+
+
 ## Has `weapon`, fired from `muzzle`, seen and heard in the world: a muzzle flash on each shot, and the
 ## traffic near the shot takes fright. Call it once for every weapon brought into the world.
 func watch_weapon(weapon: Weapon, muzzle: Node3D) -> void:

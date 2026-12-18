@@ -94,7 +94,7 @@ func test_every_named_demo_can_be_built():
 func test_pull_away_presses_real_input_actions_and_keeps_the_games_camera():
 	var demo := DemoDriver.build("pull_away", district)
 	assert_true(demo.camera.is_empty(), "the chase camera films it")
-	assert_gt(demo.duration(), 0.0)
+	assert_almost_eq(demo.duration(), 6.0, 0.001, "long enough to see the car move off")
 	for input in demo.inputs:
 		assert_true(InputMap.has_action(input.action), input.action)
 

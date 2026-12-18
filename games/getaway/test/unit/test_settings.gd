@@ -52,3 +52,37 @@ func test_corrupt_file_gives_default():
 
 func test_default_path_is_in_the_user_folder():
 	assert_eq(Settings.PATH, "user://settings.cfg")
+
+
+func test_the_render_scale_is_left_to_the_preset_by_default():
+	assert_eq(Settings.new().render_scale, Settings.RENDER_SCALE_AUTO)
+	assert_eq(Settings.load_from(_path).render_scale, Settings.RENDER_SCALE_AUTO)
+
+
+func test_the_render_scale_is_saved_beside_the_preset():
+	var settings := Settings.new()
+	settings.preset = "Low"
+	settings.render_scale = 0.8
+	assert_eq(settings.save_to(_path), OK)
+	var loaded := Settings.load_from(_path)
+	assert_almost_eq(loaded.render_scale, 0.8, 0.0001)
+	assert_eq(loaded.preset, "Low")
+
+
+func test_the_render_scale_keeps_within_its_limits():
+	var settings := Settings.new()
+	settings.render_scale = 0.1
+	assert_eq(settings.render_scale, Settings.RENDER_SCALE_MIN)
+	settings.render_scale = 3.0
+	assert_eq(settings.render_scale, Settings.RENDER_SCALE_MAX)
+	settings.render_scale = -1.0
+	assert_eq(settings.render_scale, Settings.RENDER_SCALE_AUTO, "nothing below zero: back to the preset's")
+
+
+func test_a_file_whose_render_scale_is_not_a_number_gives_the_presets():
+	var file := FileAccess.open(_path, FileAccess.WRITE)
+	file.store_string('[graphics]\n\npreset="Low"\nrender_scale="tiny"\n')
+	file.close()
+	var loaded := Settings.load_from(_path)
+	assert_eq(loaded.render_scale, Settings.RENDER_SCALE_AUTO)
+	assert_eq(loaded.preset, "Low")

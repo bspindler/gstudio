@@ -227,11 +227,17 @@ static func _flythrough(district: DistrictGen.District) -> Demo:
 	return demo
 
 
-# The player's car pulls away from the hideout, filmed by the game's own chase camera.
+# The player's car pulls out of the hideout, turns right onto the street and drives off along it, filmed by
+# the game's own chase camera. Six seconds.
 static func _pull_away() -> Demo:
 	var demo := Demo.new()
 	demo.inputs = [
 		{"t": 0.5, "action": "throttle", "pressed": true},
-		{"t": 3.0, "action": "throttle", "pressed": false},
+		# Out of the door at a walk, then round to the right and away.
+		{"t": 1.7, "action": "throttle", "pressed": false},
+		{"t": 2.4, "action": "steer_right", "pressed": true},
+		{"t": 3.0, "action": "throttle", "pressed": true},
+		{"t": 4.6, "action": "steer_right", "pressed": false},
+		{"t": 6.0, "action": "throttle", "pressed": false},
 	]
 	return demo

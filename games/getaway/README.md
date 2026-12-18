@@ -102,6 +102,12 @@ for down and up, Shift to go fast, and hold the right mouse button to look.
   saved in Settings. **High** has volumetric fog, screen-space reflections, SDFGI and ambient occlusion, and
   shadows the 64 streetlights nearest the camera. **Low** turns those four off, thickens the plain fog in their
   place, shadows the nearest 16, and draws 0.3 of the rain.
+- **Render scale.** High draws the 3D view at 0.67 of the window's size each way and scales it up with a temporal
+  upscaler: MetalFX on Metal, FSR 2.2 elsewhere (`LookPresets.upscaler()`). That is what holds the full look to
+  60 frames a second at 1440p. The upscaler smooths edges, so multisampling is off while it is on. Low draws
+  every pixel. `Settings.render_scale` (saved in `user://settings.cfg` as `render_scale` under `[graphics]`)
+  replaces the preset's scale: 0.5 to 1, or 0 for the preset's own. `Game.set_render_scale(scale)` applies and
+  saves it. There is no menu for it yet.
 
 ## Recording a demo
 
@@ -109,7 +115,7 @@ for down and up, Shift to go fast, and hold the right mouse button to look.
 games/getaway/tools/record_demo.sh                          # the flythrough, High preset -> build/flythrough.mp4
 games/getaway/tools/record_demo.sh flythrough --preset Low
 games/getaway/tools/record_demo.sh flythrough --seconds 5   # only its first five seconds
-games/getaway/tools/record_demo.sh pull_away                # the player's car leaves the hideout, chase camera
+games/getaway/tools/record_demo.sh pull_away                # the player's car leaves the hideout and drives off (6 s), chase camera
 ```
 
 The recorder plays `scenes/demo.tscn` in Godot's movie mode, which draws every frame however long it takes, then
@@ -174,6 +180,9 @@ Neither is a duplicate of the other.
 
 `tools/measure_game.gd` plays the game in a window, drives the player's car round the streets for 30 s, and prints
 frame times and physics tick times: `tools/godot.sh --path . -s tools/measure_game.gd -- traffic=on preset=High`.
+`scale=` tries a render scale, `without=fog,gi,...` switches parts of the look off to find what each costs, and
+`at=x,y,z,yaw still=<file.png>@<second>` parks the car and saves a picture. The options are listed at the top of
+the file.
 
 ## Cars
 
