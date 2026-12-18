@@ -205,6 +205,8 @@ func play(sound: StringName, at: Vector3) -> AudioStreamPlayer3D:
 	_make_room()
 	add_child(voice)
 	voice.global_position = at
+	# Placed after joining the tree: without this it would be blended in from where it joined.
+	voice.reset_physics_interpolation()
 	var from: float = entry.get("from", 0.0)
 	voice.play(from)
 	_voices.append(voice)

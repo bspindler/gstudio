@@ -142,6 +142,7 @@ func test_a_shot_from_a_watched_weapon_panics_the_traffic_near_it():
 	spec.id = &"test_gun"
 	spec.rpm = 600.0
 	spec.mag = 2
+	spec.noise_m = TrafficSpawner.LOUD_SHOT_NOISE_M
 	var weapon := Weapon.new(spec)
 	game.watch_weapon(weapon, muzzle)
 	assert_false(near.is_panicking())
@@ -185,3 +186,50 @@ func test_on_foot_the_traffic_is_kept_round_the_players_body():
 	game.player.state.enter_car(game.player.car)
 	await wait_physics_frames(3)
 	assert_same(game.traffic.player, game.player.car)
+
+
+func test_a_suppressed_shot_frightens_the_traffic_over_less_ground():
+	# Calm the street first: earlier tests fired shots here.
+	for car in game.traffic.cars():
+		car._panic_for = INF
+	var near: TrafficCar = game.traffic.cars()[0]
+	var loud := TrafficSpawner.LOUD_SHOT_NOISE_M
+	# 12 m away: inside a loud shot's reach, outside a suppressed one's (0.35 of it).
+	var shot := near.global_position + Vector3(12.0, 1.0, 0.0)
+	game.player.arms.gunfire.emit(shot, loud * 0.35)
+	assert_false(near.is_panicking(), "a suppressed shot 12 m off is not heard for what it is")
+	game.player.arms.gunfire.emit(shot, loud)
+	assert_true(near.is_panicking(), "a loud one is")
+
+
+func test_a_suppressed_watched_weapon_frightens_less_too():
+	for car in game.traffic.cars():
+		car._panic_for = INF
+	var near: TrafficCar = game.traffic.cars()[0]
+	var muzzle := Node3D.new()
+	add_child_autofree(muzzle)
+	muzzle.global_position = near.global_position + Vector3(12.0, 1.0, 0.0)
+	var spec := WeaponSpec.new()
+	spec.id = &"test_quiet_gun"
+	spec.rpm = 600.0
+	spec.mag = 2
+	spec.noise_m = TrafficSpawner.LOUD_SHOT_NOISE_M * 0.35
+	var weapon := Weapon.new(spec)
+	game.watch_weapon(weapon, muzzle)
+	assert_true(weapon.fire(game.clock))
+	assert_false(near.is_panicking(), "the quiet gun's shot does not carry 12 m")
+
+
+func test_a_car_taken_out_of_the_tree_is_not_what_the_traffic_is_kept_round():
+	var car := game.player.car
+	assert_true(game.player.state.mode == PlayerState.Mode.DRIVING or game.player.state.enter_car(car))
+	await wait_physics_frames(2)
+	var parent := car.get_parent()
+	parent.remove_child(car)
+	# The tick before the player's own node notices: the traffic must not be left looking at the car.
+	game._physics_process(1.0 / 60.0)
+	assert_true(game.traffic.player == null or game.traffic.player.is_inside_tree(), "never a node outside the tree")
+	parent.add_child(car)
+	await wait_physics_frames(3)
+	assert_not_null(game.traffic.player, "and it is kept round the player again")
+	assert_true(game.traffic.player.is_inside_tree())

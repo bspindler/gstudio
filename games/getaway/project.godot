@@ -18,6 +18,8 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 window/size/viewport_width.movie=2560
 window/size/viewport_height.movie=1440
+window/size/viewport_width.template=2560
+window/size/viewport_height.template=1440
 
 [editor_plugins]
 
@@ -171,3 +173,4 @@ common/physics_interpolation=true
 [rendering]
 
 renderer/rendering_method="forward_plus"
+textures/vram_compression/import_etc2_astc=true

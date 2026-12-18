@@ -13,6 +13,12 @@
 #   --warmup N         frames drawn before the demo starts and cut from the video, while the lighting
 #                      settles (120)
 #   --keep-frames      leave the PNG frames in build/frames/<demo-name>/ (they are deleted otherwise)
+#   --size WxH         draw the video at this size and not the project's 2560x1440: a small one, 640x360
+#                      say, records in a fraction of the time, for a quick look at a demo
+#   --trace            have a demo that drives with a pilot log where its car is, four times a second
+#
+# What the demo printed is left in build/<demo-name>.record.log. A demo with a pilot ends it with a line
+# giving the top speed, how long the tyres slid, and how many times the car crashed.
 #
 # Godot plays res://scenes/demo.tscn in its movie mode, which draws every frame however long each takes and
 # writes it as a PNG; ffmpeg then encodes them. Movie mode needs a real graphics driver, so a window opens
@@ -34,20 +40,24 @@ seconds=60
 fps=60
 warmup=120
 keep_frames=0
+size=""
+trace=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --preset | --seconds | --fps | --warmup)
+    --preset | --seconds | --fps | --warmup | --size)
       [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --preset) preset="$2" ;;
         --seconds) seconds="$2" ;;
         --fps) fps="$2" ;;
         --warmup) warmup="$2" ;;
+        --size) size="$2" ;;
       esac
       shift 2
       ;;
     --keep-frames) keep_frames=1; shift ;;
+    --trace) trace=1; shift ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     --*) die "unknown option $1 (see --help)" ;;
     *) demo="$1"; shift ;;
@@ -59,6 +69,8 @@ for number in "$seconds" "$fps" "$warmup"; do
   case "$number" in '' | *[!0-9]*) die "--seconds, --fps and --warmup take whole numbers, not '$number'" ;; esac
 done
 [ "$seconds" -gt 0 ] && [ "$fps" -gt 0 ] || die "--seconds and --fps must be more than 0"
+case "$size" in '' | [1-9]*x[1-9]*) ;; *) die "--size is WIDTHxHEIGHT, 640x360 say, not '$size'" ;; esac
+case "${size//x/}" in *[!0-9]*) die "--size is WIDTHxHEIGHT, 640x360 say, not '$size'" ;; esac
 case "$demo" in '' | *[!A-Za-z0-9_-]*) die "a demo name is letters, digits, - and _, not '$demo'" ;; esac
 
 ffmpeg="$(command -v ffmpeg || true)"
@@ -70,15 +82,28 @@ out="$project/build/$demo.mp4"
 log="$project/build/$demo.record.log"
 rm -rf "$frames"
 mkdir -p "$frames"
+# Godot scans every folder of the project for resources. build/ holds what the tools make, not the game.
+touch "$project/build/.gdignore"
 
 # A fresh checkout has no .godot/ folder; the game cannot load its scripts or textures until it is imported.
 "$here/import.sh"
 
+extra=()
+[ "$trace" -eq 0 ] || extra+=(--trace)
+# Godot makes a movie at the size project.godot gives and takes no other from the command line. It does
+# read override.cfg beside project.godot, so another size is asked for there, for this run only.
+override="$project/override.cfg"
+if [ -n "$size" ]; then
+  [ ! -e "$override" ] || die "$override exists (another recording with --size, or a leftover): remove it and try again"
+  trap 'rm -f "$override"' EXIT
+  printf '[display]\n\nwindow/size/viewport_width.movie=%s\nwindow/size/viewport_height.movie=%s\n' \
+    "${size%x*}" "${size#*x}" >"$override"
+fi
 total=$((warmup + seconds * fps))
 echo "record_demo.sh: recording \"$demo\" on $preset, $fps frames a second (a window opens)" >&2
 status=0
 "$here/godot.sh" --path "$project" --write-movie "$frames/out.png" --fixed-fps "$fps" --quit-after "$total" \
-  res://scenes/demo.tscn -- "$demo" "--preset=$preset" "--warmup-frames=$warmup" >"$log" 2>&1 || status=$?
+  res://scenes/demo.tscn -- "$demo" "--preset=$preset" "--warmup-frames=$warmup" ${extra[@]+"${extra[@]}"} >"$log" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then
   cat "$log" >&2
   die "Godot exited with status $status; nothing was encoded"

@@ -48,7 +48,7 @@ var audio: Audio
 
 # The engine sound of each car the player has driven, by the car's instance id.
 var _engines := {}
-# The guns whose shots the Audio already plays, by instance id.
+# The guns whose shots the Audio already plays: a weak reference to each, by instance id.
 var _heard_guns := {}
 
 @onready var harbor: Harbor = $Harbor
@@ -112,15 +112,14 @@ func _ready() -> void:
 		traffic.setup(harbor.district, clock, rng, night.preset)
 		traffic.car_spawned.connect(dress_car)
 		traffic.camera = player.camera_rig.camera
-		traffic.player = player.camera_rig.target
-		player.arms.gunfire.connect(traffic.report_gunfire.unbind(1))
+		traffic.player = _who_the_traffic_is_round()
+		player.arms.gunfire.connect(traffic.report_gunfire)
 
 
 func _physics_process(delta: float) -> void:
 	clock.advance(delta)
 	if traffic != null:
-		# The traffic is kept round whatever the player is: their car, or their body on foot.
-		traffic.player = player.camera_rig.target
+		traffic.player = _who_the_traffic_is_round()
 
 
 func _process(_delta: float) -> void:
@@ -162,7 +161,7 @@ func set_render_scale(scale: float, settings_path := Settings.PATH) -> void:
 func watch_weapon(weapon: Weapon, muzzle: Node3D) -> void:
 	fx.watch_weapon(weapon, muzzle)
 	audio.watch_weapon(weapon, muzzle)
-	weapon.fired.connect(_on_weapon_fired.bind(muzzle))
+	weapon.fired.connect(_on_weapon_fired.bind(weakref(weapon), muzzle))
 
 
 ## Joins a car to the world: its windows break into the shared debris and raise heat, and its tyres smoke
@@ -214,10 +213,21 @@ func _station_in_reach() -> StringName:
 	return hideout.station_near(player.state.location())
 
 
-# `muzzle` is untyped because it may have been freed since the weapon was watched.
-func _on_weapon_fired(muzzle: Variant) -> void:
+# The traffic is kept round whatever the player is: their car, or their body on foot. Nobody, for the tick
+# or so after that node has been taken out of the world (a car impounded or destroyed) and before the
+# player's own node has moved on from it.
+func _who_the_traffic_is_round() -> Node3D:
+	var target := player.camera_rig.target
+	return target if is_instance_valid(target) and target.is_inside_tree() else null
+
+
+# `muzzle` is untyped because it may have been freed since the weapon was watched. The weapon is held by a
+# weak reference, so that watching it does not keep it alive.
+func _on_weapon_fired(weapon: WeakRef, muzzle: Variant) -> void:
 	if traffic != null and is_instance_valid(muzzle) and muzzle.is_inside_tree():
-		traffic.report_gunfire(muzzle.global_position)
+		var gun := weapon.get_ref() as Weapon
+		var noise: float = gun.effective().noise_m if gun != null else TrafficSpawner.LOUD_SHOT_NOISE_M
+		traffic.report_gunfire(muzzle.global_position, noise)
 
 
 func _on_player_car_spawned(car: Car) -> void:
@@ -245,15 +255,20 @@ func _on_panel_closed() -> void:
 	player.foot.controls_enabled = true
 	# A gun may have been bought.
 	_hear_the_players_guns()
+	_forget_freed_engines()
 
 
-# Has the Audio play the shot of every gun the player carries that it does not play already.
+# Has the Audio play the shot of every gun the player carries that it does not play already, and stops
+# keeping count of guns that no longer exist (sold, or lost when the player went down).
 func _hear_the_players_guns() -> void:
 	var muzzle: Node3D = player.arms.get_node("Muzzle")
 	for weapon in player.arms.weapons:
 		if not _heard_guns.has(weapon.get_instance_id()):
-			_heard_guns[weapon.get_instance_id()] = true
+			_heard_guns[weapon.get_instance_id()] = weakref(weapon)
 			audio.watch_weapon(weapon, muzzle)
+	for id: int in _heard_guns.keys():
+		if (_heard_guns[id] as WeakRef).get_ref() == null:
+			_heard_guns.erase(id)
 
 
 # The engine of the car the player is driving runs; the one they have left stops.
@@ -261,9 +276,13 @@ func _on_player_mode_changed(mode: PlayerState.Mode) -> void:
 	var driven: Car = player.state.car if mode == PlayerState.Mode.DRIVING else null
 	if is_instance_valid(driven) and not _engines.has(driven.get_instance_id()):
 		_engines[driven.get_instance_id()] = audio.attach_car(driven)
+	_forget_freed_engines()
+	for id: int in _engines:
+		_engines[id].running = is_instance_valid(driven) and id == driven.get_instance_id()
+
+
+# An engine sound goes with its car. Stops keeping count of the ones whose car has been freed.
+func _forget_freed_engines() -> void:
 	for id: int in _engines.keys():
-		var engine: Variant = _engines[id]
-		if not is_instance_valid(engine):
+		if not is_instance_valid(_engines[id]):
 			_engines.erase(id)
-		else:
-			engine.running = is_instance_valid(driven) and id == driven.get_instance_id()

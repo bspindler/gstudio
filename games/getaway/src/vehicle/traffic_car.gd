@@ -159,6 +159,8 @@ var _held_up := false
 var _held_up_for := 0.0
 var _out := 0.0
 var _out_until := -INF
+# Seconds left of being waved back: see wave_back().
+var _waved_back_for := 0.0
 
 
 func _ready() -> void:
@@ -335,7 +337,19 @@ func seconds_stuck() -> float:
 	return _stuck_for
 
 
+## Asks the car to wait before it comes out of its lane: for `seconds` from now it stops at the end of the
+## lane as it would for a red light. A car already too close to stop drives through, as at a red. A demo's
+## driver waves back the cars waiting to cross the road it is coming down.
+func wave_back(seconds: float) -> void:
+	_waved_back_for = maxf(_waved_back_for, seconds)
+
+
+func is_waved_back() -> bool:
+	return _waved_back_for > 0.0
+
+
 func _physics_process(delta: float) -> void:
+	_waved_back_for = maxf(_waved_back_for - delta, 0.0)
 	if _far:
 		_follow_line(delta)
 		return
@@ -707,12 +721,15 @@ func _speed_for_the_road(speed: float) -> float:
 	return wanted
 
 
-# Whether the car must stop at the end of this lane: for a red light, or for the closed crossing ahead.
+# Whether the car must stop at the end of this lane: for a red light, for the closed crossing ahead, or
+# because it has been waved back.
 func _must_stop_at_line(leg_index: int, to_line: float, speed: float) -> bool:
 	var leg := _legs[leg_index]
 	var next: Leg = _legs[leg_index + 1]
 	var red := _obeys_lights() and leg.has_light and clock != null and light_is_red(graph, leg.to, leg.from, clock.now())
 	if crossing != null and next.edge == crossing.edge and crossing.holds_traffic():
+		red = true
+	if _waved_back_for > 0.0:
 		red = true
 	if not red:
 		_red_seen_on_leg = -1

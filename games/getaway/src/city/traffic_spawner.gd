@@ -32,6 +32,11 @@ const PEDESTRIAN_MARGIN := 20.0
 ## A car this close to a shot panics; a pedestrian this close runs.
 const GUNFIRE_PANIC_RADIUS := 25.0
 const GUNFIRE_SCATTER_RADIUS := 40.0
+## A shot heard this far away or further (WeaponSpec.noise_m, here the service pistol's) frightens over the
+## whole of those two distances. A quieter one, a suppressed shot say, over that share of them.
+const LOUD_SHOT_NOISE_M := 60.0
+## How near a path in `keep_clear` counts as on it: wide enough to take in an avenue and its kerbs.
+const KEEP_CLEAR_M := 12.0
 
 ## The player sees whatever is within this angle of where they look and not behind a sight blocker. It is
 ## wider than any camera's view, to leave a margin.
@@ -68,6 +73,12 @@ const _PUT_AWAY_AT := Vector3(0.0, -500.0, 0.0)
 var player: Node3D
 ## What the player sees through. With none, they see from EYE_HEIGHT above `player`, the way it faces.
 var camera: Camera3D
+## Other cameras the world is being watched through at the same time: a demo's, filming the player from
+## the roadside. What any of them sees counts as in view.
+var also_watching: Array = []
+## Roads no car is put on: each a path of points, with everything within KEEP_CLEAR_M of it. Cars already
+## there stay, and cars may still drive onto it. A demo keeps the corners of its route clear this way.
+var keep_clear: Array[PackedVector3Array] = []
 ## The rail crossing's timetable, for police routing and the map. Null in a district with no crossing.
 var crossing: CrossingTimer
 ## The traffic lights' signal heads.
@@ -137,24 +148,47 @@ func pedestrians() -> Array[Pedestrian]:
 	return _pedestrians.duplicate()
 
 
-## A shot was fired at `at`: cars close by panic and pedestrians in earshot run.
-func report_gunfire(at: Vector3) -> void:
+## A shot was fired at `at`, heard up to `noise_m` metres away: cars close by panic and pedestrians in
+## earshot run. A shot quieter than LOUD_SHOT_NOISE_M frightens over less ground, in proportion.
+func report_gunfire(at: Vector3, noise_m := LOUD_SHOT_NOISE_M) -> void:
 	_forget_freed()
+	var reach := clampf(noise_m / LOUD_SHOT_NOISE_M, 0.0, 1.0)
 	for car in _cars:
-		if _flat_distance(car.global_position, at) <= GUNFIRE_PANIC_RADIUS:
+		if _flat_distance(car.global_position, at) <= GUNFIRE_PANIC_RADIUS * reach:
 			car.panic(at)
 	for walker in _pedestrians:
-		if _flat_distance(walker.global_position, at) <= GUNFIRE_SCATTER_RADIUS:
+		if _flat_distance(walker.global_position, at) <= GUNFIRE_SCATTER_RADIUS * reach:
 			walker.scatter(at)
 
 
 ## Whether the player could see something at `point`: it is within their field of view and nothing on the
-## sight-blocker layer is in the way.
+## sight-blocker layer is in the way. The same goes for each camera in `also_watching`.
 func in_view(point: Vector3) -> bool:
 	if not is_instance_valid(player):
 		return false
 	var eye := camera.global_position if is_instance_valid(camera) else player.global_position + Vector3.UP * EYE_HEIGHT
 	var facing := -(camera.global_basis.z if is_instance_valid(camera) else player.global_basis.z)
+	if _seen_from(eye, facing, point):
+		return true
+	for other: Variant in also_watching:
+		if is_instance_valid(other) and _seen_from(other.global_position, -other.global_basis.z, point):
+			return true
+	return false
+
+
+## How far `point` is from the nearest part of the path through `line`, measured along the ground.
+static func distance_to_line(point: Vector3, line: PackedVector3Array) -> float:
+	var flat := Vector2(point.x, point.z)
+	var nearest := INF
+	for i in maxi(line.size() - 1, 1):
+		var a := Vector2(line[i].x, line[i].z)
+		var b := Vector2(line[mini(i + 1, line.size() - 1)].x, line[mini(i + 1, line.size() - 1)].z)
+		var closest := a if a.is_equal_approx(b) else Geometry2D.get_closest_point_to_segment(flat, a, b)
+		nearest = minf(nearest, flat.distance_to(closest))
+	return nearest
+
+
+func _seen_from(eye: Vector3, facing: Vector3, point: Vector3) -> bool:
 	var to := Vector3(point.x - eye.x, 0.0, point.z - eye.z)
 	if to.length() > 1.0 and to.angle_to(Vector3(facing.x, 0.0, facing.z)) > VIEW_HALF_ANGLE:
 		return false
@@ -214,9 +248,10 @@ func _refresh_nearby(around: Vector3) -> void:
 
 
 # Something else may free a car or a pedestrian (a wreck cleared away, say). Stop keeping count of those.
+# The arguments are untyped: a freed object cannot be passed as a TrafficCar or a Pedestrian.
 func _forget_freed() -> void:
-	_cars = _cars.filter(func(car: TrafficCar) -> bool: return is_instance_valid(car))
-	_pedestrians = _pedestrians.filter(func(walker: Pedestrian) -> bool: return is_instance_valid(walker))
+	_cars = _cars.filter(func(car: Variant) -> bool: return is_instance_valid(car))
+	_pedestrians = _pedestrians.filter(func(walker: Variant) -> bool: return is_instance_valid(walker))
 
 
 # ---- cars ----
@@ -239,6 +274,9 @@ func _try_spawn_car(around: Vector3) -> bool:
 	# The distances are to the car's middle, so leave half a car's length to spare.
 	if distance < MIN_SPAWN_DISTANCE + 3.0 or distance > RADIUS - 10.0:
 		return false
+	for line in keep_clear:
+		if distance_to_line(point, line) < KEEP_CLEAR_M:
+			return false
 	var heading := _graph.nodes[from].direction_to(_graph.nodes[to])
 	for offset: float in [-3.0, 0.0, 3.0]:
 		if in_view(point + heading * offset):
