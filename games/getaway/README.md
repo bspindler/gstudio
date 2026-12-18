@@ -42,14 +42,11 @@ games/getaway/tools/test.sh -gunit_test_name=jolt  # tests whose name contains "
 
 A test file that fails to parse, or a run that matches no test, fails the run. GUT on its own would pass both.
 
-Two things to know about GUT 9.7.1 on Godot 4.8:
+`GODOT_VERSION` pins Godot 4.7.2 and not the newer 4.8 because GUT 9.7.1 supports Godot 4.7 and has no release
+for 4.8 yet. Move both together when GUT names a newer Godot.
 
-- GUT 9.7.1 lists Godot 4.7 as its supported version; no GUT release names 4.8 yet. The tests run, including doubles
-  and spies. A run can end with the line "GUT 0.0.0 … is now available!", and the editor shows a compatibility notice
-  when it loads the plugin. Both come from GUT's version table and can be ignored. Move to the next GUT release when
-  it comes out.
-- The GUT editor plugin checks GitHub for a newer GUT about once a day while the editor is open. Test runs from
-  `test.sh` make no network calls, and nothing in `addons/gut/` ships in the game.
+The GUT editor plugin checks GitHub for a newer GUT about once a day while the editor is open. Test runs from
+`test.sh` make no network calls, and nothing in `addons/gut/` ships in the game.
 
 ## Layout
 
