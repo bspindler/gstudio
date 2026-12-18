@@ -50,8 +50,12 @@ func _time_in_period() -> float:
 
 
 ## The gate itself: a bar across the whole street on each side of the track. While the crossing is closed
-## the bars are down and solid to every car. A bar does not come down on a car or a person standing under
-## it: it waits until they have moved off.
+## the bars are down and solid to every car.
+##
+## What you see is what is solid. A bar starts to swing down just early enough to be down as the crossing
+## closes, and it is solid only once it is down. It swings up, and stops being solid, the moment the
+## crossing opens. A bar does not come down on a car or a person under it: it goes back up and waits until
+## they have moved off.
 class Gate:
 	extends Node3D
 
@@ -66,6 +70,8 @@ class Gate:
 	const RAISED_ANGLE := deg_to_rad(80.0)
 	## How fast a bar swings, in radians per second.
 	const SWING_SPEED := 1.0
+	## A bar within this angle of level is down.
+	const DOWN_ANGLE := 0.03
 
 	var timer: CrossingTimer
 	var _shapes: Array[CollisionShape3D] = []
@@ -132,17 +138,18 @@ class Gate:
 		if timer == null:
 			return
 		var closed := timer.is_closed()
+		# Start down early, so the bar is level at the moment the crossing closes.
+		var lowering := closed or timer.seconds_until_change() <= RAISED_ANGLE / SWING_SPEED
 		for i in _shapes.size():
 			var shape := _shapes[i]
-			if not closed:
-				shape.disabled = true
-			elif shape.disabled and _is_clear(i):
-				shape.disabled = false
-			# The bar you see follows the solid one: down when it bars the road, up when it does not.
 			var arm := _arms[i]
 			var raised := arm.global_basis.x.angle_to(_bodies[i].global_basis.x)
-			var target := RAISED_ANGLE if shape.disabled else 0.0
-			arm.rotate_object_local(Vector3.BACK, move_toward(raised, target, SWING_SPEED * delta) - raised)
+			# A bar that is already solid stays down. One still on its way checks there is nothing under it.
+			var target := 0.0 if lowering and (not shape.disabled or _is_clear(i)) else RAISED_ANGLE
+			var now_raised := move_toward(raised, target, SWING_SPEED * delta)
+			if not is_equal_approx(now_raised, raised):
+				arm.rotate_object_local(Vector3.BACK, now_raised - raised)
+			shape.disabled = not (closed and now_raised <= DOWN_ANGLE)
 
 
 	# True when no car or person is where bar `i` comes down.
@@ -151,6 +158,7 @@ class Gate:
 		query.shape = _shapes[i].shape
 		query.transform = _shapes[i].global_transform
 		query.collision_mask = 0xFFFFFFFF
+		query.exclude = [_bodies[i].get_rid()]
 		for hit in get_world_3d().direct_space_state.intersect_shape(query):
 			if not hit.collider is StaticBody3D:
 				return false

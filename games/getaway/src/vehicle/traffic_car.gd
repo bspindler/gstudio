@@ -10,14 +10,21 @@ extends Car
 ## junction with RoadGraph.path.
 ##
 ## Lights: every junction where three or more drivable roads meet has traffic lights. They are a fixed
-## timetable on the game clock (light_is_red), so every car, and anything else that asks, agrees on them.
-## Each road into a junction gets its green alone, so traffic that obeys the lights never crosses paths.
+## timetable on the game clock (light_state), so every car, the signal heads the player sees
+## (TrafficSignals) and anything else that asks agree on them. Each road into a junction gets its green
+## alone, so traffic that obeys the lights never crosses paths.
+##
+## People: the rays that look ahead also see pedestrians (Pedestrian.PEOPLE_MASK), so traffic brakes for
+## someone in the road. The car's body does not collide with them; a pedestrian that is struck falls over.
 ##
 ## Lanes: on a road with two lanes each way a car keeps to its own `lane`, except that it takes the inside
 ## lane to turn left and the outside lane to turn right. Two cars side by side never turn into one lane.
 
 ## Emitted when the car takes fright.
 signal panicked
+
+## What a signal head shows, in the order of its lamps from the top.
+enum Light { RED, AMBER, GREEN }
 
 ## Road kinds traffic drives on. It keeps out of alleys and the garage.
 const DRIVABLE_KINDS: Array[String] = ["street", "tunnel", "elevated", "crossing"]
@@ -44,10 +51,11 @@ const LOOKAHEAD_SECONDS := 0.5
 ## A waypoint counts as passed within this distance.
 const WAYPOINT_REACH := 2.5
 
-## How long each road into a junction has its green, and how long everyone is then held on red while the
-## junction clears.
+## How long each road into a junction has its green, and how long everyone is then held while the
+## junction clears. The road that just had green shows amber for the first LIGHT_AMBER seconds of that.
 const LIGHT_GREEN := 6.0
 const LIGHT_CLEARING := 4.0
+const LIGHT_AMBER := 2.0
 
 ## A car that wants to move and cannot (wedged against something its eyes do not see) backs up after this
 ## long, for this long, and tries again.
@@ -62,7 +70,8 @@ const PANIC_SWERVE_SECONDS := 0.6
 ## How long a frightened driver takes, swerve and all, before driving on.
 const PANIC_SECONDS := 6.0
 
-## Height of the rays that look for what is ahead, and how far either side of the middle they are.
+## Height of the rays that look for what is ahead: one down the middle, which is what sees something as
+## narrow as a person, and one this far to each side of it.
 const _EYE_HEIGHT := 0.7
 const _EYE_SPREAD := 0.6
 ## The car's nose stops this far short of the end of its lane.
@@ -152,11 +161,11 @@ static func has_light(road_graph: RoadGraph, node: int) -> bool:
 	return roads >= 3
 
 
-## Whether, at game time `now`, the lights at `node` are red for a car arriving from `from_node`. The roads
-## into the junction take turns: each has LIGHT_GREEN seconds of green while all the others are red, then
-## everyone is held for LIGHT_CLEARING seconds. Junctions are out of step with each other. A node with no
-## lights is never red.
-static func light_is_red(road_graph: RoadGraph, node: int, from_node: int, now: float) -> bool:
+## What, at game time `now`, the lights at `node` show a car arriving from `from_node`. The roads into the
+## junction take turns: each has LIGHT_GREEN seconds of green while all the others are red, then amber, then
+## everyone is held on red until LIGHT_CLEARING seconds after the green ended. Junctions are out of step
+## with each other. A node with no lights is always green.
+static func light_state(road_graph: RoadGraph, node: int, from_node: int, now: float) -> Light:
 	var roads := 0
 	var turn := -1
 	for edge_index in road_graph.edges_at(node):
@@ -166,10 +175,26 @@ static func light_is_red(road_graph: RoadGraph, node: int, from_node: int, now: 
 			turn = roads
 		roads += 1
 	if roads < 3 or turn < 0:
-		return false
+		return Light.GREEN
+	return light_in_cycle(node, roads, turn, now)
+
+
+## The timetable itself: what the lights at `node`, where `roads` drivable roads meet, show the road that is
+## `turn`-th of them (counted from 0 in the order of RoadGraph.edges_at) at game time `now`.
+static func light_in_cycle(node: int, roads: int, turn: int, now: float) -> Light:
 	var slot := LIGHT_GREEN + LIGHT_CLEARING
 	var time := fposmod(now + (node * 7919) % 97, roads * slot)
-	return floori(time / slot) != turn or fmod(time, slot) >= LIGHT_GREEN
+	if floori(time / slot) != turn:
+		return Light.RED
+	var into_slot := fmod(time, slot)
+	if into_slot < LIGHT_GREEN:
+		return Light.GREEN
+	return Light.AMBER if into_slot < LIGHT_GREEN + LIGHT_AMBER else Light.RED
+
+
+## True when a car arriving at `node` from `from_node` must not drive in: its light is red or amber.
+static func light_is_red(road_graph: RoadGraph, node: int, from_node: int, now: float) -> bool:
+	return light_state(road_graph, node, from_node, now) != Light.GREEN
 
 
 # ---- driving ----
@@ -256,7 +281,7 @@ func _is_backing_up(wanted: float, speed: float, delta: float) -> bool:
 	_blocked_for = 0.0
 	var eye := to_global(Vector3(0.0, _EYE_HEIGHT, 0.0))
 	var behind := eye + global_basis.z * (spec.length * 0.5 + BACKING_ROOM)
-	var query := PhysicsRayQueryParameters3D.create(eye, behind, collision_mask, [get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(eye, behind, collision_mask | Pedestrian.PEOPLE_MASK, [get_rid()])
 	if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 		_backing_left = BACKING_SECONDS
 	return _backing_left > 0.0
@@ -492,9 +517,9 @@ func _speed_for_what_is_ahead(target: Vector3, speed: float) -> float:
 	var reach := spec.length * 0.5 + STOPPED_GAP + HEADWAY_SECONDS * maxf(speed, 0.0) + 4.0
 	var space := get_world_3d().direct_space_state
 	var gap := INF
-	for side: float in [-_EYE_SPREAD, _EYE_SPREAD]:
+	for side: float in [-_EYE_SPREAD, 0.0, _EYE_SPREAD]:
 		var eye := to_global(Vector3(side, _EYE_HEIGHT, 0.0))
-		var query := PhysicsRayQueryParameters3D.create(eye, eye + direction * reach, collision_mask, [get_rid()])
+		var query := PhysicsRayQueryParameters3D.create(eye, eye + direction * reach, collision_mask | Pedestrian.PEOPLE_MASK, [get_rid()])
 		var hit := space.intersect_ray(query)
 		if not hit.is_empty() and hit.normal.y < _ROAD_NORMAL_Y:
 			gap = minf(gap, eye.distance_to(hit.position) - spec.length * 0.5)
