@@ -1,0 +1,94 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/fx/splash_ring.png" id="1_22mg0"]
+[ext_resource type="Texture2D" path="res://assets/fx/soft_dot.png" id="2_vurjd"]
+
+[sub_resource type="Gradient" id="Gradient_g0n02"]
+colors = PackedColorArray(0.85, 0.9, 1, 0.55, 0.85, 0.9, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_l4r5p"]
+gradient = SubResource("Gradient_g0n02")
+width = 64
+
+[sub_resource type="Curve" id="Curve_avqqu"]
+_data = [Vector2(0, 0.15), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_23n2b"]
+width = 64
+curve = SubResource("Curve_avqqu")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_7hvo3"]
+emission_shape_offset = Vector3(0, 0.01, 0)
+emission_shape = 3
+emission_box_extents = Vector3(10, 0, 10)
+direction = Vector3(0, 1, 0)
+spread = 0.0
+gravity = Vector3(0, 0, 0)
+scale_min = 0.6
+scale_max = 1.2
+scale_curve = SubResource("CurveTexture_23n2b")
+color_ramp = SubResource("GradientTexture1D_l4r5p")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mklm1"]
+transparency = 1
+cull_mode = 2
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_22mg0")
+roughness = 0.1
+
+[sub_resource type="QuadMesh" id="QuadMesh_vsc1x"]
+material = SubResource("StandardMaterial3D_mklm1")
+size = Vector2(0.22, 0.22)
+orientation = 1
+
+[sub_resource type="Gradient" id="Gradient_cbn65"]
+colors = PackedColorArray(0.85, 0.9, 1, 0.6, 0.85, 0.9, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_7n0ee"]
+gradient = SubResource("Gradient_cbn65")
+width = 64
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_l20vg"]
+emission_shape_offset = Vector3(0, 0.02, 0)
+emission_shape = 3
+emission_box_extents = Vector3(10, 0, 10)
+direction = Vector3(0, 1, 0)
+spread = 40.0
+initial_velocity_min = 0.8
+initial_velocity_max = 1.9
+scale_min = 0.5
+color_ramp = SubResource("GradientTexture1D_7n0ee")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pxw4t"]
+transparency = 1
+specular_mode = 2
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("2_vurjd")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_610tb"]
+material = SubResource("StandardMaterial3D_pxw4t")
+size = Vector2(0.03, 0.03)
+
+[node name="RainSplash" type="GPUParticles3D" unique_id=588853922]
+cast_shadow = 0
+emitting = false
+amount = 300
+lifetime = 0.3
+visibility_aabb = AABB(-11, -0.5, -11, 22, 2, 22)
+process_material = SubResource("ParticleProcessMaterial_7hvo3")
+draw_pass_1 = SubResource("QuadMesh_vsc1x")
+
+[node name="Droplets" type="GPUParticles3D" parent="." unique_id=1197239819]
+cast_shadow = 0
+emitting = false
+amount = 400
+lifetime = 0.25
+visibility_aabb = AABB(-11, -0.5, -11, 22, 2, 22)
+process_material = SubResource("ParticleProcessMaterial_l20vg")
+draw_pass_1 = SubResource("QuadMesh_610tb")

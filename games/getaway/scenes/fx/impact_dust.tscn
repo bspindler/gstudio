@@ -1,0 +1,105 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/fx/smoke_puff.png" id="1_c5iih"]
+[ext_resource type="Texture2D" path="res://assets/fx/soft_dot.png" id="2_tnxqv"]
+
+[sub_resource type="Gradient" id="Gradient_pboji"]
+offsets = PackedFloat32Array(0, 0.08, 1)
+colors = PackedColorArray(0.72, 0.7, 0.66, 0, 0.72, 0.7, 0.66, 0.55, 0.66, 0.64, 0.6, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_lpd5x"]
+gradient = SubResource("Gradient_pboji")
+width = 64
+
+[sub_resource type="Curve" id="Curve_7qfii"]
+_data = [Vector2(0, 0.2), 0.0, 0.0, 0, 0, Vector2(0.3, 0.7), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_62jvr"]
+width = 64
+curve = SubResource("Curve_7qfii")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_mlav8"]
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0, 0, -1)
+spread = 30.0
+initial_velocity_min = 0.8
+initial_velocity_max = 2.8
+gravity = Vector3(0, -0.5, 0)
+damping_min = 2.5
+damping_max = 4.0
+scale_min = 0.6
+scale_curve = SubResource("CurveTexture_62jvr")
+color_ramp = SubResource("GradientTexture1D_lpd5x")
+anim_speed_min = 1.0
+anim_speed_max = 1.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5lluw"]
+transparency = 1
+specular_mode = 2
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_c5iih")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 4
+particles_anim_v_frames = 4
+particles_anim_loop = false
+proximity_fade_enabled = true
+proximity_fade_distance = 0.05
+
+[sub_resource type="QuadMesh" id="QuadMesh_bs3nx"]
+material = SubResource("StandardMaterial3D_5lluw")
+size = Vector2(0.7, 0.7)
+
+[sub_resource type="Gradient" id="Gradient_3ru7h"]
+offsets = PackedFloat32Array(0, 0.8, 1)
+colors = PackedColorArray(0.42, 0.4, 0.38, 1, 0.42, 0.4, 0.38, 1, 0.42, 0.4, 0.38, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_vff60"]
+gradient = SubResource("Gradient_3ru7h")
+width = 64
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_n36kv"]
+lifetime_randomness = 0.4
+direction = Vector3(0, 0, -1)
+initial_velocity_min = 2.0
+initial_velocity_max = 5.5
+scale_min = 0.5
+color_ramp = SubResource("GradientTexture1D_vff60")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mbwew"]
+transparency = 1
+specular_mode = 2
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("2_tnxqv")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_tupcb"]
+material = SubResource("StandardMaterial3D_mbwew")
+size = Vector2(0.035, 0.035)
+
+[node name="ImpactDust" type="GPUParticles3D" unique_id=1839168776]
+cast_shadow = 0
+emitting = false
+lifetime = 0.9
+one_shot = true
+explosiveness = 0.95
+visibility_aabb = AABB(-3, -3, -3, 6, 6, 6)
+process_material = SubResource("ParticleProcessMaterial_mlav8")
+draw_pass_1 = SubResource("QuadMesh_bs3nx")
+
+[node name="Chips" type="GPUParticles3D" parent="." unique_id=656407401]
+cast_shadow = 0
+emitting = false
+amount = 6
+lifetime = 0.6
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-3, -3, -3, 6, 6, 6)
+process_material = SubResource("ParticleProcessMaterial_n36kv")
+draw_pass_1 = SubResource("QuadMesh_tupcb")
