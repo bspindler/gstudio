@@ -253,7 +253,8 @@ func test_main_scene_starts_the_player_at_the_hideout_in_the_saloon():
 	assert_almost_eq(player.car.global_position.y, 0.0, 0.1, "the car is standing on the alley, not falling through it")
 	assert_gt(player.car.global_basis.y.y, 0.99)
 	Input.action_press(&"throttle")
-	await _ticks(180)
+	# Not for long: the alley is short, and the saloon is at its end within three seconds.
+	await _ticks(100)
 	assert_gt(player.car.speed_kmh(), 20.0, "and it drives off up the alley")
 	assert_gt(player.car.global_position.distance_to(harbor.district.features.hideout.position), 8.0)
 

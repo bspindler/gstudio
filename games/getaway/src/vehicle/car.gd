@@ -11,14 +11,17 @@ extends RigidBody3D
 ## child of one of those named Spin is turned as the wheel rolls: put the tyre and the rim under it.
 ##
 ## Tyres: each wheel's sideways force follows a Pacejka-style curve of its slip angle, which peaks near
-## 8 degrees and keeps about 70% of the peak when sliding. Drive, brake and cornering forces share one
-## grip budget per tyre, so a wet road, hard throttle or hard braking all leave less for cornering. A
+## 8 degrees and keeps about 90% of the peak when sliding, so a car that is sideways still turns and still
+## slows. Drive, brake and cornering forces share one grip budget per tyre, so a wet road, hard throttle or
+## hard braking all leave less for cornering; a tyre the engine is spinning gives up its cornering first
+## (POWER_GRIP_PRIORITY). The engine's push goes to the two rear wheels in proportion to their load. A
 ## handbraked rear wheel is locked: it only drags against the way it slides, which lets the tail step
 ## out. A tyre that is nearly still grips a spot on the road, which holds a parked car on a slope.
 ##
 ## Steering: the front wheels self-align with the way the nose is travelling, and the driver's input is
-## added to that. Off the power and hands off, a slide straightens. On the power it does not: drive force
-## takes grip from the rear tyres, and the driver holds the slide with the throttle and countersteer.
+## added to that, up to a lock that shrinks with speed (steer_lock). Off the power and hands off, a slide
+## straightens. On the power it does not: drive force takes grip from the rear tyres, and the driver holds
+## the slide with the throttle and countersteer.
 ##
 ## Damage: every crash adds to `damage`. Damage cuts the tyres' grip and the top speed, and a car with too
 ## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes. A flat tyre
@@ -57,8 +60,8 @@ const CRASH_MIN_SPEED_CHANGE := 1.0
 const CRASH_REPEAT_SECONDS := 0.25
 
 ## Shape of the sideways tyre curve: force = grip * load * sin(C * atan(B * slip angle)).
-const TYRE_STIFFNESS_B := 12.0
-const TYRE_SHAPE_C := 1.5
+const TYRE_STIFFNESS_B := 18.0
+const TYRE_SHAPE_C := 1.3
 ## Below this forward speed the slip angle is taken as if rolling this fast, which keeps a parked car still.
 const SLIP_ANGLE_MIN_SPEED := 3.0
 ## Below this speed (m/s) at the road a tyre's tread grips a spot on the road and stretches from it.
@@ -72,6 +75,11 @@ const ROLLING_RESISTANCE := 0.015
 ## coefficient of 0.35.
 const DRAG_PER_FRONTAL_AREA := 0.21
 
+## How far up from the road toward the centre of mass the tyres' sideways force pushes on the body. At the
+## road (0) a car with this much grip leans until its inside wheels leave the ground in a hard turn, and
+## then turns less; at the centre of mass (1) it would not lean at all.
+const ROLL_CENTRE_SHARE := 0.2
+
 ## The most of a driven tyre's grip the engine may use.
 const DRIVE_GRIP_SHARE := 0.95
 ## What a newton of brake force costs from a tyre's grip budget, against 1 for a newton of cornering
@@ -79,14 +87,19 @@ const DRIVE_GRIP_SHARE := 0.95
 ## car still steers under full braking. Drive force is charged in full: power takes grip from the rear
 ## tyres, which is what lets the throttle hold a slide.
 const BRAKE_GRIP_COST := 0.75
+## When drive and cornering together ask for more than a tyre has, how far the drive force is spared the
+## cut: 0 cuts both alike, 1 cuts cornering alone. This is what makes the throttle steer the tail: more
+## power, less grip at the back.
+const POWER_GRIP_PRIORITY := 0.85
 const BRAKE_FRONT_SHARE := 0.6
 ## Reverse gear: its share of the engine's push and of the top speed.
 const REVERSE_FORCE_SHARE := 0.6
 const REVERSE_SPEED_SHARE := 0.25
 ## How fast the driver turns the wheel, in shares of full lock per second.
 const STEER_INPUT_SPEED := 6.0
-## The steering lock halves at this speed (m/s) and keeps shrinking above it.
-const STEER_HALF_LOCK_SPEED := 14.0
+## The steering lock halves at this speed (m/s) and shrinks with the square of the speed above it, so at
+## motorway speeds full lock asks the front tyres for less than they can give and cannot spin the car.
+const STEER_HALF_LOCK_SPEED := 10.0
 
 ## How much of the front wheels' self-aligning a driver holding full lock into the turn holds back.
 const SELF_ALIGN_HELD_BACK := 0.5
@@ -262,6 +275,13 @@ func tyre_slide_speed() -> float:
 	return fastest
 
 
+## The angle, in radians, that full steering input turns the front wheels by at `speed` m/s. It shrinks as
+## the car goes faster, so the same push of the stick is a lane change at 200 km/h and a U-turn at 20.
+func steer_lock(speed: float) -> float:
+	var pace := speed / STEER_HALF_LOCK_SPEED
+	return deg_to_rad(spec.max_steer_deg) / (1.0 + pace * pace)
+
+
 ## Mean spring length of the four wheels. It equals spec.suspension_rest when the car sits at rest.
 func ride_height() -> float:
 	var total := 0.0
@@ -322,7 +342,11 @@ func _tick(delta: float) -> void:
 		if wheel.grounded:
 			var at := wheel.contact - global_position
 			apply_force(wheel.normal * wheel.load, at)
-			apply_force(_tyre_force(wheel, grip * damage.tyre_grip_mult(i), delta), at)
+			var force := _tyre_force(wheel, grip * damage.tyre_grip_mult(i), delta)
+			# The sideways part pushes on the body at its roll centre and the rest at the road.
+			var sideways := global_basis.x * force.dot(global_basis.x)
+			apply_force(force - sideways, at)
+			apply_force(sideways, at + global_basis.y * center_of_mass.y * ROLL_CENTRE_SHARE)
 		_place_visual(wheel, delta)
 	apply_central_force(-linear_velocity * linear_velocity.length() * _air_drag())
 	_report_crashes(delta)
@@ -414,8 +438,7 @@ func _update_steering(delta: float) -> void:
 	# The driver's hands take a moment to move; the wheels' own castor does not.
 	_steer_held = move_toward(_steer_held, _steer, STEER_INPUT_SPEED * delta)
 	var max_lock := deg_to_rad(spec.max_steer_deg)
-	var lock := max_lock / (1.0 + linear_velocity.length() / STEER_HALF_LOCK_SPEED)
-	_steer_angle = clampf(_steer_held * lock + _self_aligning_angle(), -max_lock, max_lock)
+	_steer_angle = clampf(_steer_held * steer_lock(linear_velocity.length()) + _self_aligning_angle(), -max_lock, max_lock)
 
 
 ## The angle the front wheels turn by themselves toward the way the nose is travelling, as castor does on
@@ -525,7 +548,7 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var forward_force := clampf(forward_hold, -braking, braking)
 	if not wheel.front:
 		var drive_limit := limit * DRIVE_GRIP_SHARE
-		forward_force += clampf(_engine_force() * 0.5, -drive_limit, drive_limit)
+		forward_force += clampf(_engine_force() * _drive_share(wheel), -drive_limit, drive_limit)
 
 	# Drive, brake and cornering share one grip budget.
 	forward_force = clampf(forward_force, -limit, limit)
@@ -534,8 +557,14 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var asked := Vector2(forward_force * forward_cost, side_force).length()
 	if asked > limit:
 		wheel.gripping = false
-		forward_force *= limit / asked
-		side_force *= limit / asked
+		var share := limit / asked
+		if braking_now:
+			forward_force *= share
+			side_force *= share
+		else:
+			# A tyre spun by the engine keeps pushing and gives up cornering first.
+			forward_force *= lerpf(share, 1.0, POWER_GRIP_PRIORITY)
+			side_force = signf(side_force) * minf(absf(side_force), sqrt(maxf(limit * limit - forward_force * forward_force, 0.0)))
 	return forward * forward_force + right * side_force
 
 
@@ -569,6 +598,14 @@ func _engine_force() -> float:
 	var used := clampf(forward_speed / top_speed, 0.0, 1.0)
 	var resistance_at_top := _air_drag() * top_speed * top_speed + ROLLING_RESISTANCE * _weight()
 	return _throttle * lerpf(push, resistance_at_top, used * used)
+
+
+## The share of the engine's push that goes to one rear wheel. The differential is a limited-slip one: it
+## sends the push to the two wheels in proportion to the load each carries, so in a hard turn the unloaded
+## inside wheel does not spin the power away and the loaded outside one gets enough to break loose.
+func _drive_share(wheel: Wheel) -> float:
+	var axle_load := _wheels[2].load + _wheels[3].load
+	return wheel.load / axle_load if axle_load > 0.0 else 0.5
 
 
 func _tread_stiffness() -> float:

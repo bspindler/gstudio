@@ -18,6 +18,17 @@ const LIGHT_FADE_LENGTH_M := 40.0
 ## starts; if the Harbor is built again, call WetSurface.soak() on it again.
 @export var wet_root: NodePath
 
+## Emitted when it starts or stops raining.
+signal rain_changed(raining: bool)
+
+## Whether it is raining. It rains all night here, so the road is wet: the game gives this to every car as
+## its Car.surface_wet, and the cars drive on their wet grip.
+var raining := true:
+	set(value):
+		if raining != value:
+			raining = value
+			rain_changed.emit(raining)
+
 ## The quality preset in use: "High" or "Low".
 var preset := LookPresets.FALLBACK
 ## The player's render scale, read from Settings when it starts: Settings.RENDER_SCALE_AUTO for the preset's.

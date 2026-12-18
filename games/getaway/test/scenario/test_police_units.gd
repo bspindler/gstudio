@@ -234,6 +234,71 @@ func test_pursuing_unit_closes_distance_on_straight():
 	assert_lt(most_gain[0], most_push * 0.5 * 1.05, "and never gained speed faster than that engine can push")
 
 
+## A chase down one street, round a right-angled corner between buildings and away up the next. The car ahead
+## is driven as a skilled player drives it: flat out, braking late, and round on the handbrake at 75 km/h. The
+## cruiser starts `lead` metres behind it. Returns { made: whether the car drove 150 m on from the corner,
+## lost: whether the cruiser ever gave up the chase, round: whether it came round the corner too, gap_in: how
+## far behind it was when the car turned in, most_gap: the furthest behind after that, slowest: the cruiser's
+## lowest speed through the junction, in km/h }.
+func _chase_round_a_corner(lead: float) -> Dictionary:
+	var start := 220.0
+	var graph := _streets([Vector3(0.0, 0.0, start + lead + 20.0), Vector3.ZERO, Vector3(400.0, 0.0, 0.0)], [[0, 1], [1, 2]])
+	_dispatch(graph)
+	var half := STREET_WIDTH * 0.5
+	# Buildings stand a sidewalk back from the kerbs, as they do in the district.
+	var to_wall := half + DistrictGen.SIDEWALK
+	_wall(Vector3(to_wall + 100.0, 3.0, to_wall + 100.0), Vector3(200.0, 6.0, 200.0))
+	_wall(Vector3(-to_wall - 100.0, 3.0, 0.0), Vector3(200.0, 6.0, 800.0))
+	_wall(Vector3(200.0, 3.0, -to_wall - 100.0), Vector3(800.0, 6.0, 200.0))
+	var unit := _unit(graph, 0, 1, 20.0, 0)
+	var turn := HandbrakeTurn.new(Vector3.ZERO, Vector3.FORWARD, Vector3.RIGHT)
+	turn.entry_kmh = 75.0
+	turn.outside = half - 1.2
+	var car := _plain_car(Vector3(-turn.outside, 0.0, start), Vector3.FORWARD)
+	unit.target = car
+	unit.target_desc = {"wanted": true}
+
+	var run := {"made": false, "lost": false, "round": false, "gap_in": 0.0, "most_gap": 0.0, "slowest": INF}
+	for tick in 40 * TICKS_PER_SECOND:
+		turn.drive(car, STEP).apply_to(car)
+		await _ticks(1)
+		var gap := _flat_distance(unit.global_position, car.global_position)
+		if turn.phase == HandbrakeTurn.Phase.APPROACH:
+			run.gap_in = gap
+			continue
+		run.most_gap = maxf(run.most_gap, gap)
+		run.lost = run.lost or unit.mode() != &"pursue"
+		if absf(unit.global_position.z) < 30.0 and unit.global_position.x < 30.0:
+			run.slowest = minf(run.slowest, unit.linear_velocity.length() * 3.6)
+		if turn.gone_out(car) > 150.0:
+			run.made = true
+			break
+	run.round = unit.global_position.x > 30.0
+	gut.p("%.0f m behind into the corner, %.0f m at the most after it; the cruiser's slowest through the junction %.0f km/h" % [run.gap_in, run.most_gap, run.slowest])
+	return run
+
+
+func test_pursuing_unit_on_the_cars_tail_stays_there_through_a_corner():
+	var run := await _chase_round_a_corner(40.0)
+	assert_true(run.made, "the car made the corner and drove 150 m on")
+	assert_false(run.lost, "the cruiser kept up the chase all the way")
+	assert_true(run.round, "and came round the corner after it")
+	assert_lt(run.gap_in, 25.0, "it was on the car's tail into the corner")
+	assert_lt(run.most_gap, 30.0, "and never more than a few car lengths behind after it")
+	assert_gt(run.slowest, 40.0, "taking the junction at a speed near the car's own")
+
+
+func test_pursuing_unit_a_few_lengths_back_takes_the_corner_at_speed():
+	# Further back, the cruiser reaches the junction after the car has left it, and takes the corner for itself.
+	var run := await _chase_round_a_corner(60.0)
+	assert_true(run.made, "the car made the corner and drove 150 m on")
+	assert_false(run.lost, "the cruiser kept up the chase all the way")
+	assert_true(run.round, "and came round the corner after it")
+	assert_gt(run.gap_in, 18.0, "it was a few lengths back into the corner")
+	assert_lt(run.most_gap, run.gap_in + 10.0, "and lost little ground through it")
+	assert_gt(run.slowest, 40.0, "taking the junction at a speed near the car's own")
+
+
 func test_unit_attempts_pit_alongside_slow_car():
 	var graph := _streets([Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, -1500.0)], [[0, 1]])
 	_dispatch(graph)
@@ -578,6 +643,9 @@ func test_force_marks_the_target_wanted_when_a_unit_sees_it_crash():
 	# The player's car stands at the roadside ahead of a patrol car, then drives off the road into a wall.
 	var right := unit.global_basis.x
 	var ahead := unit.global_position - unit.global_basis.z * 70.0 + right * 5.0
+	# On the road, however the patrol car's nose is pitched as it pulls away: a car dropped from above
+	# lands hard enough to count as a crash.
+	ahead.y = 0.0
 	var car := _plain_car(ahead, right)
 	_wall(ahead + right * 20.0, Vector3(6.0, 3.0, 6.0))
 	force.set_target(car, {"model": "saloon"})

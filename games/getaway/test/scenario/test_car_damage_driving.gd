@@ -90,9 +90,9 @@ func _braking_distance(car: Car) -> float:
 	return -1.0
 
 
-## Speed in km/h after ten seconds of full throttle from 150 km/h.
+## Speed in km/h after ten seconds of full throttle from 190 km/h.
 func _speed_after_10s_flat_out(car: Car) -> float:
-	car.linear_velocity = -car.global_basis.z * 150.0 * KMH
+	car.linear_velocity = -car.global_basis.z * 190.0 * KMH
 	car.set_input(1.0, 0.0, 0.0, false)
 	await _seconds(10.0)
 	return car.speed_kmh()
@@ -178,14 +178,14 @@ func test_front_damage_lowers_top_speed():
 	var bent := await _settled(SALOON, Vector3(20.0, 0.0, 0.0))
 	bent.damage.panels["front"] = 0.9
 	assert_false(bent.damage.stalled())
-	# Both start at 150 km/h: under the saloon's top speed, over what a bent front leaves of it.
+	# Both start at 190 km/h: under the saloon's top speed, over what a bent front leaves of it.
 	var limit: float = bent.spec.top_speed_kmh * bent.damage.top_speed_mult()
-	assert_lt(limit, 150.0)
+	assert_lt(limit, 190.0)
 	var bent_speed := await _speed_after_10s_flat_out(bent)
-	assert_lt(bent_speed, 150.0, "the bent car is held back")
+	assert_lt(bent_speed, 190.0, "the bent car is held back")
 	assert_gt(bent_speed, limit - 5.0, "but it still drives at what is left of its top speed")
 	var fresh_speed := await _speed_after_10s_flat_out(fresh)
-	assert_gt(fresh_speed, 150.0, "the fresh car keeps gaining speed")
+	assert_gt(fresh_speed, 190.0, "the fresh car keeps gaining speed")
 
 
 func test_stalled_car_does_not_drive():

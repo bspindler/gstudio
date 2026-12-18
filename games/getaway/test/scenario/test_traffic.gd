@@ -1204,8 +1204,14 @@ func test_the_spawner_takes_a_new_presets_counts():
 	await _seconds(3.0)
 	assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT.Low)
 	spawner.set_preset("High")
-	await _seconds(3.0)
-	assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT.High)
+	await _seconds(2.0)
+	# A car that drives out of reach is taken off and another put on within the half second, so the count
+	# may be one short at any one moment: it is read a few times.
+	var most := spawner.cars().size()
+	for sample in 4:
+		await _seconds(0.5)
+		most = maxi(most, spawner.cars().size())
+	assert_eq(most, TrafficSpawner.CAR_COUNT.High)
 	assert_eq(spawner.pedestrians().size(), TrafficSpawner.PEDESTRIAN_COUNT.High)
 	spawner.set_preset("Low")
 	await _seconds(1.0)

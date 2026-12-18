@@ -70,6 +70,11 @@ func _ready() -> void:
 	hideout.garage.car_repaired.connect(_on_car_repaired)
 	heat = hideout.heat
 
+	# The road is as wet as the night makes it, under every car in the world: those here already (the
+	# player's) and each one that joins later (traffic, police, cars staged or bought).
+	_wet_cars_under(self)
+	night.rain_changed.connect(_wet_cars_under.bind(self).unbind(1))
+
 	fx = Fx.new()
 	fx.name = "Fx"
 	fx.settings = settings
@@ -177,6 +182,29 @@ func dress_car(car: Car, lamps_cast_shadows := false) -> void:
 			look.use_one_beam()
 			look.set_light_reach(TRAFFIC_LIGHT_REACH_M, TRAFFIC_LIGHT_FADE_M)
 	car.add_child(TyreSmoke.new(fx))
+
+
+func _enter_tree() -> void:
+	# Here and not in _ready, so that a Game taken out of the tree and put back still hears of new cars.
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+
+
+func _on_node_added(node: Node) -> void:
+	if night != null and node is Car and is_ancestor_of(node):
+		(node as Car).surface_wet = night.raining
+
+
+func _wet_cars_under(node: Node) -> void:
+	if node is Car:
+		(node as Car).surface_wet = night.raining
+	for child in node.get_children():
+		_wet_cars_under(child)
 
 
 # The station the player could use now, or &"": none while a panel is open or the player is down.
