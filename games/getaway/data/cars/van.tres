@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="CarSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/vehicle/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mass = 2600.0
+width = 2.05
+length = 5.4
+height = 2.3
+com_height = 0.8
+engine_force = 5200.0
+brake_force = 24000.0
+top_speed_kmh = 145.0
+max_steer_deg = 30.0
+wheel_radius = 0.36
+suspension_rest = 0.28
+suspension_stiffness = 50000.0
+damping = 4800.0
+anti_roll = 26000.0
+grip_dry = 0.85
+grip_wet = 0.6
+handbrake_rear_grip_mult = 0.6
