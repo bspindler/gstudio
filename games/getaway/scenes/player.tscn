@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://src/player/player_foot.gd" id="1_foot"]
 [ext_resource type="Script" path="res://src/player/player_arms.gd" id="2_arms"]

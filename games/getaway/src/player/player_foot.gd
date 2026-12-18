@@ -31,6 +31,8 @@ const EJECT_DAMAGE := 20.0
 const GUN_OFFSET := Vector3(0.25, 1.35, -0.45)
 ## Walking this hard away from the cover's face leaves the cover.
 const LEAVE_COVER_PUSH := 0.5
+## How fast the body moves to its place in cover and out to a peek, in m/s: the longest step in about 0.15 s.
+const COVER_MOVE_SPEED := 10.0
 ## How far the figure crouches behind low cover, as a share of its height, and how fast it poses.
 const CROUCH_SCALE := 0.6
 const POSE_RATE := 10.0
@@ -158,7 +160,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			take_cover()
 	if cover.active:
-		_stay_in_cover(move)
+		_stay_in_cover(move, delta)
 	else:
 		_walk(move, delta)
 	if _state.mode == PlayerState.Mode.ON_FOOT:
@@ -198,7 +200,7 @@ func _walk(move: Vector3, delta: float) -> void:
 
 # In cover the body stays at the cover's anchor, facing out over it. Aiming peeks out: toward the side the
 # player pushes, else whichever way the cover opens. Walking away from the face leaves it.
-func _stay_in_cover(move: Vector3) -> void:
+func _stay_in_cover(move: Vector3, delta: float) -> void:
 	_sprinting = false
 	# The cover can go while the player is behind it: a car drives off, a crate is shot to pieces.
 	if move.dot(cover.normal) > LEAVE_COVER_PUSH or not cover.holds():
@@ -215,7 +217,7 @@ func _stay_in_cover(move: Vector3) -> void:
 	else:
 		cover.hide()
 	velocity = Vector3.ZERO
-	global_position = cover.stand_position()
+	global_position = global_position.move_toward(cover.stand_position(), COVER_MOVE_SPEED * delta)
 	rotation = Vector3(0.0, atan2(cover.normal.x, cover.normal.z), 0.0)
 
 

@@ -49,6 +49,8 @@ const KNOCK_SIDE_SPEED := 2.5
 const SLIDE_DECEL := 12.0
 ## A pedestrian that is shot is thrown this fast (m/s) along the bullet's way.
 const SHOT_THROW_SPEED := 2.0
+## A pedestrian that has taken this much gunfire damage, in all, does not get up again.
+const STAY_DOWN_DAMAGE := 40.0
 ## How long it lies there, and how long falling over and getting up each take.
 const DOWN_SECONDS := 4.0
 const FALL_SECONDS := 0.35
@@ -83,6 +85,8 @@ var _ticks_to_look := 0
 var _down_for := INF
 ## The speed it is still sliding at after being thrown.
 var _thrown := Vector3.ZERO
+## The gunfire damage it has taken.
+var _wounds := 0.0
 ## The capsule and the figure hang from this, which tips over when the pedestrian falls.
 var _frame: Node3D
 
@@ -174,12 +178,21 @@ func knock_down(car_position: Vector3, car_velocity: Vector3, by: Node3D = null)
 	_fall(travel * KNOCK_SPEED_SHARE + aside.normalized() * KNOCK_SIDE_SPEED, by)
 
 
-## Knocks the pedestrian over, as a bullet travelling along `dir` does. Gunfire calls this on the body it hit.
-func hit_by_gunfire(dir: Vector3) -> void:
+## A bullet travelling along `dir` hit the pedestrian with `amount` of damage. Gunfire calls this on the body
+## it hit. A pedestrian on its feet is knocked over; one that has taken STAY_DOWN_DAMAGE in all stays down.
+## True when this hit knocked it over, false when it was down already.
+func hit_by_gunfire(dir: Vector3, amount := 0.0) -> bool:
+	_wounds += maxf(amount, 0.0)
 	if is_down():
-		return
+		return false
 	var along := Vector3(dir.x, 0.0, dir.z)
 	_fall(along.normalized() * SHOT_THROW_SPEED if along.length() > 0.01 else Vector3.ZERO, null)
+	return true
+
+
+## True for a pedestrian that will not get up: it has taken STAY_DOWN_DAMAGE of gunfire.
+func stays_down() -> bool:
+	return _wounds >= STAY_DOWN_DAMAGE
 
 
 # Goes down, sliding off at `thrown`.
@@ -242,6 +255,9 @@ func _walk(delta: float) -> void:
 # Thrown, lying and getting up: slides to rest where it was thrown, tips over, waits, and stands again.
 func _lie_down(delta: float) -> void:
 	_down_for += delta
+	if stays_down():
+		# Held at lying flat, short of the moment it would start to rise.
+		_down_for = minf(_down_for, DOWN_SECONDS)
 	var at := global_position + _thrown * delta
 	_thrown = _thrown.move_toward(Vector3.ZERO, SLIDE_DECEL * delta)
 	at.y = _ground_under(at)

@@ -130,7 +130,7 @@ func test_rpm_limits_fire_rate():
 func test_fire_rate_does_not_depend_on_the_frame_rate():
 	# 840 rpm is a shot every 71.4 ms. Asked once a frame, a gun that waited a whole interval from the frame it
 	# fired on would lose the part of the frame it overshot by, and fire slower the lower the frame rate.
-	for fps: float in [30.0, 60.0, 144.0]:
+	for fps: float in [60.0, 144.0, 30.0]:
 		var spec := _spec()
 		spec.rpm = 840.0
 		spec.mag = 1000
@@ -152,6 +152,21 @@ func test_a_late_trigger_pull_does_not_bank_shots():
 	assert_true(weapon.fire(clock))
 	clock.set_now(13.05)
 	assert_false(weapon.fire(clock), "the wait starts again from a shot fired after a pause")
+
+
+func test_a_shot_after_a_short_pause_does_not_bring_the_next_one_forward():
+	# The shotgun: 75 rpm, a shot every 0.8 s.
+	var weapon := Weapon.new(_weapon_spec("breacher12"))
+	var clock := Clock.ManualClock.new(20.0)
+	assert_true(weapon.fire(clock))
+	clock.set_now(21.5)
+	assert_true(weapon.fire(clock), "0.7 s past when it was ready")
+	clock.set_now(21.6)
+	assert_false(weapon.fire(clock), "not 0.1 s later")
+	clock.set_now(22.29)
+	assert_false(weapon.fire(clock), "nor any time short of the whole 0.8 s")
+	clock.set_now(22.31)
+	assert_true(weapon.fire(clock))
 
 
 func test_kick_follows_the_recoil_pattern_through_a_burst():

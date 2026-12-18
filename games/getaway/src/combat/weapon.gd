@@ -22,6 +22,10 @@ var ammo_in_mag := 0
 ## intervals, and never sooner than BURST_GAP_MIN_S.
 const BURST_GAP_SHOTS := 2.0
 const BURST_GAP_MIN_S := 0.25
+## With the trigger held, fire() is asked once a frame, so a shot comes up to a frame after it was due. A shot
+## no later than this is taken as held fire, and its lateness comes off the next wait. This covers 30 frames a
+## second and up; it is never more than half the gun's shot interval.
+const HELD_FIRE_LATE_S := 0.035
 
 var _next_shot_at := 0.0
 var _last_shot_at := -INF
@@ -62,10 +66,12 @@ func fire(clock: Clock) -> bool:
 		return false
 	var interval: float = 60.0 / stats.rpm
 	ammo_in_mag -= 1
-	# With the trigger held, fire() is asked once a frame and the shot comes a part of a frame late. The next
-	# wait is counted from when this shot was due, not from when it was asked for, so the gun fires at its rpm
-	# at any frame rate. After a pause of a whole interval or more there is nothing to carry over.
-	_next_shot_at = _next_shot_at + interval if now - _next_shot_at < interval else now + interval
+	# Held fire: the next wait is counted from when this shot was due, not from the frame it was asked for on,
+	# so the gun fires at its rpm at any frame rate. A shot that comes later than a frame was a new pull of the
+	# trigger, and the next one waits the whole interval.
+	var late := now - _next_shot_at
+	var held := late <= minf(HELD_FIRE_LATE_S, interval * 0.5)
+	_next_shot_at = now + interval - (late if held else 0.0)
 	if now - _last_shot_at > maxf(interval * BURST_GAP_SHOTS, BURST_GAP_MIN_S):
 		_burst_shots = 0
 	_burst_shots += 1

@@ -203,8 +203,10 @@ func test_the_cover_key_puts_the_player_in_cover_and_moving_away_leaves_it():
 	_add_box("Wall", Vector3(6.0, 3.0, 0.4), Vector3(0.0, 1.5, -1.4))
 	await _ticks(20)
 	await _tap(&"cover")
-	await _ticks(3)
+	await _ticks(2)
 	assert_true(controller.foot.cover.active)
+	assert_gt(controller.foot.global_position.z, -0.6, "the body moves to the cover, it does not jump there")
+	await _ticks(10)
 	assert_almost_eq(controller.foot.global_position.z, -1.2 + Cover.STAND_OFF, 0.05)
 	# The camera looks along -Z at the start, so "back" walks away from the wall.
 	Input.action_press(&"brake")
@@ -381,6 +383,59 @@ func test_a_shot_knocks_a_pedestrian_down_and_raises_heat():
 		HeatState.EVENT_HEAT[&"shots_fired"] + HeatState.EVENT_HEAT[&"wounded"],
 		"the shots of one fight count once",
 	)
+
+
+func test_a_shotgun_blast_on_a_pedestrian_is_one_wounding():
+	var controller := _on_foot()
+	var walker := Pedestrian.new()
+	walker.position = Vector3(0.0, 0.0, -1.5)
+	add_child_autofree(walker)
+	await _ticks(3)
+	var heat := HeatState.new()
+	controller.arms.heat = heat
+	controller.arms.district = "harbor"
+	controller.arms.weapons = [Weapon.new(Dealer.weapon_spec(&"breacher12"))] as Array[Weapon]
+	var shots: float = HeatState.EVENT_HEAT[&"shots_fired"]
+	var wounded: float = HeatState.EVENT_HEAT[&"wounded"]
+	assert_true(controller.arms.shoot(Vector3(0.0, 1.0, 0.0), Vector3.FORWARD))
+	assert_true(walker.is_down())
+	assert_eq(heat.get_heat("harbor"), shots + wounded, "eight pellets in one person is one wounding")
+	assert_true(walker.stays_down(), "point blank, most of the pellets land")
+
+	clock.advance(1.0)
+	assert_true(controller.arms.shoot(Vector3(0.0, 1.0, 0.0), Vector3(0.0, -0.4, -1.0)))
+	assert_eq(heat.get_heat("harbor"), shots + wounded, "shooting someone already down adds nothing")
+	for i in roundi((Pedestrian.DOWN_SECONDS + Pedestrian.RISE_SECONDS + 1.0) * 60):
+		await get_tree().physics_frame
+	assert_true(walker.is_down(), "it does not get up")
+
+
+func test_a_pedestrian_grazed_by_one_round_gets_up_again():
+	var walker := Pedestrian.new()
+	add_child_autofree(walker)
+	assert_true(walker.hit_by_gunfire(Vector3.FORWARD, 20.0))
+	assert_false(walker.hit_by_gunfire(Vector3.FORWARD, 0.0), "already down")
+	assert_false(walker.stays_down())
+	for i in roundi((Pedestrian.DOWN_SECONDS + Pedestrian.RISE_SECONDS + 0.5) * 60):
+		await get_tree().physics_frame
+	assert_false(walker.is_down())
+
+
+func test_pellets_on_one_target_raise_heat_once():
+	var controller := _on_foot()
+	var dummy: Dummy = _add_box("Dummy", Vector3(3.0, 3.0, 0.6), Vector3(0.0, 1.5, -2.0), Dummy.new())
+	await _ticks(3)
+	var heat := HeatState.new()
+	controller.arms.heat = heat
+	controller.arms.district = "harbor"
+	controller.arms.weapons = [Weapon.new(Dealer.weapon_spec(&"breacher12"))] as Array[Weapon]
+	var shots: float = HeatState.EVENT_HEAT[&"shots_fired"]
+	assert_true(controller.arms.shoot(Vector3(0.0, 1.0, 0.0), Vector3.FORWARD))
+	assert_eq(dummy.hp, 0.0, "eight pellets of 13")
+	assert_eq(heat.get_heat("harbor"), shots + HeatState.EVENT_HEAT[&"killed"], "one killing, not eight woundings")
+	clock.advance(1.0)
+	assert_true(controller.arms.shoot(Vector3(0.0, 1.0, 0.0), Vector3.FORWARD))
+	assert_eq(heat.get_heat("harbor"), shots + HeatState.EVENT_HEAT[&"killed"], "the dead take no more")
 
 
 func test_a_shot_breaks_a_breakable():

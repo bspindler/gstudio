@@ -31,6 +31,8 @@ const WINDOW_HEIGHT := 1.05
 const WINDOW_CLEARANCE := 0.15
 ## How far a bullet flies.
 const RANGE_M := 300.0
+## Heat for hurting someone is raised once for each one hurt by a pull of the trigger, however many pellets
+## land, and only when the shot changed something: nothing for shooting someone who is already down.
 ## Shots raise the district's heat once, then not again until this many game seconds have gone by.
 const SHOTS_HEAT_EVERY_S := 10.0
 
@@ -59,6 +61,10 @@ var _rng: Rng
 var _index := 0
 var _ballistics: Ballistics
 var _shots_heat_at := -INF
+## What the shot being fired has hit so far: each target with hit points -> its hp before the shot, and how
+## many pedestrians it knocked over.
+var _hp_before := {}
+var _knocked_over := 0
 ## The guns and the ballistics `fx` is already watching.
 var _watched := {}
 ## Where the last shot left from, pointing the way it went. Muzzle flashes ride on it.
@@ -146,9 +152,12 @@ func shoot(origin: Vector3, aim: Vector3, exclude: Array[RID] = [], spread_mult 
 	ballistics.exclude = exclude.duplicate()
 	if foot != null:
 		ballistics.exclude.append(foot.get_rid())
+	_hp_before.clear()
+	_knocked_over = 0
 	for dir in Ballistics.shot_directions(aim, weapon, _rng, spread_mult):
 		for hit in ballistics.trace(origin, dir, RANGE_M, weapon):
 			_land(hit, dir)
+	_add_heat_for_the_hurt()
 	var kick := weapon.kick()
 	if camera_rig != null:
 		# The rig counts a turn to the left as positive.
@@ -236,8 +245,8 @@ func _land(hit: Dictionary, dir: Vector3) -> void:
 	if not is_instance_valid(body) or not body is Node:
 		return
 	if body.has_method(&"hit_by_gunfire"):
-		body.hit_by_gunfire(dir)
-		_add_heat(&"wounded")
+		if body.hit_by_gunfire(dir, hit.damage):
+			_knocked_over += 1
 		return
 	if body.owner is Breakable:
 		body.owner.hit(hit.damage, hit.point, dir)
@@ -245,16 +254,28 @@ func _land(hit: Dictionary, dir: Vector3) -> void:
 	var target: Node = body if body.has_method(&"damage") else body.owner
 	if target == null or not target.has_method(&"damage"):
 		return
-	var hp_before: Variant = target.get(&"hp")
-	target.damage(hit.damage, foot)
 	# As with a blast: only something with hit points can be wounded or killed.
-	if hp_before == null or not is_instance_valid(target):
-		return
-	var hp_after: Variant = target.get(&"hp")
-	if hp_after <= 0.0 and hp_before > 0.0:
-		_add_heat(&"killed")
-	elif hp_after < hp_before:
+	var hp: Variant = target.get(&"hp")
+	if hp != null and not _hp_before.has(target):
+		_hp_before[target] = hp
+	target.damage(hit.damage, foot)
+
+
+# One heat event for each one the shot just fired hurt: killed if it took their last hit points, wounded if it
+# took some, or knocked a pedestrian over.
+func _add_heat_for_the_hurt() -> void:
+	for i in _knocked_over:
 		_add_heat(&"wounded")
+	for target: Variant in _hp_before:
+		if not is_instance_valid(target):
+			continue
+		var before: float = _hp_before[target]
+		var after: Variant = target.get(&"hp")
+		if after <= 0.0 and before > 0.0:
+			_add_heat(&"killed")
+		elif after < before:
+			_add_heat(&"wounded")
+	_hp_before.clear()
 
 
 func _add_heat(event: StringName) -> void:

@@ -39,6 +39,7 @@ var _steer_from_keys := true
 func _ready() -> void:
 	_figure = _build_figure()
 	add_child(_figure)
+	arms = foot.arms
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
@@ -182,5 +183,4 @@ func _show_mode() -> void:
 func _build_figure() -> Node3D:
 	foot = load(PLAYER_SCENE).instantiate()
 	foot.name = "Figure"
-	foot.ready.connect(func() -> void: arms = foot.arms)
 	return foot
