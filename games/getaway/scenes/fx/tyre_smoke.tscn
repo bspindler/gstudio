@@ -4,7 +4,7 @@
 
 [sub_resource type="Gradient" id="Gradient_nawg5"]
 offsets = PackedFloat32Array(0, 0.1, 1)
-colors = PackedColorArray(0.9, 0.9, 0.9, 0, 0.88, 0.88, 0.88, 0.45, 0.8, 0.8, 0.8, 0)
+colors = PackedColorArray(0.95, 0.95, 0.95, 0, 0.92, 0.92, 0.92, 0.85, 0.85, 0.85, 0.85, 0)
 
 [sub_resource type="GradientTexture1D" id="GradientTexture1D_2w2u7"]
 gradient = SubResource("Gradient_nawg5")
@@ -48,18 +48,20 @@ billboard_keep_scale = true
 particles_anim_h_frames = 4
 particles_anim_v_frames = 4
 particles_anim_loop = false
+backlight_enabled = true
+backlight = Color(0.7, 0.7, 0.7, 1)
 proximity_fade_enabled = true
 proximity_fade_distance = 0.25
 
 [sub_resource type="QuadMesh" id="QuadMesh_1euc4"]
 material = SubResource("StandardMaterial3D_tdjf3")
-size = Vector2(1.8, 1.8)
+size = Vector2(2.4, 2.4)
 
 [node name="TyreSmoke" type="GPUParticles3D" unique_id=1619737660]
 cast_shadow = 0
 emitting = false
-amount = 48
-lifetime = 1.8
+amount = 160
+lifetime = 2.4
 visibility_aabb = AABB(-6, -6, -6, 12, 12, 12)
 process_material = SubResource("ParticleProcessMaterial_8407q")
 draw_pass_1 = SubResource("QuadMesh_1euc4")

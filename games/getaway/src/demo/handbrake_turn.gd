@@ -3,7 +3,8 @@ extends RefCounted
 ## A driver's rule for taking one right-angle junction with a handbrake turn. The demos drive with it, and
 ## the scenario tests use it to check that a car can do what the rule asks.
 ##
-## The driver comes up the first road on its outside, braking to `entry_kmh` by the turn-in point. There:
+## The driver comes up the first road on its outside, braking to `entry_kmh` by the turn-in point, which they
+## judge from that speed and the grip of the road (turn_in_for). There:
 ##   flick   full lock into the turn and the handbrake, until the nose has come round by `flick_deg`;
 ##   slide   off the handbrake and off the pedals, countersteering to hold a slide of up to `most_deg`
 ##           while the tyres turn the car's travel;
@@ -23,8 +24,16 @@ enum Phase { APPROACH, FLICK, SLIDE, POWER, OUT }
 const BRAKE_DECEL := 8.0
 ## The share of the brake pedal that gives BRAKE_DECEL.
 const BRAKE_PEDAL := 0.62
-## How far up the road the driver looks when steering along it, in metres.
+## Where the driver turns in: this many times the distance the car would stop in from the entry speed, less
+## TURN_IN_LESS metres, before the middle of the junction. The car turns its travel with the same grip it
+## stops with, so the turn takes a length of road that grows the same way.
+const TURN_IN_STOPS := 1.81
+const TURN_IN_LESS := 2.6
+## How far up the road the driver looks when steering along it: this many metres, or as far as the car goes
+## in LOOK_AHEAD_SECONDS when that is further. Looking further at speed, they come onto a line without
+## running past it.
 const LOOK_AHEAD := 12.0
+const LOOK_AHEAD_SECONDS := 0.9
 ## The power phase is at part throttle until the car's travel has come round this far.
 const FULL_POWER_FROM_DEG := 60.0
 ## The slide counts as over once the travel has come round this far and the slide is smaller than this.
@@ -42,8 +51,8 @@ var way_in: Vector3
 var way_out: Vector3
 ## The speed to turn in at.
 var entry_kmh := 90.0
-## How far before the middle of the junction the driver turns in, in metres.
-var turn_in := 40.0
+## The driver turns in this much later (or, below zero, earlier) than they judge right, in metres.
+var turn_in_late := 0.0
 ## How far to the outside of the first road's middle the car comes up it, in metres.
 var outside := 5.0
 ## How far the nose comes round under the handbrake.
@@ -67,11 +76,20 @@ func _init(junction: Vector3, into: Vector3, out_of: Vector3) -> void:
 	way_out = out_of.normalized()
 
 
+## How far before the middle of the junction the driver turns `car` in, in metres.
+func turn_in_for(car: Car) -> float:
+	var entry := entry_kmh / 3.6
+	var grip := car.spec.grip_wet if car.surface_wet else car.spec.grip_dry
+	var stop := entry * entry / (2.0 * grip * 9.8)
+	return TURN_IN_STOPS * stop - TURN_IN_LESS - turn_in_late
+
+
 ## What the driver does now with `car`. Call it once every physics tick, `delta` seconds apart.
 func drive(car: Car, delta: float) -> DriveInput.Command:
 	var command := DriveInput.Command.new()
 	var from_centre := car.global_position - centre
 	var along := from_centre.dot(way_in)
+	var turn_in := turn_in_for(car)
 	var turned := _round(-car.global_basis.z)
 	var travel := _round(car.linear_velocity)
 	var slide := wrapf(turned - travel, -180.0, 180.0) if car.linear_velocity.length() > 1.0 else 0.0
@@ -93,7 +111,7 @@ func drive(car: Car, delta: float) -> DriveInput.Command:
 		else:
 			# Down to speed early: hold it there.
 			command.throttle = clampf((entry - speed) + 0.2, 0.0, 1.0)
-		command.steer = _steer_at(car, centre + way_in * (along + LOOK_AHEAD) - way_out * outside)
+		command.steer = steer_at(car, centre + way_in * (along + _look_ahead(car)) - way_out * outside)
 		if along >= -turn_in:
 			phase = Phase.FLICK
 	if phase == Phase.FLICK:
@@ -121,7 +139,7 @@ func drive(car: Car, delta: float) -> DriveInput.Command:
 		# feed the power in as it straightens.
 		var catch := DriveInput.slide_angle(car.global_basis, car.linear_velocity)
 		command.throttle = clampf(1.0 - absf(catch) / OUT_EASE_SLIDE, OUT_LEAST_THROTTLE, 1.0)
-		command.steer = clampf(_steer_at(car, centre + way_out * (from_centre.dot(way_out) + LOOK_AHEAD)) + catch * OUT_CATCH, -1.0, 1.0)
+		command.steer = clampf(steer_at(car, centre + way_out * (from_centre.dot(way_out) + _look_ahead(car))) + catch * OUT_CATCH, -1.0, 1.0)
 	return command
 
 
@@ -130,13 +148,17 @@ func gone_out(car: Car) -> float:
 	return (car.global_position - centre).dot(way_out)
 
 
+func _look_ahead(car: Car) -> float:
+	return maxf(LOOK_AHEAD, car.linear_velocity.length() * LOOK_AHEAD_SECONDS)
+
+
 ## How far `direction` has come round from the way in toward the way out, in degrees.
 func _round(direction: Vector3) -> float:
 	return rad_to_deg(atan2(direction.dot(way_out), direction.dot(way_in)))
 
 
-## The share of full lock that steers a car that is not sliding round to `point`.
-static func _steer_at(car: Car, point: Vector3) -> float:
+## The share of full lock that steers `car`, when it is not sliding, round to `point`.
+static func steer_at(car: Car, point: Vector3) -> float:
 	var to := car.to_local(point)
 	var reach := maxf(Vector2(to.x, to.z).length(), 0.1)
 	var angle := atan(2.0 * car.spec.length * Car.WHEELBASE_SHARE * to.x / (reach * reach))

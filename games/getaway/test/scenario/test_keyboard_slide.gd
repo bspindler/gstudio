@@ -2,12 +2,12 @@ extends GutTest
 ## Catching a slide from the keyboard, where a key can only ask for full lock.
 ##
 ## The driver here is a simple one: after a handbrake entry on a wet road they stay flat on the throttle
-## and press the key toward the way the car is sliding whenever it slides more than 6 degrees. With
-## DriveInput easing the countersteer, those key presses bring the car straight, and never do worse than
-## the raw keys would.
+## and press the key toward the way the car is sliding whenever it slides more than 6 degrees. With raw
+## keys that driver swings the car from one slide into the next and never catches it. With DriveInput
+## easing the countersteer, the same key presses bring the car straight.
 ##
-## (Raw keys used to swing the car from one slide into the next. Full lock at this speed is now small
-## enough that they catch it too; the easing still matters at lower speeds, where full lock is large.)
+## The entry is at 40 km/h, where full lock is still large. (From 60 km/h the lock is small enough that
+## raw keys catch the slide too, and the comparison shows nothing.)
 ##
 ## Waits are counted in physics ticks of 1/60 s and run faster than real time, as in test_car_physics.
 
@@ -16,6 +16,7 @@ const TICKS_PER_SECOND := 60
 const SPEED_UP := 10
 const KMH := 1.0 / 3.6
 const DRIVER_REACTS_ABOVE := deg_to_rad(6.0)
+const ENTRY_KMH := 40.0
 
 var _saved_time_scale: float
 var _saved_ticks: int
@@ -57,7 +58,7 @@ func _largest_late_slide(eased: bool, at: Vector3) -> float:
 	car.surface_wet = true
 	for tick in TICKS_PER_SECOND:
 		await get_tree().physics_frame
-	car.linear_velocity = -car.global_basis.z * 60.0 * KMH
+	car.linear_velocity = -car.global_basis.z * ENTRY_KMH * KMH
 	var largest := 0.0
 	for tick in 8 * TICKS_PER_SECOND:
 		var seconds := float(tick) / TICKS_PER_SECOND
@@ -81,5 +82,6 @@ func test_eased_countersteer_lets_a_keyboard_driver_catch_a_wet_slide():
 	var raw := await _largest_late_slide(false, Vector3.ZERO)
 	var eased := await _largest_late_slide(true, Vector3(500.0, 0.0, 0.0))
 	gut.p("largest slide 6 to 8 s after a wet handbrake entry: raw keys %.0f deg, eased %.0f deg" % [raw, eased])
-	assert_lt(eased, 3.0, "eased: the key presses catch the slide")
-	assert_lte(eased, raw + 1.0, "and easing never makes the catch worse than raw keys")
+	assert_gt(raw, 15.0, "raw keys: full-lock corrections keep the car swinging")
+	assert_lt(eased, 3.0, "eased: the same key presses catch the slide")
+

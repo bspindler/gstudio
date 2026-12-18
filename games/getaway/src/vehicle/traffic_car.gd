@@ -678,8 +678,7 @@ func _steer_for(target: Vector3, speed: float) -> float:
 	# The arc through the target from here has curvature 2x / d^2; the front wheels turn to match it.
 	var curvature := 2.0 * local.x / local.length_squared()
 	var wheel_angle := atan(spec.length * WHEELBASE_SHARE * curvature)
-	var lock := deg_to_rad(spec.max_steer_deg) / (1.0 + absf(speed) / STEER_HALF_LOCK_SPEED)
-	return clampf(wheel_angle / lock, -1.0, 1.0)
+	return clampf(wheel_angle / steer_lock(absf(speed)), -1.0, 1.0)
 
 
 # The fastest speed from which the car slows to `end_speed` within `distance` at a comfortable rate.

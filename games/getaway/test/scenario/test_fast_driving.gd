@@ -24,8 +24,15 @@ const AVENUE := DistrictGen.AVENUE_WIDTH
 const LONG_STRAIGHT_M := 770.0
 ## How close to the kerb the drivers put the middle of the car.
 const KERB_ROOM := 1.2
-## The handbrake turns start this far before the turn-in point, at a speed the driver has to brake from.
-const APPROACH_M := 30.0
+## The line taken on grip keeps the middle of the car this far from the kerbs and from the inside corner.
+const GRIP_LINE_ROOM := 1.5
+## The handbrake turns start this far before the junction, at a speed the driver has to brake from.
+const APPROACH_M := 110.0
+## The handbrake turn is tried at turn-in points this far either side of the driver's judgement, this far
+## apart, and must be made over at least this length of them.
+const TURN_IN_REACH_M := 2.0
+const TURN_IN_STEP_M := 0.5
+const LEAST_TURN_IN_WINDOW_M := 0.5
 
 ## The widths of the road into the junction and the road out of it.
 var _first := AVENUE
@@ -137,20 +144,11 @@ func _outside_road(car: Car) -> float:
 	return worst
 
 
-## The share of full lock that steers the car round to `point`, for a car that is not sliding.
-func _steer_at(car: Car, point: Vector3) -> float:
-	var to := car.to_local(point)
-	var reach := maxf(Vector2(to.x, to.z).length(), 0.1)
-	var wheelbase := car.spec.length * Car.WHEELBASE_SHARE
-	var angle := atan(2.0 * wheelbase * to.x / (reach * reach))
-	return clampf(angle / car.steer_lock(car.linear_velocity.length()), -1.0, 1.0)
-
-
 ## The line round the corner that a driver who does not slide takes: up the left of the first street, round
 ## the widest arc that fits, and out along the left of the second. Points 0.5 m apart.
 func _grip_line() -> PackedVector3Array:
-	var from_corner := (ROAD - 2.0 * KERB_ROOM) / (sqrt(2.0) - 1.0)
-	var radius := ROAD - KERB_ROOM + from_corner
+	var from_corner := (ROAD - 2.0 * GRIP_LINE_ROOM) / (sqrt(2.0) - 1.0)
+	var radius := ROAD - GRIP_LINE_ROOM + from_corner
 	var middle := Vector3(ROAD * 0.5 + from_corner, 0.0, ROAD * 0.5 + from_corner)
 	var line := PackedVector3Array()
 	var z := 80.0
@@ -177,10 +175,10 @@ func _grip_turn(wet: bool, kmh: float) -> Dictionary:
 	for tick in 12 * TICKS_PER_SECOND:
 		while nearest < line.size() - 1 and car.global_position.distance_to(line[nearest + 1]) <= car.global_position.distance_to(line[nearest]):
 			nearest += 1
-		# Look 7 m up the line and steer for that point; hold the speed with the throttle.
-		var aim := line[mini(nearest + 14, line.size() - 1)]
+		# Look 4 m up the line and steer for that point; hold the speed with the throttle.
+		var aim := line[mini(nearest + 8, line.size() - 1)]
 		var throttle := clampf((kmh - car.speed_kmh()) * 0.3 + 0.2, 0.0, 1.0)
-		car.set_input(throttle, 0.0, _steer_at(car, aim), false)
+		car.set_input(throttle, 0.0, HandbrakeTurn.steer_at(car, aim), false)
 		await get_tree().physics_frame
 		run.outside = maxf(run.outside, _outside_road(car))
 		run.drift = maxf(run.drift, absf(_drift_deg(car)))
@@ -193,20 +191,23 @@ func _grip_turn(wet: bool, kmh: float) -> Dictionary:
 
 
 ## The saloon taking the junction with a handbrake turn (see HandbrakeTurn), braking to `kmh` by the turn-in
-## point: { entry: its speed there in km/h, outside: the furthest its body left the road, in metres, at:
+## point, which is `late` metres after the one the driver judges: { sliding: the share of the slide the rear
+## tyres were sliding for, entry: its speed there in km/h, outside: the furthest its body left the road, in metres, at:
 ## where that was, exit: its speed in km/h 10 m down the second road (0 if it never got there), drift: its
 ## largest slide in degrees, slowest: in km/h }. The run goes on 40 m down the second road, so a car that
 ## leaves the junction on the road and then runs wide is caught.
-func _handbrake_turn(wet: bool, kmh: float, turn_in: float) -> Dictionary:
+func _handbrake_turn(wet: bool, kmh: float, late: float) -> Dictionary:
 	var turn := HandbrakeTurn.new(Vector3.ZERO, Vector3.FORWARD, Vector3.RIGHT)
 	turn.entry_kmh = kmh
-	turn.turn_in = turn_in
+	turn.turn_in_late = late
 	turn.outside = _first * 0.5 - KERB_ROOM
-	var car := await _saloon(Vector3(-turn.outside, 0.0, turn_in + APPROACH_M), wet)
+	var car := await _saloon(Vector3(-turn.outside, 0.0, 40.0 + APPROACH_M), wet)
 	# Fast enough that the driver has to brake all the way to the turn-in point.
 	var entry := kmh * KMH
 	_set_forward_speed(car, sqrt(entry * entry + 2.0 * (HandbrakeTurn.BRAKE_DECEL + 0.5) * APPROACH_M) / KMH)
-	var run := {"outside": 0.0, "exit": 0.0, "drift": 0.0, "slowest": kmh, "at": "", "entry": 0.0}
+	var run := {"outside": 0.0, "exit": 0.0, "drift": 0.0, "slowest": kmh, "at": "", "entry": 0.0, "sliding": 0.0}
+	var slide_ticks := 0
+	var sliding_ticks := 0
 	for tick in 12 * TICKS_PER_SECOND:
 		var before := turn.phase
 		turn.drive(car, 1.0 / TICKS_PER_SECOND).apply_to(car)
@@ -220,21 +221,64 @@ func _handbrake_turn(wet: bool, kmh: float, turn_in: float) -> Dictionary:
 		run.slowest = minf(run.slowest, car.speed_kmh())
 		if run.exit == 0.0 and turn.gone_out(car) >= _first * 0.5 + 10.0:
 			run.exit = car.speed_kmh()
+		if turn.phase == HandbrakeTurn.Phase.SLIDE or turn.phase == HandbrakeTurn.Phase.POWER:
+			slide_ticks += 1
+			if car.is_wheel_sliding(2) or car.is_wheel_sliding(3):
+				sliding_ticks += 1
 		if turn.gone_out(car) >= _first * 0.5 + 40.0:
 			break
+	run.sliding = float(sliding_ticks) / maxf(slide_ticks, 1.0)
 	car.free()
 	return run
+
+
+## Takes the junction at every turn-in point from TURN_IN_REACH_M early to as much late, TURN_IN_STEP_M apart,
+## and asserts that the turn is there to be made: in at `kmh`, out faster than `least_exit`, on the road, in a
+## slide that is not a spin, the rear tyres sliding (and so smoking) through most of it. It need not be made
+## at the very point the driver judges, which would fail this test on any change to the car that moves the
+## point a metre; it must be made over a stretch of road a driver can hit, and near where they judge.
+func _assert_handbrake_turn(junction: String, wet: bool, kmh: float, least_exit: float) -> void:
+	var road := "%s, %s" % [junction, "wet" if wet else "dry"]
+	var made: Array[Dictionary] = []
+	var longest: Array[Dictionary] = []
+	var points := ""
+	for step in roundi(2.0 * TURN_IN_REACH_M / TURN_IN_STEP_M) + 1:
+		var late := -TURN_IN_REACH_M + step * TURN_IN_STEP_M
+		var run := await _handbrake_turn(wet, kmh, late)
+		run.late = late
+		var good: bool = run.outside == 0.0 and run.exit > least_exit and run.drift >= 25.0 and run.drift <= 60.0
+		points += " %+.1f:%s" % [late, "made" if good else "%.1f m out" % run.outside if run.outside > 0.0 else "slow or spun"]
+		if good:
+			made.append(run)
+		else:
+			made = []
+		if made.size() > longest.size():
+			longest = made.duplicate()
+	gut.p("%s, turning in early (-) or late (+) of the driver's judgement, in metres:%s" % [road, points])
+	assert_gt(longest.size(), 0, road + ": the turn can be made")
+	if longest.is_empty():
+		return
+	var window := (longest.size() - 1) * TURN_IN_STEP_M
+	var middle := longest[longest.size() / 2]
+	gut.p("%s: made over %.1f m of turn-in; in at %.0f km/h, out at %.0f, slowest %.0f, largest slide %.0f deg, rear tyres sliding for %.0f%% of it" % [road, window, middle.entry, middle.exit, middle.slowest, middle.drift, middle.sliding * 100.0])
+	assert_gte(window, LEAST_TURN_IN_WINDOW_M, road + ": over a stretch of road a driver can hit")
+	assert_lte(absf(longest[0].late + longest[-1].late) * 0.5, 1.0, road + ": the driver judges the turn-in to within a metre of the middle of it")
+	assert_almost_eq(middle.entry, kmh, 1.5, road + ": speed at the turn-in point")
+	assert_gt(middle.sliding, 0.6, road + ": the rear tyres slide, and so smoke, through most of the turn")
 
 
 ## A held power slide to the right on open ground: a handbrake entry from 90 km/h, then the driver steers to
 ## hold `wanted` degrees of slide and feeds the throttle to hold 80 km/h. After `hold` seconds they lift off
 ## and let go of the wheel. { held: the longest unbroken time, in seconds, with the slide between 25 and 40
 ## degrees and the speed above 70 km/h, largest: the largest slide in degrees, after_lift: the largest slide
-## from two seconds after lifting, lift_largest: the largest after the lift }.
+## from two seconds after lifting, lift_largest: the largest after the lift, sliding: the share of the time at
+## 25 degrees or more that a rear tyre was sliding }.
 func _power_slide(wet: bool, wanted: float, hold: float) -> Dictionary:
 	var car := await _saloon(Vector3.ZERO, wet)
 	_set_forward_speed(car, 90.0)
-	var run := {"held": 0.0, "largest": 0.0, "after_lift": 0.0, "lift_largest": 0.0}
+	var run := {"held": 0.0, "largest": 0.0, "after_lift": 0.0, "lift_largest": 0.0, "sliding": 0.0}
+	var in_slide := 0
+	var rears_sliding := 0
 	var entered := false
 	var held_for := 0.0
 	var last_drift := 0.0
@@ -257,10 +301,15 @@ func _power_slide(wet: bool, wanted: float, hold: float) -> Dictionary:
 			held_for = held_for + 1.0 / TICKS_PER_SECOND if drift >= 25.0 and drift <= 40.0 and car.speed_kmh() >= 70.0 else 0.0
 			run.held = maxf(run.held, held_for)
 			run.largest = maxf(run.largest, absf(drift))
+			if drift >= 25.0:
+				in_slide += 1
+				if car.is_wheel_sliding(2) or car.is_wheel_sliding(3):
+					rears_sliding += 1
 		else:
 			run.lift_largest = maxf(run.lift_largest, absf(drift))
 			if tick >= lift_tick + 2 * TICKS_PER_SECOND:
 				run.after_lift = maxf(run.after_lift, absf(drift))
+	run.sliding = float(rears_sliding) / maxf(in_slide, 1.0)
 	car.free()
 	return run
 
@@ -321,6 +370,8 @@ func test_police_cruiser_matches_the_saloon_within_5_percent():
 
 
 func test_saloon_takes_the_junction_on_grip_at_50_kmh():
+	_first = ROAD
+	_second = ROAD
 	for wet in [false, true]:
 		var road := "wet" if wet else "dry"
 		var run := await _grip_turn(wet, 50.0)
@@ -337,38 +388,26 @@ func test_handbrake_turn_off_the_avenue_keeps_its_speed():
 	_first = AVENUE
 	_second = ROAD
 	for wet in [false, true]:
-		var road := "wet" if wet else "dry"
-		var kmh := 75.0 if wet else 90.0
-		var run := await _handbrake_turn(wet, kmh, 33.5 if wet else 36.5)
-		gut.p("%s, avenue to street: in at %.0f km/h, out at %.0f, slowest %.0f, largest slide %.0f deg" % [road, run.entry, run.exit, run.slowest, run.drift])
-		assert_eq(run.outside, 0.0, road + ": the car stays on the road (furthest out at %s)" % run.at)
-		assert_almost_eq(run.entry, kmh, 1.5, road + ": speed at the turn-in point")
-		assert_gt(run.exit, 45.0 if wet else 55.0, road + ": speed out of the junction")
-		assert_between(run.drift, 25.0, 60.0, road + ": it slides round, and does not spin")
+		await _assert_handbrake_turn("avenue to street", wet, 75.0 if wet else 90.0, 45.0 if wet else 55.0)
 
 
 func test_handbrake_turn_between_two_streets_keeps_its_speed():
-	# The tightest junction in the district, a street into a street, takes a lower speed in.
+	# A street into a street leaves less room, and this driver takes it slower: 75 km/h in on a dry road, 65
+	# on a wet one.
 	_first = ROAD
 	_second = ROAD
 	for wet in [false, true]:
-		var road := "wet" if wet else "dry"
-		var kmh := 65.0 if wet else 75.0
-		var run := await _handbrake_turn(wet, kmh, 25.0 if wet else 25.3)
-		gut.p("%s, street to street: in at %.0f km/h, out at %.0f, slowest %.0f, largest slide %.0f deg" % [road, run.entry, run.exit, run.slowest, run.drift])
-		assert_eq(run.outside, 0.0, road + ": the car stays on the road (furthest out at %s)" % run.at)
-		assert_almost_eq(run.entry, kmh, 1.5, road + ": speed at the turn-in point")
-		assert_gt(run.exit, 42.0 if wet else 50.0, road + ": speed out of the junction")
-		assert_between(run.drift, 25.0, 60.0, road + ": it slides round, and does not spin")
+		await _assert_handbrake_turn("street to street", wet, 65.0 if wet else 75.0, 42.0 if wet else 50.0)
 
 
 func test_power_slide_holds_for_3_s_and_ends_when_the_driver_lifts():
 	for wet in [false, true]:
 		var road := "wet" if wet else "dry"
 		var run := await _power_slide(wet, 28.0, 8.0)
-		gut.p("%s: slide held between 25 and 40 deg above 70 km/h for %.1f s; largest %.0f deg" % [road, run.held, run.largest])
+		gut.p("%s: slide held between 25 and 40 deg above 70 km/h for %.1f s; largest %.0f deg; rear tyres sliding for %.0f%% of it" % [road, run.held, run.largest, run.sliding * 100.0])
 		assert_gt(run.held, 3.0, road + ": the slide is held on the throttle and countersteer")
 		assert_lt(run.largest, 50.0, road + ": without becoming a spin")
+		assert_gt(run.sliding, 0.9, road + ": the rear tyres slide, and so smoke, all through it")
 		assert_lt(run.lift_largest, run.largest + 5.0, road + ": lifting off does not throw the tail out further")
 		assert_lt(run.after_lift, 3.0, road + ": off the power and hands off, the car is straight within 2 s")
 

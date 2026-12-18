@@ -297,7 +297,8 @@ static func _pull_away() -> Demo:
 # the avenue to over 200 km/h, hard on the brakes, a handbrake turn to the right into the street before the
 # tunnel, flat out along it, and a second handbrake turn to the right at the next junction.
 # The road is wet, as it always is in the game, so the turns are taken at the wet road's speeds: 75 km/h off
-# the avenue and 65 km/h between the two streets. The streets are cleared of traffic.
+# the avenue and 60 km/h between the two streets, where the car comes out of the first turn with less room
+# to set up for the second. The streets are cleared of traffic.
 static func _fast_drive(district: DistrictGen.District) -> Demo:
 	var graph := district.graph
 	var tunnel: Dictionary = district.features.tunnel
@@ -311,12 +312,10 @@ static func _fast_drive(district: DistrictGen.District) -> Demo:
 			second = node
 	var off_avenue := HandbrakeTurn.new(first, Vector3.BACK, Vector3.LEFT)
 	off_avenue.entry_kmh = 75.0
-	off_avenue.turn_in = 34.0
 	off_avenue.outside = DistrictGen.AVENUE_WIDTH * 0.5 - 1.2
 	var off_street := HandbrakeTurn.new(second, Vector3.LEFT, Vector3.FORWARD)
-	off_street.entry_kmh = 65.0
-	off_street.turn_in = 25.5
-	off_street.outside = DistrictGen.STREET_WIDTH * 0.5 - 1.2
+	off_street.entry_kmh = 60.0
+	off_street.outside = DistrictGen.STREET_WIDTH * 0.5 - 2.0
 	var demo := Demo.new()
 	# Facing south, on the side of the avenue away from the first turn.
 	demo.car_start = Transform3D(Basis(Vector3.UP, PI), Vector3(first.x + off_avenue.outside, 0.0, north + 8.0))
