@@ -1,0 +1,58 @@
+[
+  {
+    "id": "wet_asphalt",
+    "url": "https://ambientcg.com/get?file=Asphalt025C_2K-JPG.zip",
+    "sha256": "55674756668d69657b9b4d13d8aeea02a1519161671304cb41d73d077067c980",
+    "license": "CC0-1.0",
+    "source": "https://ambientcg.com/view?id=Asphalt025C",
+    "dest": "assets_cache/ambientcg/Asphalt025C_2K-JPG.zip"
+  },
+  {
+    "id": "concrete",
+    "url": "https://ambientcg.com/get?file=Concrete034_2K-JPG.zip",
+    "sha256": "fafd7cd3aee2b703abbb12b7810ef565ab76ac7ea3b1ea9a73b088e423e670b3",
+    "license": "CC0-1.0",
+    "source": "https://ambientcg.com/view?id=Concrete034",
+    "dest": "assets_cache/ambientcg/Concrete034_2K-JPG.zip"
+  },
+  {
+    "id": "brick",
+    "url": "https://ambientcg.com/get?file=Bricks097_2K-JPG.zip",
+    "sha256": "0c4ea4f9ba8373ba9a6f12b0f92a2b1859686e8c670f44616b38be095f65b71f",
+    "license": "CC0-1.0",
+    "source": "https://ambientcg.com/view?id=Bricks097",
+    "dest": "assets_cache/ambientcg/Bricks097_2K-JPG.zip"
+  },
+  {
+    "id": "corrugated_metal",
+    "url": "https://ambientcg.com/get?file=CorrugatedSteel009_2K-JPG.zip",
+    "sha256": "11d573412820d1ab17eb23c94af98bbd2b8abfce9e5c2cd63f1184eda320eed2",
+    "license": "CC0-1.0",
+    "source": "https://ambientcg.com/view?id=CorrugatedSteel009",
+    "dest": "assets_cache/ambientcg/CorrugatedSteel009_2K-JPG.zip"
+  },
+  {
+    "id": "painted_metal",
+    "url": "https://ambientcg.com/get?file=PaintedMetal014_2K-JPG.zip",
+    "sha256": "ee4f38cdbb54c344294736ae9e1a09a59d1f6bd8da74f10603518d2cf45eec49",
+    "license": "CC0-1.0",
+    "source": "https://ambientcg.com/view?id=PaintedMetal014",
+    "dest": "assets_cache/ambientcg/PaintedMetal014_2K-JPG.zip"
+  },
+  {
+    "id": "tarmac_lines",
+    "url": "https://ambientcg.com/get?file=Road007_2K-JPG.zip",
+    "sha256": "3209b2d02601be1e512f4d7ff3f338215967332e21309fd9e16a3542970ae0e4",
+    "license": "CC0-1.0",
+    "source": "https://ambientcg.com/view?id=Road007",
+    "dest": "assets_cache/ambientcg/Road007_2K-JPG.zip"
+  },
+  {
+    "id": "night_sky",
+    "url": "https://ambientcg.com/get?file=NightSkyHDRI003_2K.zip",
+    "sha256": "a4d871afac39644391e55f06f22bea82e96b36df3ef8d3597d505220274151b6",
+    "license": "CC0-1.0",
+    "source": "https://ambientcg.com/view?id=NightSkyHDRI003",
+    "dest": "assets_cache/ambientcg/NightSkyHDRI003_2K.zip"
+  }
+]
