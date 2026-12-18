@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/combat/weapon_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = &"p9_service"
+display_name = "P9 Service"
+damage = 24.0
+rpm = 360.0
+mag = 15
+reload_s = 1.6
+spread_deg = 1.6
+recoil_pattern = PackedVector2Array(0, 1.1, 0.2, 1, -0.2, 0.9)
+penetration = 0.25
+noise_m = 60.0
+pellets = 1
+price = 600
+rep_required = 0
+buyable = true

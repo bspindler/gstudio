@@ -1,0 +1,81 @@
+class_name Weapon
+extends RefCounted
+## One gun in someone's hands: a spec, the attachments fitted to it, and the rounds left in its magazine.
+## Time comes from the Clock passed to each call, so a test can step it by hand.
+##
+## Spare ammunition isn't counted: a reload always fills the magazine.
+
+## The stats effective() returns. An attachment can change any of them.
+const STATS: Array[StringName] = [
+	&"damage", &"rpm", &"mag", &"reload_s", &"spread_deg", &"penetration", &"noise_m", &"pellets",
+]
+
+var spec: WeaponSpec
+## The workbench adds to and removes from this list; effective() reads it on every call.
+var attachments: Array[AttachmentSpec] = []
+var ammo_in_mag := 0
+
+var _next_shot_at := 0.0
+var _reloading := false
+var _reload_done_at := 0.0
+
+
+func _init(weapon_spec: WeaponSpec, fitted: Array[AttachmentSpec] = []) -> void:
+	spec = weapon_spec
+	attachments = fitted.duplicate()
+	ammo_in_mag = effective().mag
+
+
+## The spec's stats with every attachment applied, keyed by the names in STATS. The spec itself never changes.
+func effective() -> Dictionary:
+	var stats := {}
+	for stat in STATS:
+		stats[stat] = spec.get(stat)
+	for attachment in attachments:
+		for stat in attachment.mods:
+			if stats.has(stat):
+				stats[stat] = float(stats[stat]) * float(attachment.mods[stat])
+	for stat in STATS:
+		if typeof(spec.get(stat)) == TYPE_INT:
+			stats[stat] = roundi(stats[stat])
+	return stats
+
+
+## Fires one shot if the gun can: it has a round, isn't reloading, and the time since the last shot allows it
+## at this rpm. A shot uses one round, however many pellets it throws. True when a shot was fired.
+func fire(clock: Clock) -> bool:
+	var stats := effective()
+	_settle(clock, stats)
+	if _reloading or ammo_in_mag <= 0 or stats.rpm <= 0.0 or clock.now() < _next_shot_at:
+		return false
+	ammo_in_mag -= 1
+	_next_shot_at = clock.now() + 60.0 / stats.rpm
+	return true
+
+
+## Starts a reload, which fills the magazine reload_s game seconds from now. Refused, returning false, when the
+## magazine is already full or a reload is under way.
+func reload(clock: Clock) -> bool:
+	var stats := effective()
+	_settle(clock, stats)
+	if _reloading or ammo_in_mag >= stats.mag:
+		return false
+	_reloading = true
+	_reload_done_at = clock.now() + stats.reload_s
+	return true
+
+
+## True while a reload is under way. The magazine is filled by the first call to fire, reload or is_reloading
+## made once the reload time has passed, so call this each frame to keep ammo_in_mag current for the HUD.
+func is_reloading(clock: Clock) -> bool:
+	_settle(clock, effective())
+	return _reloading
+
+
+# Brings the magazine up to date: finishes a reload whose time has come, and drops rounds that no longer fit
+# after an extended magazine was removed.
+func _settle(clock: Clock, stats: Dictionary) -> void:
+	if _reloading and clock.now() >= _reload_done_at:
+		_reloading = false
+		ammo_in_mag = stats.mag
+	ammo_in_mag = mini(ammo_in_mag, stats.mag)
