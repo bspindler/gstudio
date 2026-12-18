@@ -14,8 +14,7 @@ extends Node3D
 ##   - From a car a shot is allowed below CAR_FIRE_MAX_KMH and out of the side windows only: the view has to
 ##     be turned to one side. It leaves from that side's window.
 ##
-## A hit is passed on to what was hit: `hit_by_gunfire(dir)` on the body (pedestrians), `hit(amount, point,
-## dir)` on a Breakable that owns it, else `damage(amount, source)` on the body or its owner.
+## A hit is passed on to what was hit by HitDispatch, the same way an enemy's is.
 ## Other systems hook on by signal and reference: `gunfire` for whoever hears shots (connect
 ## TrafficSpawner.report_gunfire with .unbind(1)), `fx` for flashes and impacts, `heat` for the police.
 
@@ -239,26 +238,14 @@ func _watch(thing: RefCounted) -> void:
 		fx.watch_ballistics(thing)
 
 
-# Passes one hit of a trace on to what was hit.
+# Passes one hit of a trace on to what was hit, and notes who it hurt for the heat.
 func _land(hit: Dictionary, dir: Vector3) -> void:
-	var body: Variant = hit.collider
-	if not is_instance_valid(body) or not body is Node:
-		return
-	if body.has_method(&"hit_by_gunfire"):
-		if body.hit_by_gunfire(dir, hit.damage):
-			_knocked_over += 1
-		return
-	if body.owner is Breakable:
-		body.owner.hit(hit.damage, hit.point, dir)
-		return
-	var target: Node = body if body.has_method(&"damage") else body.owner
-	if target == null or not target.has_method(&"damage"):
-		return
+	var landed := HitDispatch.land(hit, dir, foot)
+	if landed.knocked_over:
+		_knocked_over += 1
 	# As with a blast: only something with hit points can be wounded or killed.
-	var hp: Variant = target.get(&"hp")
-	if hp != null and not _hp_before.has(target):
-		_hp_before[target] = hp
-	target.damage(hit.damage, foot)
+	elif landed.hp_before != null and not _hp_before.has(landed.struck):
+		_hp_before[landed.struck] = landed.hp_before
 
 
 # One heat event for each one the shot just fired hurt: killed if it took their last hit points, wounded if it
