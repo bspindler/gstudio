@@ -10,6 +10,10 @@ extends RefCounted
 ## The value is a key of MATERIAL_LOSS. A collider with no entry, or with a name that isn't a key, counts as
 ## concrete and stops the bullet. That covers people and anything else left untagged.
 
+## Emitted by trace() with what the projectile hit, when it hit anything. Impact effects listen for it
+## (Fx.watch_ballistics).
+signal traced(hits: Array[Dictionary])
+
 ## The metadata key that names a collider's material.
 const MATERIAL_META := &"ballistic_material"
 
@@ -77,7 +81,8 @@ static func shot_directions(aim: Vector3, weapon: Weapon, rng: Rng) -> Array[Vec
 
 
 ## Follows one projectile from `from` along `dir` for up to `max_m` metres. Returns what it hit, nearest first,
-## each as {collider, point, damage}, where damage is what the projectile still carries when it arrives there.
+## each as {collider, point, normal, damage}: normal is the surface's, facing back towards the shooter, and damage
+## is what the projectile still carries when it arrives there.
 ## It goes on through each material at the cost penetrate() gives, and ends at the first one that stops it.
 ## A body is hit at most once. For a shotgun, call this once per direction from shot_directions().
 func trace(from: Vector3, dir: Vector3, max_m: float, weapon: Weapon) -> Array[Dictionary]:
@@ -93,7 +98,9 @@ func trace(from: Vector3, dir: Vector3, max_m: float, weapon: Weapon) -> Array[D
 		var hit := _space.intersect_ray(query)
 		if hit.is_empty():
 			break
-		hits.append({"collider": hit.collider, "point": hit.position, "damage": damage})
+		hits.append({"collider": hit.collider, "point": hit.position, "normal": hit.normal, "damage": damage})
 		damage = penetrate(damage, stats.penetration, material_of(hit.collider))
 		passed.append(hit.rid)
+	if not hits.is_empty():
+		traced.emit(hits)
 	return hits

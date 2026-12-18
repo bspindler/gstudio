@@ -1,0 +1,251 @@
+class_name CameraRig
+extends Node3D
+## The chase camera. It sits behind and above `target`, looking the way the target faces.
+##
+## - Speed: it drops back and widens its lens as the target speeds up.
+## - Slides: at speed it leans toward the way the target is travelling, so a drifting car is seen from
+##   behind its line of travel and shows its side.
+## - Free look: the mouse (while `look` is held) or the right stick turns the view round the target. Once
+##   the player stops, the view waits LOOK_RETURN_DELAY and then swings back behind the target.
+## - Walls: the camera never goes through the static world. It comes in front of whatever is in the way
+##   at once, and eases back out when the way is clear.
+##
+## The rig makes its camera the current one when it enters the tree. It moves the camera every drawn
+## frame, reading the target's drawn (physics-interpolated) position, so it stays smooth on a display
+## faster than the physics tick.
+
+## Distance from the pivot to the camera when the target is still, and at FAR_SPEED or more.
+const DISTANCE_NEAR := 6.2
+const DISTANCE_FAR := 8.6
+## The speed, in m/s, at which the camera is furthest back: 150 km/h.
+const FAR_SPEED := 150.0 / 3.6
+const FOV_NEAR := 60.0
+const FOV_FAR := 74.0
+## How fast the distance and the lens follow the speed: the share of the gap closed per second, as a rate.
+const ZOOM_RATE := 2.0
+## The point the camera turns round and looks at, above the target's origin. A car's origin is on the road.
+const PIVOT_HEIGHT := 1.6
+## The camera looks down at the pivot by this angle, in radians.
+const PITCH := 0.24
+## How fast the camera swings round behind a target that turns.
+const YAW_RATE := 4.0
+## At speed, the share of the angle between the target's nose and its line of travel that the camera
+## turns by. Forward speeds, in m/s, between which this fades in.
+const TRAVEL_LEAN := 0.5
+const TRAVEL_LEAN_FROM_SPEED := 3.0
+const TRAVEL_LEAN_FULL_SPEED := 10.0
+
+## Seconds after the last look input before the view starts back.
+const LOOK_RETURN_DELAY := 1.5
+const LOOK_RETURN_RATE := 5.0
+## How far free look may tilt up and down from the usual pitch, in radians.
+const LOOK_PITCH_UP := 0.3
+const LOOK_PITCH_DOWN := 1.0
+## Radians of turn per pixel of mouse travel, and per second of full stick.
+const MOUSE_LOOK_SPEED := 0.004
+const STICK_LOOK_SPEED := 2.6
+
+## The camera keeps this far in front of whatever blocks it, and never comes closer to the pivot than
+## MIN_DISTANCE.
+const WALL_MARGIN := 0.3
+const MIN_DISTANCE := 0.6
+## How fast the camera moves back out once the way is clear.
+const UNBLOCK_RATE := 3.0
+## How fast the view settles on a new target.
+const RETARGET_RATE := 6.0
+## How many moving things the camera will look past to find the wall behind them.
+const MAX_BODIES_LOOKED_PAST := 4
+
+## What the camera follows. A RigidBody3D target is also read for its speed and line of travel.
+var target: Node3D:
+	set(value):
+		if value == target:
+			return
+		if _has_target() and is_instance_valid(value):
+			# Keep the view where it is and let it settle on the new target.
+			_retarget_offset += _pivot_of(target) - _pivot_of(value)
+		target = value
+## The free look: how far the view is turned from straight behind the target, in radians. Positive yaw
+## turns the view left, positive pitch tilts it up.
+var look_yaw := 0.0
+var look_pitch := 0.0
+## While true the free look stays where it is and does not start back.
+var look_held := false
+var camera: Camera3D
+
+## The heading the camera looks along before free look, as a turn about the y axis. 0 looks along -Z.
+var _yaw := 0.0
+var _distance := DISTANCE_NEAR
+## The distance after walls: never more than _distance.
+var _clear_distance := DISTANCE_NEAR
+var _look_idle := 0.0
+var _retarget_offset := Vector3.ZERO
+var _capturing_mouse := false
+
+
+func _init() -> void:
+	camera = Camera3D.new()
+	camera.name = "Camera"
+	camera.fov = FOV_NEAR
+	camera.near = 0.1
+	# The camera goes where the rig says, wherever the rig itself is in the scene.
+	camera.top_level = true
+	# It is moved on drawn frames, so it must not be interpolated between physics ticks as well.
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(camera)
+
+
+func _ready() -> void:
+	camera.make_current()
+	snap()
+
+
+func _process(delta: float) -> void:
+	_read_look_input(delta)
+	advance(delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and look_held:
+		add_look(-event.relative.x * MOUSE_LOOK_SPEED, -event.relative.y * MOUSE_LOOK_SPEED)
+
+
+func _exit_tree() -> void:
+	_capture_mouse(false)
+
+
+## Turns the free look by these angles, in radians, and restarts the wait before it returns.
+func add_look(yaw: float, pitch: float) -> void:
+	look_yaw = wrapf(look_yaw + yaw, -PI, PI)
+	look_pitch = clampf(look_pitch + pitch, -LOOK_PITCH_DOWN, LOOK_PITCH_UP)
+	_look_idle = 0.0
+
+
+## Puts the camera straight behind the target now, with no easing and no free look. Use it when the
+## target has jumped: a spawn, a reset, a new scene.
+func snap() -> void:
+	if not _has_target():
+		return
+	look_yaw = 0.0
+	look_pitch = 0.0
+	_look_idle = 0.0
+	_retarget_offset = Vector3.ZERO
+	_yaw = _follow_yaw()
+	_distance = distance_for_speed(_speed())
+	_clear_distance = _distance
+	_place_camera(INF)
+	camera.reset_physics_interpolation()
+
+
+## Moves the camera on by `delta` seconds. _process calls it on every drawn frame.
+func advance(delta: float) -> void:
+	if not _has_target():
+		return
+	if look_held:
+		_look_idle = 0.0
+	else:
+		_look_idle += delta
+	if _look_idle >= LOOK_RETURN_DELAY:
+		var back := _ease(LOOK_RETURN_RATE, delta)
+		look_yaw = lerpf(look_yaw, 0.0, back)
+		look_pitch = lerpf(look_pitch, 0.0, back)
+	_yaw = lerp_angle(_yaw, _follow_yaw(), _ease(YAW_RATE, delta))
+	_distance = lerpf(_distance, distance_for_speed(_speed()), _ease(ZOOM_RATE, delta))
+	_retarget_offset = _retarget_offset.lerp(Vector3.ZERO, _ease(RETARGET_RATE, delta))
+	_place_camera(delta)
+
+
+## How far back the camera sits for a target moving at `speed` m/s.
+static func distance_for_speed(speed: float) -> float:
+	return lerpf(DISTANCE_NEAR, DISTANCE_FAR, clampf(speed / FAR_SPEED, 0.0, 1.0))
+
+
+## The share of a gap that easing at `rate` closes in `delta` seconds. It gives the same motion at any
+## frame rate.
+static func _ease(rate: float, delta: float) -> float:
+	return 1.0 - exp(-rate * delta)
+
+
+func _has_target() -> bool:
+	return is_instance_valid(target) and target.is_inside_tree()
+
+
+func _read_look_input(delta: float) -> void:
+	look_held = Input.is_action_pressed(&"look")
+	_capture_mouse(look_held)
+	var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
+	if stick != Vector2.ZERO:
+		add_look(-stick.x * STICK_LOOK_SPEED * delta, -stick.y * STICK_LOOK_SPEED * delta)
+
+
+## Hides and holds the mouse while it is steering the view. The rig only ever undoes its own capture.
+func _capture_mouse(capture: bool) -> void:
+	if capture == _capturing_mouse:
+		return
+	_capturing_mouse = capture
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
+
+
+func _pivot_of(node: Node3D) -> Vector3:
+	return node.get_global_transform_interpolated().origin + Vector3.UP * PIVOT_HEIGHT
+
+
+func _velocity() -> Vector3:
+	var body := target as RigidBody3D
+	return body.linear_velocity if body != null else Vector3.ZERO
+
+
+func _speed() -> float:
+	var velocity := _velocity()
+	return Vector2(velocity.x, velocity.z).length()
+
+
+## The heading the camera wants: the target's, turned part of the way toward its line of travel.
+func _follow_yaw() -> float:
+	var forward := -target.get_global_transform_interpolated().basis.z
+	forward.y = 0.0
+	if forward.length() < 0.1:
+		# The target points straight up or down, so it has no heading. Keep the one the camera has.
+		return _yaw
+	forward = forward.normalized()
+	var yaw := atan2(-forward.x, -forward.z)
+	var velocity := _velocity()
+	velocity.y = 0.0
+	var forward_speed := velocity.dot(forward)
+	if forward_speed > TRAVEL_LEAN_FROM_SPEED:
+		var travel_yaw := atan2(-velocity.x, -velocity.z)
+		var lean := TRAVEL_LEAN * smoothstep(TRAVEL_LEAN_FROM_SPEED, TRAVEL_LEAN_FULL_SPEED, forward_speed)
+		yaw = lerp_angle(yaw, travel_yaw, lean)
+	return yaw
+
+
+func _place_camera(delta: float) -> void:
+	var pivot := _pivot_of(target) + _retarget_offset
+	var yaw := _yaw + look_yaw
+	var pitch := look_pitch - PITCH
+	var view := Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+	var clear := _clear_distance_along(pivot, -view, _distance)
+	if clear < _clear_distance:
+		_clear_distance = clear
+	else:
+		_clear_distance = lerpf(_clear_distance, clear, _ease(UNBLOCK_RATE, delta))
+	camera.global_transform = Transform3D(Basis.looking_at(view, Vector3.UP), pivot - view * _clear_distance)
+	camera.fov = lerpf(FOV_NEAR, FOV_FAR, inverse_lerp(DISTANCE_NEAR, DISTANCE_FAR, _distance))
+
+
+## How far from `pivot` toward `direction` the camera can sit, up to `wanted`, without passing through
+## the static world. Bodies that move (other cars, debris) do not block it.
+func _clear_distance_along(pivot: Vector3, direction: Vector3, wanted: float) -> float:
+	var space := get_world_3d().direct_space_state
+	var exclude: Array[RID] = []
+	if target is CollisionObject3D:
+		exclude.append(target.get_rid())
+	for attempt in MAX_BODIES_LOOKED_PAST + 1:
+		var query := PhysicsRayQueryParameters3D.create(pivot, pivot + direction * (wanted + WALL_MARGIN), 0xFFFFFFFF, exclude)
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return wanted
+		if hit.collider is StaticBody3D:
+			return clampf(pivot.distance_to(hit.position) - WALL_MARGIN, MIN_DISTANCE, wanted)
+		exclude.append(hit.rid)
+	return wanted

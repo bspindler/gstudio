@@ -17,12 +17,7 @@ log="$(mktemp "${TMPDIR:-/tmp}/getaway-test.XXXXXX")"
 trap 'rm -f "$log"' EXIT
 
 # Import first: a fresh checkout has no .godot/ folder, and GUT needs the class cache it holds.
-# The import is chatty, so its output is shown only when it fails.
-if ! "$here/godot.sh" --headless --path "$project" --import >"$log" 2>&1; then
-  cat "$log" >&2
-  echo "test.sh: Godot could not import the project" >&2
-  exit 1
-fi
+"$here/import.sh"
 
 colors=()
 [ -t 1 ] || colors=(-gdisable_colors)

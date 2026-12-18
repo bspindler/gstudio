@@ -36,3 +36,4 @@ every file in the game can be traced to where it came from.
 | What | Where | License |
 | --- | --- | --- |
 | GUT 9.7.1, the test framework (not shipped in the game) | `addons/gut/` | MIT, see `addons/gut/LICENSE.md` |
+| Particle textures (smoke, fire, muzzle flash, splash ring, dot) | `assets/fx/` | Made in this repo: drawn from seeded noise by `tools/gen_fx_textures.gd`. No outside source. |

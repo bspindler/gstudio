@@ -7,6 +7,7 @@ extends Node3D
 ##   Ground   the road surface, kerb-high pavements, lane paint and water. Solid on the world layer only.
 ##   Roads    the elevated road and its ramps, the tunnel roof, the narrow alley's piers, the rail crossing.
 ##   Lots     one child for each lot, named Lot<id>_<kind>, holding that lot's buildings.
+##   Streetlights  the lamps and their lights (see streetlights.gd). Not solid.
 ##   Boundary unseen walls round the district's edge.
 ## Roads and Lots are solid on the world layer and on Sight's sight-blocker layer, so walls, roofs, the tunnel
 ## and the elevated deck all hide what is behind them.
@@ -112,6 +113,7 @@ func build(new_district: DistrictGen.District) -> void:
 		_build_lot(batch, lot)
 		_lot_nodes[lot.id] = _add_batch(lots, "Lot%d_%s" % [lot.id, lot.kind], batch, sight_layers)
 	_build_boundary()
+	_root.add_child(Streetlights.build(district))
 
 	if bake_navmesh:
 		_bake_navmesh()

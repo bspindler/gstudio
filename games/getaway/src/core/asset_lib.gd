@@ -1,5 +1,5 @@
 class_name AssetLib
-## Materials built from the assets that tools/fetch_assets.sh downloads into assets_cache/.
+## Materials and textures built from the assets that tools/fetch_assets.sh downloads into assets_cache/.
 ##
 ## The game must run without those downloads, so an asset that isn't there gives a plain grey material
 ## and one warning, never a null or an error.
@@ -10,6 +10,8 @@ class_name AssetLib
 const LOCK_PATH := "res://assets.lock.json"
 
 static var _materials: Dictionary[String, Material] = {}
+# "<id><file suffix>" -> the texture, or null when it was asked for and is not there.
+static var _textures: Dictionary[String, Texture2D] = {}
 static var _fallback: StandardMaterial3D
 # Asset id -> where the fetch put it: a folder for an unpacked zip, a file for anything else.
 static var _locations: Dictionary[String, String] = {}
@@ -33,6 +35,30 @@ static func material(id: String) -> Material:
 		built = _fallback_material()
 	_materials[id] = built
 	return built
+
+
+## One texture file from a fetched asset, for assets that are not PBR sets: the sky is
+## texture("night_sky", "_HDR.exr"). `file_suffix` is what follows the asset's folder name in the file's name.
+## Null when the file isn't in the cache or isn't imported yet, with one warning for each missing file; the
+## caller draws something plain in its place.
+static func texture(id: String, file_suffix: String) -> Texture2D:
+	var key := id + file_suffix
+	if _textures.has(key):
+		return _textures[key]
+	var folder := _location(id)
+	var found: Texture2D = null
+	if not folder.is_empty():
+		found = _texture(folder.path_join(folder.get_file()) + file_suffix)
+	if found == null:
+		push_warning(
+			(
+				'AssetLib: no fetched texture "%s" (%s). '
+				+ "Run games/getaway/tools/fetch_assets.sh, then open the editor once to import."
+			)
+			% [id, file_suffix]
+		)
+	_textures[key] = found
+	return found
 
 
 ## True when the asset is pinned in assets.lock.json and has been fetched into the cache.
@@ -65,6 +91,9 @@ static func _build_material(id: String) -> StandardMaterial3D:
 		return null
 
 	var built := StandardMaterial3D.new()
+	# The textures are imported with mipmaps (see [importer_defaults] in project.godot); this filter uses
+	# them, and keeps a surface seen at a shallow angle, such as the road ahead, from blurring or shimmering.
+	built.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	built.albedo_texture = albedo
 	built.normal_enabled = true
 	built.normal_texture = normal
