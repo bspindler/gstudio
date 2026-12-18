@@ -4,14 +4,15 @@ extends Node3D
 ## they are in, gets them in and out of cars, and points the chase camera at whichever they are.
 ##
 ## The rules live elsewhere: PlayerState decides entering and leaving, DriveInput turns pedals and
-## steering into a car's input, and CameraRig is the camera. Walking comes with PlayerFoot; until then a
-## player on foot stands where they got out.
+## steering into a car's input, CameraRig is the camera, PlayerFoot is the player's body on foot (`foot`)
+## and PlayerArms their gun (`arms`).
 ##
 ## The player can get into any car in the group DRIVABLE_GROUP. Add a staged or bought car to it.
 
 const DRIVABLE_GROUP := &"drivable_cars"
 ## How far out of the hideout door the player stands at the start.
 const DOOR_STEP := 0.6
+const PLAYER_SCENE := "res://scenes/player.tscn"
 
 ## The Harbor to start in. It must come before this node in the scene, so that it is built first. With
 ## no path the player starts where this node is.
@@ -25,8 +26,11 @@ var state := PlayerState.new()
 var camera_rig: CameraRig
 ## The car the player started with. It is freed with this node.
 var car: Car
+## The player's body on foot, and the gun in their hands.
+var foot: PlayerFoot
+var arms: PlayerArms
 
-## The stand-in for the player's body while on foot, with its origin at their feet.
+## The player's body while on foot, with its origin at their feet: `foot`.
 var _figure: Node3D
 ## True while the steering comes from keys, false from a stick.
 var _steer_from_keys := true
@@ -39,6 +43,8 @@ func _ready() -> void:
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
 	state.mode_changed.connect(_on_mode_changed)
+	# After this node's own connection, so the body is told of a change once it has been put in its place.
+	foot.attach(state, camera_rig)
 
 	var harbor := get_node_or_null(harbor_path) as Harbor
 	if harbor != null and harbor.district != null:
@@ -174,15 +180,7 @@ func _show_mode() -> void:
 
 
 func _build_figure() -> Node3D:
-	var figure := Node3D.new()
-	figure.name = "Figure"
-	figure.top_level = true
-	var capsule := CapsuleMesh.new()
-	capsule.radius = PlayerState.BODY_RADIUS
-	capsule.height = PlayerState.BODY_HEIGHT
-	var body := MeshInstance3D.new()
-	body.name = "Body"
-	body.mesh = capsule
-	body.position = Vector3.UP * PlayerState.BODY_HEIGHT * 0.5
-	figure.add_child(body)
-	return figure
+	foot = load(PLAYER_SCENE).instantiate()
+	foot.name = "Figure"
+	foot.ready.connect(func() -> void: arms = foot.arms)
+	return foot

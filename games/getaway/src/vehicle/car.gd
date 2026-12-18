@@ -29,6 +29,9 @@ extends RigidBody3D
 
 ## A collision passed at least `impulse` newton-seconds to the car. `other` is the body it hit.
 signal crashed(impulse: float, other: Node)
+## Emitted once when damage stops the car for good (CarDamage.stalled()). Whoever is driving is thrown out.
+## A car given a new, sound CarDamage can be destroyed again.
+signal destroyed
 
 ## Seconds the reset must be held, with the car going nowhere, before the car is put back on the road.
 const RESET_HOLD_SECONDS := 3.0
@@ -143,6 +146,8 @@ var _steer_held := 0.0
 var _steer_angle := 0.0
 var _reset_held_for := 0.0
 var _since_reset_request := INF
+## True once `destroyed` has been emitted for the damage the car has now.
+var _destroyed := false
 
 
 func _notification(what: int) -> void:
@@ -208,6 +213,16 @@ func request_reset() -> void:
 	_since_reset_request = 0.0
 
 
+## Emits `destroyed` if the car's damage has just stopped it for good. The car calls this itself after every
+## crash. Call it after changing `damage` from outside: gunfire, a blast, a repair.
+func check_destroyed() -> void:
+	var wrecked := damage != null and damage.stalled()
+	if wrecked and not _destroyed:
+		_destroyed = true
+		destroyed.emit()
+	_destroyed = wrecked
+
+
 ## Puts the car at `xform`, standing still. Use this, not global_transform, to move a car from outside
 ## (a spawner, a swap, a reset): it also lets go of the road the tyres were gripping at the old place.
 func teleport(xform: Transform3D) -> void:
@@ -251,6 +266,7 @@ func _report_crashes(delta: float) -> void:
 	var impulses := {}
 	# The push each body gave the car, as a vector. It points away from where the hit came from.
 	var pushes := {}
+	var damaged := false
 	for i in state.get_contact_count():
 		var id := state.get_contact_collider_id(i)
 		var push := state.get_contact_impulse(i)
@@ -262,9 +278,12 @@ func _report_crashes(delta: float) -> void:
 		# Scaled by mass, so the same change of speed does the same damage to a heavy car as to a light one.
 		var from: Vector3 = -(state.transform.basis.inverse() * pushes[id])
 		damage.apply_impact(from, impulses[id] * CarDamage.REFERENCE_MASS / spec.mass)
+		damaged = true
 		if not _recent_crashes.has(id):
 			_recent_crashes[id] = CRASH_REPEAT_SECONDS
 			crashed.emit(impulses[id], instance_from_id(id) as Node)
+	if damaged:
+		check_destroyed()
 
 
 func _build_body() -> void:

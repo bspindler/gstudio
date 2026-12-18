@@ -127,6 +127,57 @@ func test_rpm_limits_fire_rate():
 	assert_eq(weapon.ammo_in_mag, 1)
 
 
+func test_fire_rate_does_not_depend_on_the_frame_rate():
+	# 840 rpm is a shot every 71.4 ms. Asked once a frame, a gun that waited a whole interval from the frame it
+	# fired on would lose the part of the frame it overshot by, and fire slower the lower the frame rate.
+	for fps: float in [30.0, 60.0, 144.0]:
+		var spec := _spec()
+		spec.rpm = 840.0
+		spec.mag = 1000
+		var weapon := Weapon.new(spec)
+		var clock := Clock.ManualClock.new(5.0)
+		var shots := 0
+		for frame in int(10.0 * fps):
+			clock.set_now(5.0 + frame / fps)
+			if weapon.fire(clock):
+				shots += 1
+		assert_almost_eq(shots, 140, 1, "840 rpm for 10 s at %d fps" % fps)
+
+
+func test_a_late_trigger_pull_does_not_bank_shots():
+	var weapon := Weapon.new(_spec())
+	var clock := Clock.ManualClock.new(10.0)
+	assert_true(weapon.fire(clock))
+	clock.set_now(13.0)
+	assert_true(weapon.fire(clock))
+	clock.set_now(13.05)
+	assert_false(weapon.fire(clock), "the wait starts again from a shot fired after a pause")
+
+
+func test_kick_follows_the_recoil_pattern_through_a_burst():
+	var spec := _spec()
+	spec.mag = 10
+	spec.recoil_pattern = PackedVector2Array([Vector2(0.0, 1.0), Vector2(0.5, 0.8), Vector2(-0.5, 0.6)])
+	var weapon := Weapon.new(spec)
+	var clock := Clock.ManualClock.new()
+	assert_eq(weapon.kick(), Vector2.ZERO, "nothing has been fired")
+	var kicks := []
+	for shot in 4:
+		assert_true(weapon.fire(clock))
+		kicks.append(weapon.kick())
+		clock.advance(0.1)
+	assert_eq(kicks, [Vector2(0.0, 1.0), Vector2(0.5, 0.8), Vector2(-0.5, 0.6), Vector2(-0.5, 0.6)], "past the end it keeps the last entry")
+	clock.advance(1.0)
+	assert_true(weapon.fire(clock))
+	assert_eq(weapon.kick(), Vector2(0.0, 1.0), "letting go of the trigger starts the pattern again")
+
+
+func test_a_gun_with_no_recoil_pattern_does_not_kick():
+	var weapon := Weapon.new(_spec())
+	assert_true(weapon.fire(Clock.ManualClock.new()))
+	assert_eq(weapon.kick(), Vector2.ZERO)
+
+
 func test_empty_magazine_does_not_fire():
 	var weapon := Weapon.new(_spec())
 	var clock := Clock.ManualClock.new()

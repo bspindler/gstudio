@@ -53,6 +53,30 @@ The actions are in `project.godot`: `throttle`, `brake`, `steer_left`, `steer_ri
 
 The player can get into any car in the node group `drivable_cars` (`PlayerController.DRIVABLE_GROUP`).
 
+### On foot and shooting
+
+| Action | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Walk | W, A, S, D | Left stick |
+| Look | move the mouse | Right stick |
+| Sprint | hold Shift | hold the left stick in |
+| Aim over the shoulder | hold the right mouse button | hold LB (L1) |
+| Fire | left mouse button | RB (R1) |
+| Reload | R | D-pad left |
+| Next gun | Tab | D-pad right |
+| Take or leave cover | Q | B (Circle) |
+
+On foot the mouse always turns the view and the view stays where you point it. In cover, aiming leans out past
+the end of the cover or stands up over low cover; firing without aiming is blind fire, 2.5 times less accurate.
+Walking away from the cover leaves it.
+
+From the driver's seat, fire works below 25 km/h and out of the side windows only: turn the view to one side
+first (hold the right mouse button or LB, or use the right stick).
+
+The actions are `fire`, `reload`, `next_weapon`, `sprint`, `cover`, and `move_forward`, `move_back` for the left
+stick; `look` doubles as aim. `scenes/player.tscn` is the player's body (`PlayerFoot`) with their gun
+(`PlayerArms`); `PlayerController` makes one and exposes them as `foot` and `arms`.
+
 Physics interpolation is on (`physics/common/physics_interpolation` in `project.godot`), so cars move smoothly on a
 display faster than the 60 Hz physics tick. A node that is moved on drawn frames (in `_process`), such as a camera,
 must set `physics_interpolation_mode` to off, and should read what it follows with

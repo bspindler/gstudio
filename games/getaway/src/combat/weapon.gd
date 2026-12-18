@@ -18,7 +18,15 @@ var spec: WeaponSpec
 var attachments: Array[AttachmentSpec] = []
 var ammo_in_mag := 0
 
+## A burst ends, and the recoil pattern starts again, when the trigger has been off for this many shot
+## intervals, and never sooner than BURST_GAP_MIN_S.
+const BURST_GAP_SHOTS := 2.0
+const BURST_GAP_MIN_S := 0.25
+
 var _next_shot_at := 0.0
+var _last_shot_at := -INF
+## How many shots of the present burst have been fired.
+var _burst_shots := 0
 var _reloading := false
 var _reload_done_at := 0.0
 
@@ -49,12 +57,31 @@ func effective() -> Dictionary:
 func fire(clock: Clock) -> bool:
 	var stats := effective()
 	_settle(clock, stats)
-	if _reloading or ammo_in_mag <= 0 or stats.rpm <= 0.0 or clock.now() < _next_shot_at:
+	var now := clock.now()
+	if _reloading or ammo_in_mag <= 0 or stats.rpm <= 0.0 or now < _next_shot_at:
 		return false
+	var interval: float = 60.0 / stats.rpm
 	ammo_in_mag -= 1
-	_next_shot_at = clock.now() + 60.0 / stats.rpm
+	# With the trigger held, fire() is asked once a frame and the shot comes a part of a frame late. The next
+	# wait is counted from when this shot was due, not from when it was asked for, so the gun fires at its rpm
+	# at any frame rate. After a pause of a whole interval or more there is nothing to carry over.
+	_next_shot_at = _next_shot_at + interval if now - _next_shot_at < interval else now + interval
+	if now - _last_shot_at > maxf(interval * BURST_GAP_SHOTS, BURST_GAP_MIN_S):
+		_burst_shots = 0
+	_burst_shots += 1
+	_last_shot_at = now
 	fired.emit()
 	return true
+
+
+## The aim kick of the shot just fired, in degrees: x is to the right, y is up. It is the entry of the spec's
+## recoil_pattern for that shot's place in its burst; shots past the end of the pattern reuse the last entry.
+## Zero before the first shot and for a gun with no pattern.
+func kick() -> Vector2:
+	var pattern := spec.recoil_pattern
+	if _burst_shots <= 0 or pattern.is_empty():
+		return Vector2.ZERO
+	return pattern[mini(_burst_shots, pattern.size()) - 1]
 
 
 ## Starts a reload, which fills the magazine reload_s game seconds from now. Refused, returning false, when the
