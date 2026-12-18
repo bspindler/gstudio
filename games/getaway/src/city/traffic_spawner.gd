@@ -32,6 +32,9 @@ const PEDESTRIAN_MARGIN := 20.0
 ## A car this close to a shot panics; a pedestrian this close runs.
 const GUNFIRE_PANIC_RADIUS := 25.0
 const GUNFIRE_SCATTER_RADIUS := 40.0
+## A shot heard this far away or further (WeaponSpec.noise_m, here the service pistol's) frightens over the
+## whole of those two distances. A quieter one, a suppressed shot say, over that share of them.
+const LOUD_SHOT_NOISE_M := 60.0
 
 ## The player sees whatever is within this angle of where they look and not behind a sight blocker. It is
 ## wider than any camera's view, to leave a margin.
@@ -137,14 +140,16 @@ func pedestrians() -> Array[Pedestrian]:
 	return _pedestrians.duplicate()
 
 
-## A shot was fired at `at`: cars close by panic and pedestrians in earshot run.
-func report_gunfire(at: Vector3) -> void:
+## A shot was fired at `at`, heard up to `noise_m` metres away: cars close by panic and pedestrians in
+## earshot run. A shot quieter than LOUD_SHOT_NOISE_M frightens over less ground, in proportion.
+func report_gunfire(at: Vector3, noise_m := LOUD_SHOT_NOISE_M) -> void:
 	_forget_freed()
+	var reach := clampf(noise_m / LOUD_SHOT_NOISE_M, 0.0, 1.0)
 	for car in _cars:
-		if _flat_distance(car.global_position, at) <= GUNFIRE_PANIC_RADIUS:
+		if _flat_distance(car.global_position, at) <= GUNFIRE_PANIC_RADIUS * reach:
 			car.panic(at)
 	for walker in _pedestrians:
-		if _flat_distance(walker.global_position, at) <= GUNFIRE_SCATTER_RADIUS:
+		if _flat_distance(walker.global_position, at) <= GUNFIRE_SCATTER_RADIUS * reach:
 			walker.scatter(at)
 
 

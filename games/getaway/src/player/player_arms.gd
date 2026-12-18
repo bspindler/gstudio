@@ -16,7 +16,7 @@ extends Node3D
 ##
 ## A hit is passed on to what was hit by HitDispatch, the same way an enemy's is.
 ## Other systems hook on by signal and reference: `gunfire` for whoever hears shots (connect
-## TrafficSpawner.report_gunfire with .unbind(1)), `fx` for flashes and impacts, `heat` for the police.
+## TrafficSpawner.report_gunfire), `fx` for flashes and impacts, `heat` for the police.
 
 ## A shot was fired from `at`. It is heard up to `noise_m` metres away.
 signal gunfire(at: Vector3, noise_m: float)

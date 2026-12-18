@@ -371,3 +371,42 @@ func test_the_engine_runs_only_while_the_player_drives():
 	assert_true(game.player.state.enter_car(car))
 	assert_true(engines[0].running)
 	assert_eq(car.get_children().filter(func(node: Node) -> bool: return node is EngineSound).size(), 1, "and no second one")
+
+
+func test_a_gun_got_later_is_heard_and_a_gun_that_is_gone_is_forgotten():
+	var arms := game.player.arms
+	var spec := WeaponSpec.new()
+	spec.id = &"test_late_gun"
+	var late := Weapon.new(spec)
+	var heard_before := game._heard_guns.size()
+	arms.weapons.append(late)
+	game._on_panel_closed()
+	assert_eq(late.fired.get_connections().filter(
+		func(link: Dictionary) -> bool: return link.callable.get_object() == game.audio).size(), 1, "the new gun is heard")
+	assert_eq(game._heard_guns.size(), heard_before + 1)
+	# Lost or sold: once nothing holds the gun, the game stops keeping count of it.
+	arms.weapons.erase(late)
+	late = null
+	game._on_panel_closed()
+	assert_eq(game._heard_guns.size(), heard_before, "no entry is kept for a gun that no longer exists")
+
+
+func test_the_engine_of_a_freed_car_is_forgotten():
+	var car: Car = load("res://scenes/car_saloon.tscn").instantiate()
+	game.add_child(car)
+	car.global_position = game.player.car.global_position + Vector3(0.0, 0.5, 40.0)
+	game._engines[car.get_instance_id()] = game.audio.attach_car(car)
+	var kept := game._engines.size()
+	car.free()
+	game._on_panel_closed()
+	assert_eq(game._engines.size(), kept - 1, "no entry is kept for a car that is gone")
+
+
+func test_a_panel_opened_on_foot_keeps_the_on_foot_view():
+	await _walk_to(&"dealer")
+	await _ticks(2)
+	assert_true(game.player.camera_rig.on_foot)
+	assert_true(game.hideout.use_station(&"dealer"))
+	await _ticks(2)
+	assert_false(game.player.foot.controls_enabled)
+	assert_true(game.player.camera_rig.on_foot, "the camera does not pull out to the chase view behind a panel")

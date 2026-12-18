@@ -152,7 +152,8 @@ func _physics_process(delta: float) -> void:
 	if _state == null or _state.mode == PlayerState.Mode.DRIVING:
 		return
 	var active := is_active()
-	_rig.on_foot = _state.mode != PlayerState.Mode.DOWN and controls_enabled
+	# Behind a hideout panel too (controls_enabled off): the view stays where it was, over the shoulder.
+	_rig.on_foot = _state.mode != PlayerState.Mode.DOWN
 	_aiming = active and Input.is_action_pressed(&"look")
 	_rig.aiming = _aiming
 	var move := _move_input() if active else Vector3.ZERO
