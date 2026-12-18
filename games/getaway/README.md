@@ -84,6 +84,7 @@ ASSETS.md         every outside asset, with source and license
 game.yaml         studio metadata (engine: godot)
 scenes/           scenes, saved as text (.tscn)
 src/core/         code shared by the whole game (AssetLib)
+src/city/         the Harbor district: road graph, seeded generator, building kit, scene builder
 test/             GUT tests
 tools/            godot.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh
 addons/gut/       the test framework (vendored)
