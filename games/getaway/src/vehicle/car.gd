@@ -20,7 +20,8 @@ extends RigidBody3D
 ## takes grip from the rear tyres, and the driver holds the slide with the throttle and countersteer.
 ##
 ## Damage: every crash adds to `damage`. Damage cuts the tyres' grip and the top speed, and a car with too
-## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes.
+## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes. A flat tyre
+## (CarDamage.deflate) keeps only a part of its grip.
 ##
 ## Extending Car: Godot does not run a base script's _ready, _physics_process or _integrate_forces when a
 ## subclass defines its own without calling super. So Car uses none of them. It builds itself and does
@@ -206,6 +207,16 @@ func ride_height() -> float:
 	return total / _wheels.size() if not _wheels.is_empty() else 0.0
 
 
+## Where each tyre on the road touches it, by wheel number in the order of CarDamage.wheels. A wheel in the
+## air has no entry.
+func tyre_contacts() -> Dictionary[int, Vector3]:
+	var contacts: Dictionary[int, Vector3] = {}
+	for i in _wheels.size():
+		if _wheels[i].grounded:
+			contacts[i] = _wheels[i].contact
+	return contacts
+
+
 ## Call on every frame the reset input is held. Once it has been held for RESET_HOLD_SECONDS while the
 ## car is going nowhere (nearly stopped, or off its wheels), the car is put upright on the reset target.
 ## Letting go, or getting moving, starts the count again.
@@ -243,11 +254,12 @@ func _tick(delta: float) -> void:
 	_read_suspension()
 	_apply_anti_roll()
 	var grip := (spec.grip_wet if surface_wet else spec.grip_dry) * damage.handling_mult()
-	for wheel in _wheels:
+	for i in _wheels.size():
+		var wheel := _wheels[i]
 		if wheel.grounded:
 			var at := wheel.contact - global_position
 			apply_force(wheel.normal * wheel.load, at)
-			apply_force(_tyre_force(wheel, grip, delta), at)
+			apply_force(_tyre_force(wheel, grip * damage.tyre_grip_mult(i), delta), at)
 		_place_visual(wheel)
 	apply_central_force(-linear_velocity * linear_velocity.length() * _air_drag())
 	_report_crashes(delta)

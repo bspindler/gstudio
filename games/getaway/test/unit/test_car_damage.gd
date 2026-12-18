@@ -281,3 +281,34 @@ func test_from_dict_of_nothing_is_an_undamaged_car():
 		var loaded := CarDamage.from_dict(empty)
 		assert_eq(loaded.repair_cost(), 0)
 		assert_eq(loaded.wheels.size(), 4)
+
+
+# ---- flat tyres ----
+
+
+func test_deflate_wrecks_the_wheel_and_flattens_its_tyre():
+	var damage := CarDamage.new()
+	damage.deflate(RL)
+	assert_eq(damage.wheels, [0.0, 0.0, 1.0, 0.0])
+	assert_eq(damage.flat, [false, false, true, false])
+	assert_eq(damage.tyre_grip_mult(RL), CarDamage.FLAT_TYRE_GRIP)
+	assert_eq(CarDamage.FLAT_TYRE_GRIP, 0.3)
+	assert_eq(damage.tyre_grip_mult(FL), 1.0)
+	damage.deflate(7)
+	assert_eq(damage.flat, [false, false, true, false], "a wheel the car does not have is ignored")
+
+
+func test_a_wheel_wrecked_in_a_crash_is_not_flat():
+	var damage := CarDamage.new()
+	damage.wheels[FL] = 1.0
+	assert_eq(damage.tyre_grip_mult(FL), 1.0)
+
+
+func test_flat_tyres_are_saved_and_loaded():
+	var damage := CarDamage.new()
+	damage.deflate(FR)
+	var loaded := CarDamage.from_dict(JSON.parse_string(JSON.stringify(damage.to_dict())))
+	assert_eq(loaded.flat, [false, true, false, false])
+	assert_eq(loaded.wheels[FR], 1.0)
+	assert_eq(CarDamage.from_dict({"flat": [true, "yes", 1]}).flat, [true, false, false, false], "only a true counts")
+	assert_eq(CarDamage.from_dict({"wheels": [1, 0, 0, 0]}).flat, [false, false, false, false], "an older save has none")
