@@ -8,7 +8,13 @@ describe('lanternkeep plant card name label', () => {
   it('wraps instead of truncating', () => {
     expect(rule).not.toBe('');
     expect(rule).toMatch(/white-space:\s*normal/);
-    expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
     expect(rule).not.toMatch(/nowrap|ellipsis|overflow:\s*hidden/);
+  });
+
+  it('never breaks inside a word and keeps the font at 9.5px or larger', () => {
+    expect(rule).toMatch(/overflow-wrap:\s*normal/);
+    expect(rule).not.toMatch(/anywhere|break-all|break-word/);
+    expect(rule).toMatch(/letter-spacing:\s*-/);
+    expect(Number(/font-size:\s*([\d.]+)px/.exec(rule)?.[1])).toBeGreaterThanOrEqual(9.5);
   });
 });

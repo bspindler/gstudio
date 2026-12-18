@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.11.5 (2026-12-17)
+- Long plant names on the locked cards now wrap only between words, so 'Thornbriar' no longer drops a lone letter onto a second line.
+
 ## 0.11.4 (2026-12-16)
 - Plant cards show each plant's full name, including the ones that unlock on later nights.
 
