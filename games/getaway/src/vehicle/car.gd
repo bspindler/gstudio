@@ -18,7 +18,11 @@ extends RigidBody3D
 ## Steering: the front wheels self-align with the way the nose is travelling, and the driver's input is
 ## added to that. Letting go in a slide straightens the car; holding the turn keeps it sliding.
 ##
-## A script that extends Car and defines _integrate_forces must call super, or crashes go unreported.
+## Damage: every crash adds to `damage`. Damage cuts the tyres' grip and the top speed, and a car with too
+## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes.
+##
+## A script that extends Car and defines _integrate_forces must call super, or crashes go unreported and
+## do no damage.
 
 ## A collision passed at least `impulse` newton-seconds to the car. `other` is the body it hit.
 signal crashed(impulse: float, other: Node)
@@ -93,6 +97,8 @@ var surface_wet := false
 ## Returns the Vector3 where a reset should put the car: the nearest road node. When it is not set, a
 ## reset rights the car where it is.
 var reset_target_provider: Callable
+## How battered the car is. Crashes add to it. Assign a saved CarDamage to load a car, a new one to repair it.
+var damage := CarDamage.new()
 
 
 class Wheel:
@@ -179,7 +185,7 @@ func _physics_process(delta: float) -> void:
 	_update_steering(delta)
 	_read_suspension()
 	_apply_anti_roll()
-	var grip := spec.grip_wet if surface_wet else spec.grip_dry
+	var grip := (spec.grip_wet if surface_wet else spec.grip_dry) * damage.handling_mult()
 	for wheel in _wheels:
 		if wheel.grounded:
 			var at := wheel.contact - global_position
@@ -194,11 +200,18 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if spec == null:
 		return
 	var hits := {}
+	# The push each body gave the car, as a vector. It points away from where the hit came from.
+	var pushes := {}
 	for i in state.get_contact_count():
 		var other := state.get_contact_collider_object(i)
-		hits[other] = hits.get(other, 0.0) + state.get_contact_impulse(i).length()
+		var push := state.get_contact_impulse(i)
+		hits[other] = hits.get(other, 0.0) + push.length()
+		pushes[other] = pushes.get(other, Vector3.ZERO) + push
 	for other in hits:
 		if hits[other] >= spec.mass * CRASH_MIN_SPEED_CHANGE:
+			# Scaled by mass, so the same change of speed does the same damage to a heavy car as to a light one.
+			var from: Vector3 = -(state.transform.basis.inverse() * pushes[other])
+			damage.apply_impact(from, hits[other] * CarDamage.REFERENCE_MASS / spec.mass)
 			crashed.emit(hits[other], other as Node)
 
 
@@ -366,10 +379,13 @@ func _tread_stretch(wheel: Wheel, slide_speed: float) -> Vector3:
 
 
 ## Push of the engine at the current speed, positive forward. It falls as speed rises until, at top speed,
-## it only just balances air drag and rolling resistance.
+## it only just balances air drag and rolling resistance. Damage lowers the top speed, and a stalled engine
+## pushes nothing.
 func _engine_force() -> float:
+	if damage.stalled():
+		return 0.0
 	var forward_speed := linear_velocity.dot(-global_basis.z)
-	var top_speed := spec.top_speed_kmh / 3.6
+	var top_speed := spec.top_speed_kmh / 3.6 * damage.top_speed_mult()
 	var push := spec.engine_force
 	if _throttle < 0.0:
 		forward_speed = -forward_speed
