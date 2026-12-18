@@ -30,6 +30,31 @@ outside the repo, so every checkout and git worktree shares one download. Set `G
 
 To change the Godot version, edit every value in `GODOT_VERSION` and run the tests.
 
+## Controls
+
+| Action | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Throttle | W or Up | Right trigger |
+| Brake, and reverse from a stop | S or Down | Left trigger |
+| Steer | A and D, or Left and Right | Left stick |
+| Handbrake | Space | A (Cross) |
+| Get in or out of a car | F | Y (Triangle) |
+| Put a stuck car back on the road (hold 3 s) | R | Back (Share) |
+| Look around | hold the right mouse button and move the mouse | Right stick |
+| Keep the view where it is | hold the right mouse button | hold the right stick in |
+
+The view swings back behind the car 1.5 s after you stop looking around.
+
+The actions are in `project.godot`: `throttle`, `brake`, `steer_left`, `steer_right`, `handbrake`, `enter_exit`,
+`reset_car`, `look`, and `look_left`, `look_right`, `look_up`, `look_down` for the right stick.
+
+The player can get into any car in the node group `drivable_cars` (`PlayerController.DRIVABLE_GROUP`).
+
+Physics interpolation is on (`physics/common/physics_interpolation` in `project.godot`), so cars move smoothly on a
+display faster than the 60 Hz physics tick. A node that is moved on drawn frames (in `_process`), such as a camera,
+must set `physics_interpolation_mode` to off, and should read what it follows with
+`get_global_transform_interpolated()`. Call `reset_physics_interpolation()` on a node after jumping it to a new place.
+
 ## Assets
 
 Textures and the sky are not in git. `assets.lock.json` pins each one by URL and sha256, and `ASSETS.md` lists its
@@ -85,6 +110,7 @@ game.yaml         studio metadata (engine: godot)
 scenes/           scenes, saved as text (.tscn)
 src/core/         code shared by the whole game (AssetLib)
 src/city/         the Harbor district: road graph, seeded generator, building kit, scene builder
+src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
 tools/            godot.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh
 addons/gut/       the test framework (vendored)
