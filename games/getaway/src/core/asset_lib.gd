@@ -1,8 +1,9 @@
 class_name AssetLib
-## Materials and textures built from the assets that tools/fetch_assets.sh downloads into assets_cache/.
+## Materials, textures and sounds built from the assets that tools/fetch_assets.sh downloads into assets_cache/.
 ##
 ## The game must run without those downloads, so an asset that isn't there gives a plain grey material
-## and one warning, never a null or an error.
+## and one warning, never a null or an error. A sound that isn't there gives no stream and one warning, and
+## whoever asked plays nothing.
 ##
 ## Asset ids are the `id` values in assets.lock.json. Materials are shared: every caller asking for the
 ## same id gets the same object, so duplicate() one before changing it for a single surface.
@@ -12,6 +13,10 @@ const LOCK_PATH := "res://assets.lock.json"
 static var _materials: Dictionary[String, Material] = {}
 # "<id><file suffix>" -> the texture, or null when it was asked for and is not there.
 static var _textures: Dictionary[String, Texture2D] = {}
+# "<id>/<file>" -> the sound, or null when it was asked for and is not there.
+static var _sounds: Dictionary[String, AudioStream] = {}
+# The asset ids a missing sound has been reported for.
+static var _silent: Dictionary[String, bool] = {}
 static var _fallback: StandardMaterial3D
 # Asset id -> where the fetch put it: a folder for an unpacked zip, a file for anything else.
 static var _locations: Dictionary[String, String] = {}
@@ -58,6 +63,35 @@ static func texture(id: String, file_suffix: String) -> Texture2D:
 			% [id, file_suffix]
 		)
 	_textures[key] = found
+	return found
+
+
+## One sound from a fetched asset. For an asset that is a zip of sounds, `file` is the sound's path inside the
+## unpacked folder: audio("sfx_bangs", "shot_01.ogg"). For an asset that is one sound file, leave it empty.
+## Null when the sound isn't in the cache or isn't imported yet; the caller then plays nothing. That is not an
+## error: there is one warning for each asset with a sound missing, however many of its sounds are asked for.
+## Every caller gets the same stream object.
+static func audio(id: String, file: String = "") -> AudioStream:
+	var key := id + "/" + file
+	if _sounds.has(key):
+		return _sounds[key]
+	var location := _location(id)
+	var found: AudioStream = null
+	if not location.is_empty():
+		var path := location if file.is_empty() else location.path_join(file)
+		# As with textures: a file Godot has not imported cannot be loaded, and exists() is false for it.
+		if ResourceLoader.exists(path, "AudioStream"):
+			found = load(path) as AudioStream
+	if found == null and not _silent.has(id):
+		_silent[id] = true
+		push_warning(
+			(
+				'AssetLib: no fetched sound "%s"; it will be silent. '
+				+ "Run games/getaway/tools/fetch_assets.sh, then open the editor once to import."
+			)
+			% id
+		)
+	_sounds[key] = found
 	return found
 
 
