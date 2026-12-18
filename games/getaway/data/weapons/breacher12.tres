@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/combat/weapon_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = &"breacher12"
+display_name = "Breacher 12"
+damage = 13.0
+rpm = 75.0
+mag = 6
+reload_s = 3.2
+spread_deg = 6.0
+recoil_pattern = PackedVector2Array(0, 4.5)
+penetration = 0.1
+noise_m = 110.0
+pellets = 8
+price = 3500
+rep_required = 10
+buyable = true
