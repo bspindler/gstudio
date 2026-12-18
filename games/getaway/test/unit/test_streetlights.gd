@@ -74,6 +74,34 @@ func test_tunnel_lamps_are_under_the_roof():
 		assert_gt(lamp.lamp.y, Harbor.TUNNEL_CLEARANCE - 0.5, "above the traffic")
 
 
+# The player starts in the hideout's alley: it must not be dark.
+func test_the_hideout_alley_is_lit():
+	var hideout: Vector3 = district.features.hideout.position
+	var nearest := INF
+	for lamp in lamps:
+		nearest = minf(nearest, lamp.lamp.distance_to(hideout))
+	assert_lt(nearest, Streetlights.KINDS.alley.range, "a lamp reaches the hideout door")
+
+
+func test_alley_lamps_hang_over_alleys_above_the_traffic():
+	var graph := district.graph
+	for lamp in _of_kind("alley"):
+		assert_gt(lamp.lamp.y, 4.0)
+		var over_an_alley := false
+		for edge in graph.edges:
+			if edge.kind != "alley":
+				continue
+			var a := graph.nodes[edge.a]
+			var b := graph.nodes[edge.b]
+			var plan := Vector2(lamp.lamp.x, lamp.lamp.z)
+			if plan.distance_to(Geometry2D.get_closest_point_to_segment(plan, Vector2(a.x, a.z), Vector2(b.x, b.z))) < 0.01:
+				over_an_alley = true
+				break
+		assert_true(over_an_alley)
+		if is_failing():
+			return
+
+
 func test_deck_lamps_stand_on_the_deck():
 	for lamp in _of_kind("deck"):
 		assert_almost_eq(lamp.foot.y, DistrictGen.DECK_HEIGHT, 0.001)

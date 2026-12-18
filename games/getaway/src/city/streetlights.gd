@@ -1,7 +1,7 @@
 class_name Streetlights
 extends RefCounted
 ## The district's lamps: sodium streetlights down both pavements of every street and along the elevated road,
-## strip lamps under the tunnel roof, and floodlight masts on the quay and round the rail yard.
+## lamps strung over the alleys, strip lamps under the tunnel roof, and floodlight masts on the quay and round the rail yard.
 ##
 ## plan() says where each lamp goes and build() makes them: one mesh of posts, the glowing heads, and an
 ## OmniLight3D for each lamp in the GROUP group. The lights are built without shadows; the look (see
@@ -20,6 +20,7 @@ const SPACING_M := 28.0
 const KINDS := {
 	"street": {"height": 8.5, "arm": 1.8, "color": Color(1.0, 0.62, 0.28), "range": 34.0, "energy": 8.0},
 	"deck": {"height": 7.0, "arm": 1.4, "color": Color(1.0, 0.62, 0.28), "range": 30.0, "energy": 7.0},
+	"alley": {"height": 0.0, "arm": 0.0, "color": Color(1.0, 0.72, 0.42), "range": 16.0, "energy": 3.0},
 	"tunnel": {"height": 0.0, "arm": 0.0, "color": Color(0.78, 0.9, 1.0), "range": 18.0, "energy": 3.0},
 	"mast": {"height": 18.0, "arm": 0.0, "color": Color(0.82, 0.9, 1.0), "range": 60.0, "energy": 10.0},
 }
@@ -27,6 +28,9 @@ const KINDS := {
 const _POST := 0.22
 const _HEAD := Vector3(0.9, 0.14, 0.34)
 const _TUNNEL_LAMP_DROP := 0.25
+const _ALLEY_LAMP_HEIGHT_M := 5.0
+# No alley lamp hangs this near an end of its alley.
+const _ALLEY_END_CLEARANCE_M := 8.0
 const _MAST_SPACING_M := 75.0
 # Masts stand this far inside the edge of the rail yard: clear of the nearest track.
 const _YARD_MAST_INSET_M := 1.2
@@ -54,6 +58,8 @@ static func plan(district: DistrictGen.District) -> Array[Dictionary]:
 				_along_edge(lamps, "deck", from, to, Harbor.DECK_WIDTH * 0.5 - 0.2, 1.0)
 			"tunnel":
 				_under_roof(lamps, from, to, tunnel_roof)
+			"alley":
+				_over_alley(lamps, from, to)
 	for lot in district.lots:
 		var rect: Rect2 = lot.rect
 		match lot.kind:
@@ -134,6 +140,20 @@ static func _along_edge(lamps: Array[Dictionary], kind: String, from: Vector3, t
 			"lamp": foot + Vector3(0.0, spec.height, 0.0) - across * side * spec.arm,
 			"along": along,
 		})
+
+
+# Lamps strung across an alley between its walls, over its middle line. An alley is too narrow for posts.
+static func _over_alley(lamps: Array[Dictionary], from: Vector3, to: Vector3) -> void:
+	var length := from.distance_to(to)
+	var usable := length - _ALLEY_END_CLEARANCE_M * 2.0
+	if usable < 0.0:
+		return
+	var along := (to - from) / length
+	var count := int(ceil(usable / SPACING_M)) + 1
+	for i in count:
+		var at := _ALLEY_END_CLEARANCE_M + (usable * i / (count - 1) if count > 1 else usable * 0.5)
+		var hang := from + along * at + Vector3(0.0, _ALLEY_LAMP_HEIGHT_M, 0.0)
+		lamps.append({"kind": "alley", "foot": hang, "lamp": hang, "along": along})
 
 
 # Strip lamps hung under the tunnel roof, down the middle of the road.

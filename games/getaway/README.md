@@ -92,7 +92,7 @@ The slice is one night of rain. `scenes/main.tscn` holds the Harbor, the player,
 for down and up, Shift to go fast, and hold the right mouse button to look.
 
 - **Night.** The fetched night sky at low energy, fog, bloom, and a faint moon. The district's lamps are placed by
-  `src/city/streetlights.gd`: sodium streetlights, tunnel strip lamps, and floodlight masts on the quay and yard.
+  `src/city/streetlights.gd`: sodium streetlights, lamps strung over the alleys, tunnel strip lamps, and floodlight masts on the quay and yard.
 - **Wet ground.** `src/look/wet_surface.gd` swaps the road, tarmac and concrete for a wet version of themselves:
   glossier all over, and mirror-smooth with raindrop rings in the puddles of a rain mask.
 - **Rain.** `scenes/fx/rain.tscn` follows the camera. Drops stop at roofs, so the tunnel and the garage are dry,
