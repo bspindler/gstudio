@@ -82,3 +82,17 @@ func test_fetched_sky_texture_loads():
 	assert_not_null(sky, "the night sky's EXR")
 	assert_same(AssetLib.texture("night_sky", "_HDR.exr"), sky, "it is cached")
 	assert_push_warning_count(0)
+
+
+# Without mipmaps a tiled texture shimmers and makes moire patterns at a distance, and the anisotropic
+# filter has nothing to work with.
+func test_fetched_textures_have_mipmaps_and_are_filtered_with_them():
+	if not _cache_is_fetched():
+		pending("assets_cache/ is missing; run tools/fetch_assets.sh to cover this test")
+		return
+	for id in MATERIAL_IDS:
+		var material := AssetLib.material(id) as StandardMaterial3D
+		assert_eq(material.texture_filter, BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC, id)
+		for texture: Texture2D in [material.albedo_texture, material.normal_texture, material.roughness_texture]:
+			assert_true(texture.get_image().has_mipmaps(), "%s: %s has mipmaps" % [id, texture.resource_path.get_file()])
+	assert_true(AssetLib.texture("night_sky", "_HDR.exr").get_image().has_mipmaps(), "the night sky has mipmaps")

@@ -27,6 +27,13 @@ enabled=PackedStringArray("res://addons/gut/plugin.cfg")
 
 import/blender/enabled=false
 
+[importer_defaults]
+
+texture={
+"compress/mode": 2,
+"mipmaps/generate": true
+}
+
 [layer_names]
 
 3d_physics/layer_1="world"

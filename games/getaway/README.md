@@ -23,6 +23,7 @@ Everything runs through these scripts. None needs Godot installed.
 | `games/getaway/tools/godot.sh --path games/getaway` | Plays the game. |
 | `games/getaway/tools/godot.sh --path games/getaway --editor` | Opens the project in the Godot editor. |
 | `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures and sky into `assets_cache/`. |
+| `games/getaway/tools/import.sh` | Imports the project headless, as opening the editor would. `test.sh` and `record_demo.sh` run it first. |
 | `games/getaway/tools/record_demo.sh` | Records a scripted demo to `build/<demo-name>.mp4`. Needs ffmpeg. |
 
 `godot.sh` runs the Godot build pinned in `GODOT_VERSION`. On first use it downloads that build for your machine
@@ -48,6 +49,12 @@ The game runs without the downloads. `AssetLib.material(id)` (`src/core/asset_li
 material, or a plain grey one with one warning for each missing id. `AssetLib.texture(id, file_suffix)` returns one
 fetched texture file (the night sky), or null with one warning, and the night then draws a plain dark sky.
 `AssetLib.has(id)` says whether an asset has been fetched.
+
+Fetched textures are imported with mipmaps and VRAM compression: the `[importer_defaults]` in `project.godot`.
+Without mipmaps a tiled wall or road shimmers and shows moiré patterns at a distance. Godot keeps each file's
+import settings in a `.import` file beside it, inside the git-ignored cache, so `tools/import.sh` (which `test.sh`
+and `record_demo.sh` run first) deletes any that predate the defaults and imports those textures again. The first
+import of a fresh fetch takes about 40 seconds.
 
 `project.godot` turns off Godot's `.blend` import, because the ambientCG zips each carry a `.blend` file and Godot
 stops importing when it finds one and has no Blender to open it with.
@@ -123,7 +130,7 @@ src/city/         the Harbor district: road graph, seeded generator, building ki
 src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
 src/demo/         the demo driver the recorder plays
 test/             GUT tests
-tools/            godot.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh
+tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh
 addons/gut/       the test framework (vendored)
 ```
 

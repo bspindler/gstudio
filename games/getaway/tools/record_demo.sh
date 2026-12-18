@@ -72,10 +72,7 @@ rm -rf "$frames"
 mkdir -p "$frames"
 
 # A fresh checkout has no .godot/ folder; the game cannot load its scripts or textures until it is imported.
-if ! "$here/godot.sh" --headless --path "$project" --import >"$log" 2>&1; then
-  cat "$log" >&2
-  die "Godot could not import the project"
-fi
+"$here/import.sh"
 
 total=$((warmup + seconds * fps))
 echo "record_demo.sh: recording \"$demo\" on $preset, $fps frames a second (a window opens)" >&2

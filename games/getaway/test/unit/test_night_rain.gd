@@ -100,6 +100,48 @@ func test_only_the_nearest_streetlights_are_shadowed():
 		assert_lte(farthest_shadowed, nearest_unshadowed, "%s shadows the nearest" % preset)
 
 
+func test_sharing_out_shadows_touches_only_lights_that_change():
+	var night := _night()
+	night.set_preset("High")
+	var from := Vector3(9.5, 1.7, -100.0)
+	night.share_out_shadows(from)
+	var lights := get_tree().get_nodes_in_group(Streetlights.GROUP)
+	# A light the look has settled is left alone: flip one behind its back and share out again from the same
+	# place. Nothing has changed as far as the look knows, so it writes nothing and the flip stays.
+	var far_light: Light3D = lights[0]
+	for light: Light3D in lights:
+		if light.global_position.distance_to(from) > far_light.global_position.distance_to(from):
+			far_light = light
+	assert_false(far_light.shadow_enabled)
+	far_light.shadow_enabled = true
+	night.share_out_shadows(from)
+	assert_true(far_light.shadow_enabled, "an unchanged light is not written again")
+	far_light.shadow_enabled = false
+
+
+func test_lights_fade_by_the_preset():
+	var night := _night()
+	for preset: String in ["High", "Low"]:
+		night.set_preset(preset)
+		night.share_out_shadows(Vector3.ZERO)
+		for light: Light3D in get_tree().get_nodes_in_group(Streetlights.GROUP):
+			assert_true(light.distance_fade_enabled)
+			assert_eq(light.distance_fade_begin, LookPresets.light_fade_begin_m(preset), preset)
+			if is_failing():
+				return
+
+
+func test_new_lamps_are_picked_up_when_the_harbor_is_built_again():
+	var night := _night()
+	night.set_preset("Low")
+	night.share_out_shadows(Vector3.ZERO)
+	harbor.build(DistrictGen.generate(Harbor.HARBOR_SEED))
+	_accept_missing_asset_warnings()
+	await wait_process_frames(2)
+	night.share_out_shadows(Vector3.ZERO)
+	assert_eq(_shadowed_streetlights(), LookPresets.shadowed_light_limit("Low"))
+
+
 func test_soak_wets_the_road_and_leaves_the_walls():
 	var soaked := WetSurface.soak(harbor)
 	_accept_missing_asset_warnings()

@@ -36,5 +36,5 @@ script = ExtResource("1_rain")
 [node name="Roofs" type="GPUParticlesCollisionHeightField3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -10, 0)
 size = Vector3(64, 48, 64)
-resolution = 2
+resolution = 1
 update_mode = 1

@@ -43,6 +43,13 @@ func test_low_thickens_the_depth_fog_so_the_night_still_reads():
 	assert_gt(env.fog_density, high_density)
 
 
+func test_high_filters_textures_harder_than_low():
+	LookPresets.apply(env, viewport, "High")
+	assert_eq(viewport.anisotropic_filtering_level, Viewport.ANISOTROPY_16X)
+	LookPresets.apply(env, viewport, "Low")
+	assert_eq(viewport.anisotropic_filtering_level, Viewport.ANISOTROPY_4X)
+
+
 func test_unknown_preset_falls_back_to_low_with_warning():
 	LookPresets.apply(env, viewport, "High")
 	LookPresets.apply(env, viewport, "Ultra")

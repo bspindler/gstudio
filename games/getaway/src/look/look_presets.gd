@@ -20,6 +20,7 @@ const _PRESETS := {
 		"shadowed_lights": 64,
 		"moon_shadows": true,
 		"rain_ratio": 1.0,
+		# About 256 MB of video memory. Fine on the machines High is for; Low's is a sixteenth of it.
 		"shadow_atlas_size": 8192,
 		# Slots in the shadow atlas, by quarter: 4 + 16 + 16 + 64, room for the 64 shadowed lights.
 		"shadow_atlas_quads": [
@@ -29,6 +30,7 @@ const _PRESETS := {
 			Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_64,
 		],
 		"msaa": Viewport.MSAA_2X,
+		"anisotropy": Viewport.ANISOTROPY_16X,
 		"light_fade_begin_m": 420.0,
 		# The volumetric fog carries the haze near the camera; the depth fog only greys the distance.
 		"depth_fog_density": 0.004,
@@ -50,6 +52,7 @@ const _PRESETS := {
 			Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16,
 		],
 		"msaa": Viewport.MSAA_DISABLED,
+		"anisotropy": Viewport.ANISOTROPY_4X,
 		"light_fade_begin_m": 140.0,
 		"depth_fog_density": 0.014,
 	},
@@ -73,6 +76,7 @@ static func apply(env: Environment, viewport: Viewport, preset: String) -> void:
 	for quad in 4:
 		viewport.set_positional_shadow_atlas_quadrant_subdiv(quad, look.shadow_atlas_quads[quad])
 	viewport.msaa_3d = look.msaa
+	viewport.anisotropic_filtering_level = look.anisotropy
 
 	if viewport.is_inside_tree():
 		for node in viewport.get_tree().get_nodes_in_group(RAIN_GROUP):

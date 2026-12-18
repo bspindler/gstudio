@@ -1,6 +1,6 @@
 shader_type spatial;
 // A rained-on surface: the material's own maps, darkened and made glossier by the wet, with puddles where the
-// rain mask is high. Puddles lie only on faces that look up; walls are damp and nothing more.
+// rain mask is high. Puddles lie only on faces that look up; walls are damp and nothing more; ceilings are dry.
 
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform sampler2D albedo_texture : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -53,7 +53,8 @@ void fragment() {
 	float mask = texture(rain_mask, world_position.xz * rain_mask_scale).r;
 	// Low spots in the surface fill first, so the puddle's edge follows the grain of the road.
 	float puddle = smoothstep(puddle_level, puddle_level + 0.12, mask + (0.5 - dry_roughness) * 0.1) * up * wetness;
-	float damp = wetness * mix(0.4, 1.0, up);
+	// Walls are damp. Faces that look down (ceilings, the underside of a deck) are out of the rain and dry.
+	float damp = wetness * mix(0.4, 1.0, up) * smoothstep(-0.5, -0.1, faces_up);
 
 	ALBEDO = base.rgb * mix(1.0, 0.6, damp) * mix(1.0, 0.7, puddle);
 	ROUGHNESS = mix(mix(dry_roughness, dry_roughness * damp_roughness, damp), puddle_roughness, puddle);

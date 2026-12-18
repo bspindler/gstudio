@@ -43,6 +43,16 @@ func test_camera_moves_between_keys_without_jumps():
 	assert_between(longest_step, 0.05, 0.5, "the fastest stretch is 10 m/s, a sixth of a metre a frame")
 
 
+func test_no_keys_gives_no_shot():
+	assert_eq(DemoDriver.sample_camera([] as Array[Dictionary], 1.0), {})
+
+
+func test_demo_with_only_inputs_lasts_until_its_last_input():
+	var demo := DemoDriver.Demo.new()
+	demo.inputs = INPUTS
+	assert_eq(demo.duration(), 4.0)
+
+
 func test_inputs_between_gives_each_input_once():
 	var sent: Array[Dictionary] = []
 	var time := -1.0

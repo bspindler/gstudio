@@ -25,6 +25,7 @@ class Demo:
 	extends RefCounted
 	## Camera keys in time order, each { t, position, target } and, if the lens changes, fov in degrees.
 	## The camera is at `position` looking at `target` at time `t`, and moves smoothly between keys.
+	## Leave it empty to film with the game's own camera.
 	var camera: Array[Dictionary] = []
 	## What is pressed and let go, in time order: each { t, action, pressed }, `action` naming an input action.
 	var inputs: Array[Dictionary] = []
@@ -74,8 +75,10 @@ static func parse_options(args: PackedStringArray) -> Dictionary:
 
 
 ## Where the camera is at a time: { position, target, fov }. Before the first key it holds the first key,
-## and after the last it holds the last.
+## and after the last it holds the last. Empty when there are no keys.
 static func sample_camera(keys: Array[Dictionary], time: float) -> Dictionary:
+	if keys.is_empty():
+		return {}
 	var last := keys.size() - 1
 	var i := 0
 	while i < last - 1 and time >= keys[i + 1].t:
@@ -130,12 +133,14 @@ func _ready() -> void:
 			ProjectSettings.get_setting_with_override("display/window/size/viewport_height"),
 		)
 	_warmup_frames = options.warmup_frames
-	_camera = Camera3D.new()
-	_camera.name = "DemoCamera"
-	_camera.far = 1500.0
-	add_child(_camera)
-	_camera.make_current()
-	_aim(0.0)
+	# A demo with no camera keys is filmed by the game's own camera: the one that follows the player.
+	if not _demo.camera.is_empty():
+		_camera = Camera3D.new()
+		_camera.name = "DemoCamera"
+		_camera.far = 1500.0
+		add_child(_camera)
+		_camera.make_current()
+		_aim(0.0)
 
 
 func _process(delta: float) -> void:
@@ -157,6 +162,8 @@ func _process(delta: float) -> void:
 
 
 func _aim(time: float) -> void:
+	if _camera == null:
+		return
 	var shot := sample_camera(_demo.camera, time)
 	_camera.fov = shot.fov
 	_camera.look_at_from_position(shot.position, shot.target)

@@ -91,6 +91,9 @@ static func _build_material(id: String) -> StandardMaterial3D:
 		return null
 
 	var built := StandardMaterial3D.new()
+	# The textures are imported with mipmaps (see [importer_defaults] in project.godot); this filter uses
+	# them, and keeps a surface seen at a shallow angle, such as the road ahead, from blurring or shimmering.
+	built.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	built.albedo_texture = albedo
 	built.normal_enabled = true
 	built.normal_texture = normal
