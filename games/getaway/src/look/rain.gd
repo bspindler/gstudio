@@ -9,6 +9,11 @@ extends GPUParticles3D
 ## through a ceiling before it was stopped. The quality preset thins the rain through `amount_ratio` (see
 ## LookPresets), and the splashes thin with it.
 
+## The render layer the streaks are drawn on, and no other (counted from 1, as in the editor). A spotlight
+## must leave it out of its cull mask: lit by one, the streaks' own lighting goes wrong and they draw as
+## black and red dashes. Omni lights (the streetlights) light them as they should.
+const RENDER_LAYER := 2
+
 ## How far above the camera the drops start.
 const HEIGHT_ABOVE_CAMERA_M := 16.0
 ## How far ahead of the camera the middle of the rain is, so more of it falls in view.
@@ -37,6 +42,7 @@ func _ready() -> void:
 	# It and its splashes are moved on drawn frames, so they must not be interpolated between physics ticks
 	# as well. The splashes take this from the rain.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	layers = 1 << (RENDER_LAYER - 1)
 	var ring := _ring_texture(false)
 	var ring_normal := _ring_texture(true)
 	for i in SPLASHES:

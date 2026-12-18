@@ -60,15 +60,18 @@ func _throwable(kind: String) -> Throwable:
 	return throwable
 
 
-# --- the seven scenes ---
+# --- the nine scenes ---
 
 
-func test_there_are_seven_effects():
+func test_there_are_nine_effects():
 	var kinds: Array = Fx.SCENES.keys().map(func(kind): return String(kind))
 	kinds.sort()
 	assert_eq(
 		kinds,
-		["explosion", "impact_dust", "impact_sparks", "muzzle_flash", "rain_splash", "smoke_cloud", "tyre_smoke"]
+		[
+			"concussion_puff", "explosion", "flash_burst", "impact_dust", "impact_sparks", "muzzle_flash",
+			"rain_splash", "smoke_cloud", "tyre_smoke",
+		]
 	)
 
 
@@ -319,8 +322,27 @@ func test_a_miss_spawns_nothing():
 func test_impact_fx_names_real_materials_and_real_effects():
 	for material in Fx.IMPACT_FX:
 		assert_has(Ballistics.MATERIAL_LOSS, material)
-		assert_has(Fx.SCENES, Fx.IMPACT_FX[material])
+		if Fx.IMPACT_FX[material] != Fx.NO_FX:
+			assert_has(Fx.SCENES, Fx.IMPACT_FX[material])
 	assert_has(Fx.SCENES, Fx.DEFAULT_IMPACT_FX)
+
+
+func test_a_hit_on_a_body_throws_no_dust():
+	assert_eq(Fx.IMPACT_FX[Ballistics.FLESH], Fx.NO_FX)
+	var person := _slab(-5.0, Ballistics.FLESH)
+	var wall := _slab(-9.0)
+	await wait_physics_frames(2)
+	var ballistics := Ballistics.new(world_root.get_world_3d().direct_space_state)
+	fx.watch_ballistics(ballistics)
+	var hits := ballistics.trace(Vector3.ZERO, Vector3.FORWARD, 50.0, Weapon.new(_spec()))
+	assert_eq(hits.size(), 1, "a body stops the bullet, as an untagged one always did")
+	assert_eq(hits[0].collider, person)
+	assert_eq(fx.get_child_count(), 0, "and there is no puff of dust off it")
+	# The same shot at the bare wall, for contrast.
+	person.free()
+	await wait_physics_frames(2)
+	assert_eq(ballistics.trace(Vector3.ZERO, Vector3.FORWARD, 50.0, Weapon.new(_spec()))[0].collider, wall)
+	assert_eq(_effects(&"impact_dust").size(), 1, "an untagged wall still throws dust")
 
 
 # --- throwables ---
@@ -365,12 +387,137 @@ func test_smoke_grenade_leaves_a_cloud_that_matches_what_sight_is_told():
 		assert_true(cloud.visibility_aabb.has_point(edge * radius + Vector3.UP), "drawn out to %s" % edge)
 
 
-func test_flash_and_concussion_have_no_particle_effect_yet():
-	for kind in ["flash", "concussion"]:
-		var throwable := _throwable(kind)
+func test_a_flashbang_leaves_a_flash_and_a_concussion_a_puff():
+	for pair: Array in [["flash", &"flash_burst"], ["concussion", &"concussion_puff"]]:
+		var throwable := _throwable(pair[0])
 		fx.watch_throwable(throwable)
 		throwable.detonate()
-	assert_eq(fx.get_child_count(), 0)
+		var bursts := _effects(pair[1])
+		assert_eq(bursts.size(), 1, "%s leaves a %s" % pair)
+		assert_almost_eq(bursts[0].global_position, GROUND_ZERO, Vector3.ONE * 0.001)
+		assert_true(bursts[0].emitting)
+		assert_lt(Fx.duration(bursts[0]), 2.0, "%s is over quickly" % pair[1])
+	# The flash is the bright one: its light outshines the frag's and reaches as far as it blinds.
+	var flash_light: OmniLight3D = _effects(&"flash_burst")[0].get_node("Light")
+	var blast_light: OmniLight3D = autofree(Fx.make(&"explosion")).get_node("Light")
+	assert_gt(flash_light.light_energy, blast_light.light_energy)
+	assert_almost_eq(flash_light.omni_range, Throwable.KINDS[&"flash"].radius, 3.0)
+
+
+# --- lights, the suppressor and the game clock ---
+
+
+func _lights(effect: Node) -> Array[Node]:
+	return effect.find_children("*", "Light3D", true, false)
+
+
+func test_low_preset_drops_the_lights():
+	var lit := 0
+	for kind in Fx.SCENES:
+		var high: Node = autofree(Fx.make(kind, "High"))
+		var low: Node = autofree(Fx.make(kind, "Low"))
+		lit += _lights(high).size()
+		assert_eq(_lights(low).size(), 0, "%s has no light on Low" % kind)
+	assert_gt(lit, 3, "on High the flash, the explosion, the flashbang and the puff are lit")
+
+
+func test_spawner_on_low_spawns_without_lights():
+	fx.settings = Settings.new()
+	fx.settings.preset = "Low"
+	assert_eq(_lights(fx.spawn(&"explosion", Transform3D.IDENTITY)).size(), 0)
+	fx.settings.preset = "High"
+	assert_eq(_lights(fx.spawn(&"explosion", Transform3D.IDENTITY)).size(), 1)
+
+
+func test_a_suppressed_shot_shows_a_small_flash_and_no_light():
+	var muzzle := Node3D.new()
+	world_root.add_child(muzzle)
+	var clock := Clock.ManualClock.new()
+	var loud := Weapon.new(_spec())
+	var quiet := Weapon.new(_spec(), [load("res://data/attachments/suppressor.tres")] as Array[AttachmentSpec])
+	assert_false(loud.is_suppressed())
+	assert_true(quiet.is_suppressed())
+	assert_false(Weapon.new(_spec(), [load("res://data/attachments/red_dot.tres")] as Array[AttachmentSpec]).is_suppressed())
+
+	fx.watch_weapon(loud, muzzle)
+	assert_true(loud.fire(clock))
+	var loud_flash := _effects(&"muzzle_flash", muzzle)[0]
+	assert_eq(_lights(loud_flash).size(), 1)
+
+	fx.watch_weapon(quiet, muzzle)
+	assert_true(quiet.fire(clock))
+	var quiet_flash := _effects(&"muzzle_flash", muzzle)[1]
+	assert_eq(_lights(quiet_flash).size(), 0, "a suppressed shot lights nothing up")
+	assert_lt(quiet_flash.amount, loud_flash.amount, "and shows less flame")
+	assert_true(quiet_flash.emitting, "there is still a wisp at the muzzle")
+
+
+func test_watching_a_weapon_does_not_keep_it_alive():
+	var muzzle := Node3D.new()
+	world_root.add_child(muzzle)
+	var weapon := Weapon.new(_spec())
+	var held: WeakRef = weakref(weapon)
+	fx.watch_weapon(weapon, muzzle)
+	weapon = null
+	assert_null(held.get_ref(), "the weapon is freed when its owner lets go")
+
+
+func test_without_a_clock_a_smoke_cloud_runs_on_engine_time():
+	var cloud: GPUParticles3D = fx.spawn(&"smoke_cloud", Transform3D.IDENTITY)
+	await wait_seconds(0.3)
+	assert_eq(cloud.speed_scale, 1.0)
+	assert_false(fx.is_processing())
+
+
+func test_a_smoke_cloud_stands_still_while_the_game_clock_does():
+	var clock := Clock.ManualClock.new()
+	fx.clock = clock
+	var cloud: GPUParticles3D = fx.spawn(&"smoke_cloud", Transform3D(Basis.IDENTITY, GROUND_ZERO))
+	await wait_seconds(0.4)
+	assert_true(is_instance_valid(cloud))
+	assert_eq(cloud.speed_scale, 0.0, "no game time has passed, so the smoke has not aged")
+
+
+func test_a_smoke_cloud_keeps_pace_with_the_game_clock():
+	var clock := Clock.ManualClock.new()
+	fx.clock = clock
+	var cloud: GPUParticles3D = fx.spawn(&"smoke_cloud", Transform3D.IDENTITY)
+	# The test steps the spawner itself: frames of 50 ms in which the game clock moves 100 ms.
+	fx.set_process(false)
+	for frame in 6:
+		clock.advance(0.1)
+		fx._process(0.05)
+	assert_almost_eq(cloud.speed_scale, 2.0, 0.001, "game time at twice the engine's, smoke at twice its pace")
+	for frame in 6:
+		clock.advance(0.025)
+		fx._process(0.05)
+	assert_almost_eq(cloud.speed_scale, 0.5, 0.001, "and at half")
+
+
+func test_a_smoke_cloud_goes_when_its_twelve_game_seconds_are_up():
+	var clock := Clock.ManualClock.new()
+	fx.clock = clock
+	var smoke := _throwable("smoke")
+	fx.watch_throwable(smoke)
+	smoke.detonate()
+	var cloud: GPUParticles3D = _effects(&"smoke_cloud")[0]
+	clock.advance(Throwable.SMOKE_S - 1.0)
+	await wait_process_frames(3)
+	assert_true(is_instance_valid(cloud), "still there with a second of Sight's block left")
+	assert_false(cloud.is_queued_for_deletion())
+	clock.advance(1.5)
+	await wait_process_frames(3)
+	assert_false(is_instance_valid(cloud), "gone once the block is over, however little engine time passed")
+	assert_false(fx.is_processing(), "and the spawner stops watching the clock")
+
+
+func test_only_the_smoke_cloud_is_clocked():
+	fx.clock = Clock.ManualClock.new()
+	var blast: GPUParticles3D = fx.spawn(&"explosion", Transform3D.IDENTITY)
+	assert_false(fx.is_processing())
+	await wait_seconds(Fx.duration(blast) + 0.5)
+	assert_false(is_instance_valid(blast), "an explosion still ends on engine time")
+	assert_eq(Fx.CLOCKED, [&"smoke_cloud"] as Array[StringName])
 
 
 func test_detonation_fx_names_real_kinds_and_real_effects():

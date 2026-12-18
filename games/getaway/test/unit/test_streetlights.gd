@@ -130,3 +130,53 @@ func test_harbor_builds_its_streetlights():
 	assert_not_null(built)
 	if built != null:
 		assert_eq(built.get_children().filter(func(node: Node) -> bool: return node is OmniLight3D).size(), lamps.size())
+
+
+# --- the posts are solid ---
+
+
+func test_posts_are_solid_to_cars_and_do_not_block_sight():
+	var built := Streetlights.build(district)
+	add_child_autofree(built)
+	_accept_missing_asset_warnings()
+	var body: StaticBody3D = built.get_node("PostsBody")
+	assert_eq(body.collision_layer, 1 << (Harbor.LAYER_WORLD - 1), "on the world layer only")
+	assert_eq(body.collision_layer & Sight.SIGHT_BLOCKERS_MASK, 0, "a lamp post hides nobody from the police")
+	assert_true(body.is_in_group(CameraRig.SEES_PAST_GROUP), "and the chase camera does not pull in for one")
+	await wait_physics_frames(2)
+	var space := built.get_world_3d().direct_space_state
+	var posts := _of_kind("street")
+	for lamp: Dictionary in [posts[0], posts[posts.size() / 2], posts[-1]]:
+		var from: Vector3 = lamp.foot + Vector3(3.0, 1.0, 0.0)
+		var to: Vector3 = lamp.foot + Vector3(-3.0, 1.0, 0.0)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to))
+		assert_eq(hit.get("collider"), body, "a ray at bumper height across the post at %s hits it" % lamp.foot)
+		if hit.is_empty():
+			return
+		assert_lt(absf(hit.position.x - lamp.foot.x), 0.3, "a post is thin")
+		var sight_ray := PhysicsRayQueryParameters3D.create(from, to, Sight.SIGHT_BLOCKERS_MASK)
+		assert_true(space.intersect_ray(sight_ray).is_empty(), "sight passes it")
+
+
+func test_a_car_is_stopped_by_a_lamp_post():
+	var built := Streetlights.build(district)
+	add_child_autofree(built)
+	_accept_missing_asset_warnings()
+	var lamp: Dictionary = _of_kind("street")[0]
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200.0, 2.0, 200.0)
+	shape.shape = box
+	ground.add_child(shape)
+	ground.position = lamp.foot + Vector3(0.0, -1.0, 0.0)
+	add_child_autofree(ground)
+	var car: Car = load("res://scenes/car_saloon.tscn").instantiate()
+	car.position = lamp.foot + Vector3(0.0, 0.0, 8.0)
+	add_child_autofree(car)
+	await wait_physics_frames(30)
+	watch_signals(car)
+	car.linear_velocity = Vector3.FORWARD * 10.0
+	await wait_physics_frames(90)
+	assert_signal_emitted(car, "crashed")
+	assert_gt(car.global_position.z, lamp.foot.z, "it did not pass through the post")

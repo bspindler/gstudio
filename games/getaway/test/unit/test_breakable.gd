@@ -371,3 +371,50 @@ func test_car_window_is_out_of_the_way_of_car_bodies():
 	var body: CollisionObject3D = whole_bodies(window)[0]
 	assert_eq(body.collision_layer & 1, 0, "not on the world layer, so the car it sits in does not collide with it")
 	assert_eq(body.collision_mask, 0)
+
+
+# --- follow-ups from the first review ---
+
+
+func test_only_the_whole_form_goes_when_it_breaks():
+	var window := add_breakable("car_window")
+	var keepsake := Node3D.new()
+	keepsake.name = "Decal"
+	window.add_child(keepsake)
+	window.hit(window.threshold, window.global_position, EAST)
+	assert_true(window.is_broken())
+	await wait_physics_frames(2)
+	assert_true(is_instance_valid(keepsake), "a child that is not part of the whole form stays")
+	assert_eq(keepsake.get_parent(), window)
+	assert_eq(whole_bodies(window).size(), 0, "the whole pane is gone")
+	assert_null(window.get_node_or_null("Whole"))
+
+
+func test_the_whole_form_is_out_of_the_physics_world_at_once():
+	var pane := add_breakable("glass_pane")
+	await wait_physics_frames(2)
+	var space := world_root.get_world_3d().direct_space_state
+	var through := PhysicsRayQueryParameters3D.create(Vector3(0.0, 0.7, 5.0), Vector3(0.0, 0.7, -5.0))
+	var body: CollisionObject3D = whole_bodies(pane)[0]
+	assert_eq(space.intersect_ray(through).get("collider"), body, "whole, the pane stops the ray")
+	pane.hit(pane.threshold, pane.global_position, Vector3.ZERO)
+	# The same frame: the whole body is only queued for deletion, but nothing can find it any more.
+	assert_true(is_instance_valid(body))
+	assert_eq(body.collision_layer, 0)
+	assert_eq(body.collision_mask, 0)
+	var found: Variant = space.intersect_ray(through).get("collider")
+	assert_ne(found, body, "a second bullet this frame does not hit the pane that just broke")
+
+
+func test_a_context_whose_debris_is_gone_keeps_the_pieces_under_the_breakable():
+	var crate := add_breakable("crate")
+	var pieces := piece_count(crate)
+	debris.free()
+	crate.hit(crate.threshold, crate.global_position, EAST)
+	assert_true(crate.is_broken(), "it still breaks, with no error")
+	var kept := crate.get_children().filter(func(child: Node) -> bool: return child is RigidBody3D)
+	assert_eq(kept.size(), pieces)
+	assert_gt(heat.get_heat(DISTRICT), 0.0, "and the heat is still raised")
+	# before_each makes a new one; this keeps after_each from freeing the dead one twice.
+	debris = Breakable.Debris.new(clock)
+	world_root.add_child(debris)

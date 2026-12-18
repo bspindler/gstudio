@@ -36,6 +36,9 @@ class Demo:
 	var pilot: Pilot = null
 	## The demo lasts at least this long, in seconds.
 	var length := 0.0
+	## Whether the streets have their traffic. A pilot does not look out for other cars, so a demo that
+	## drives flat out on one clears the streets.
+	var traffic := true
 
 	## When the demo ends, in seconds: at its last key or input, and no sooner than `length`.
 	func duration() -> float:
@@ -145,7 +148,9 @@ static func inputs_between(inputs: Array[Dictionary], after: float, up_to: float
 
 func _ready() -> void:
 	var options := parse_options(OS.get_cmdline_user_args())
-	var main: Node = load(MAIN_SCENE).instantiate()
+	var main: Game = load(MAIN_SCENE).instantiate()
+	# A demo plays a new game and leaves the player's save alone.
+	main.save_path = ""
 	add_child(main)
 	var harbor: Harbor = main.get_node("Harbor")
 	_demo = build(options.demo, harbor.district)
@@ -154,7 +159,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		set_process(false)
 		return
-	main.get_node("NightRain").set_preset(options.preset)
+	main.set_preset(options.preset)
 	if OS.has_feature("movie"):
 		# Draw at the movie's size and scale that to the window, which a small screen may have made smaller:
 		# the recording is of the drawing, not of the window.
@@ -165,6 +170,9 @@ func _ready() -> void:
 			ProjectSettings.get_setting_with_override("display/window/size/viewport_width"),
 			ProjectSettings.get_setting_with_override("display/window/size/viewport_height"),
 		)
+	if not _demo.traffic and main.traffic != null:
+		main.traffic.free()
+		main.traffic = null
 	_player = main.get_node("Player")
 	if _demo.car_start != null:
 		_player.car.teleport(_demo.car_start)
@@ -269,12 +277,18 @@ static func _flythrough(district: DistrictGen.District) -> Demo:
 	return demo
 
 
-# The player's car pulls away from the hideout, filmed by the game's own chase camera.
+# The player's car pulls out of the hideout, turns right onto the street and drives off along it, filmed by
+# the game's own chase camera. Six seconds.
 static func _pull_away() -> Demo:
 	var demo := Demo.new()
 	demo.inputs = [
 		{"t": 0.5, "action": "throttle", "pressed": true},
-		{"t": 3.0, "action": "throttle", "pressed": false},
+		# Out of the door at a walk, then round to the right and away.
+		{"t": 1.7, "action": "throttle", "pressed": false},
+		{"t": 2.4, "action": "steer_right", "pressed": true},
+		{"t": 3.0, "action": "throttle", "pressed": true},
+		{"t": 4.6, "action": "steer_right", "pressed": false},
+		{"t": 6.0, "action": "throttle", "pressed": false},
 	]
 	return demo
 
@@ -282,6 +296,8 @@ static func _pull_away() -> Demo:
 # The player's car at speed, filmed by the game's own chase camera: from a standstill at the north end of
 # the avenue to over 200 km/h, hard on the brakes, a handbrake turn to the right into the street before the
 # tunnel, flat out along it, and a second handbrake turn to the right at the next junction.
+# The road is wet, as it always is in the game, so the turns are taken at the wet road's speeds: 75 km/h off
+# the avenue and 65 km/h between the two streets. The streets are cleared of traffic.
 static func _fast_drive(district: DistrictGen.District) -> Demo:
 	var graph := district.graph
 	var tunnel: Dictionary = district.features.tunnel
@@ -294,17 +310,18 @@ static func _fast_drive(district: DistrictGen.District) -> Demo:
 		if is_equal_approx(node.z, first.z) and node.x < first.x - 1.0 and (second == first or node.x > second.x):
 			second = node
 	var off_avenue := HandbrakeTurn.new(first, Vector3.BACK, Vector3.LEFT)
-	off_avenue.entry_kmh = 90.0
-	off_avenue.turn_in = 37.8
+	off_avenue.entry_kmh = 75.0
+	off_avenue.turn_in = 34.0
 	off_avenue.outside = DistrictGen.AVENUE_WIDTH * 0.5 - 1.2
 	var off_street := HandbrakeTurn.new(second, Vector3.LEFT, Vector3.FORWARD)
-	off_street.entry_kmh = 75.0
-	off_street.turn_in = 25.3
+	off_street.entry_kmh = 65.0
+	off_street.turn_in = 25.5
 	off_street.outside = DistrictGen.STREET_WIDTH * 0.5 - 1.2
 	var demo := Demo.new()
 	# Facing south, on the side of the avenue away from the first turn.
 	demo.car_start = Transform3D(Basis(Vector3.UP, PI), Vector3(first.x + off_avenue.outside, 0.0, north + 8.0))
+	demo.traffic = false
 	demo.pilot = Pilot.new()
 	demo.pilot.turns = [off_avenue, off_street]
-	demo.length = 24.0
+	demo.length = 26.0
 	return demo

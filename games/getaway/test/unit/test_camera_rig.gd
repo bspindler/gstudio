@@ -300,3 +300,37 @@ func test_a_freed_target_does_not_break_the_rig():
 
 func test_the_rig_takes_over_the_view():
 	assert_true(_rig.camera.current)
+
+
+func test_a_lamp_post_behind_does_not_pull_the_camera_in():
+	var open := _behind()
+	# The same wall as above, but in the group for things too thin to hide the car.
+	_wall(Vector3(0.0, 5.0, 3.5), Vector3(20.0, 10.0, 1.0))
+	get_child(get_child_count() - 1).add_to_group(CameraRig.SEES_PAST_GROUP)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_rig.advance(FRAME)
+	assert_almost_eq(_behind(), open, 0.01)
+
+
+func test_a_wall_beyond_a_lamp_post_still_pulls_the_camera_in():
+	_wall(Vector3(0.0, 5.0, 2.8), Vector3(0.3, 10.0, 0.3))
+	get_child(get_child_count() - 1).add_to_group(CameraRig.SEES_PAST_GROUP)
+	_wall(Vector3(0.0, 5.0, 3.5), Vector3(20.0, 10.0, 1.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_rig.advance(FRAME)
+	assert_lt(_behind(), 3.0)
+
+
+func test_glass_behind_does_not_pull_the_camera_in():
+	var open := _behind()
+	# The car's own rear side windows are between its middle and the camera.
+	_wall(Vector3(0.0, 5.0, 3.5), Vector3(20.0, 10.0, 0.1))
+	var glass: StaticBody3D = get_child(get_child_count() - 1)
+	glass.collision_layer = Breakable.GLASS_MASK
+	glass.collision_mask = 0
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_rig.advance(FRAME)
+	assert_almost_eq(_behind(), open, 0.01)

@@ -18,8 +18,21 @@ const LIGHT_FADE_LENGTH_M := 40.0
 ## starts; if the Harbor is built again, call WetSurface.soak() on it again.
 @export var wet_root: NodePath
 
+## Emitted when it starts or stops raining.
+signal rain_changed(raining: bool)
+
+## Whether it is raining. It rains all night here, so the road is wet: the game gives this to every car as
+## its Car.surface_wet, and the cars drive on their wet grip.
+var raining := true:
+	set(value):
+		if raining != value:
+			raining = value
+			rain_changed.emit(raining)
+
 ## The quality preset in use: "High" or "Low".
 var preset := LookPresets.FALLBACK
+## The player's render scale, read from Settings when it starts: Settings.RENDER_SCALE_AUTO for the preset's.
+var render_scale := Settings.RENDER_SCALE_AUTO
 
 var _since_shadow_share := SHADOW_SHARE_INTERVAL_S
 # The streetlights, where each one is, and whether it is shadowed. Lamps do not move, so this is read from
@@ -43,15 +56,23 @@ func _ready() -> void:
 		sky.panorama = panorama
 		sky.energy_multiplier = SKY_ENERGY
 		_world.environment.sky.sky_material = sky
-	set_preset(Settings.load_from().preset)
+	var settings := Settings.load_from()
+	render_scale = settings.render_scale
+	set_preset(settings.preset)
 	var root := get_node_or_null(wet_root)
 	if root != null:
 		WetSurface.soak(root)
 
 
+## Sets how much of the window's size the 3D view is drawn at (see Settings.render_scale), and applies it.
+func set_render_scale(scale: float) -> void:
+	render_scale = scale
+	set_preset(preset)
+
+
 ## Switches the whole look to a quality preset. An unknown name gives Low, with a warning.
 func set_preset(new_preset: String) -> void:
-	LookPresets.apply(_world.environment, get_viewport(), new_preset)
+	LookPresets.apply(_world.environment, get_viewport(), new_preset, render_scale)
 	preset = new_preset if LookPresets.has(new_preset) else LookPresets.FALLBACK
 	_moon.shadow_enabled = LookPresets.moon_shadows(preset)
 	# The lamps take the new preset's fade and shadow limit the next time the shadows are shared out.

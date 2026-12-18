@@ -94,7 +94,7 @@ func test_every_named_demo_can_be_built():
 func test_pull_away_presses_real_input_actions_and_keeps_the_games_camera():
 	var demo := DemoDriver.build("pull_away", district)
 	assert_true(demo.camera.is_empty(), "the chase camera films it")
-	assert_gt(demo.duration(), 0.0)
+	assert_almost_eq(demo.duration(), 6.0, 0.001, "long enough to see the car move off")
 	for input in demo.inputs:
 		assert_true(InputMap.has_action(input.action), input.action)
 
@@ -113,6 +113,8 @@ func test_fast_drive_starts_on_the_avenue_and_takes_two_handbrake_turns():
 	assert_true(demo.camera.is_empty(), "the chase camera films it")
 	assert_between(demo.duration(), 20.0, 30.0)
 	assert_eq(demo.pilot.turns.size(), 2)
+	assert_false(demo.traffic, "the pilot does not look out for other cars, so the streets are cleared")
+	assert_true(DemoDriver.build("pull_away", district).traffic, "the other demos keep their traffic")
 	var start: Transform3D = demo.car_start
 	var first := demo.pilot.turns[0]
 	var second := demo.pilot.turns[1]

@@ -60,16 +60,30 @@ func test_fetched_night_sky_is_used_at_low_energy():
 func test_set_preset_switches_the_look():
 	var night := _night()
 	var env: Environment = night.get_node("WorldEnvironment").environment
+	# Whatever this machine's settings file says, the preset's own scale is what is under test.
+	night.render_scale = Settings.RENDER_SCALE_AUTO
 	night.set_preset("High")
 	assert_eq(night.preset, "High")
 	assert_true(env.volumetric_fog_enabled)
-	assert_true(night.get_node("Moon").shadow_enabled)
+	assert_false(night.get_node("Moon").shadow_enabled, "too faint for its shadows to show")
+	assert_almost_eq(night.get_viewport().scaling_3d_scale, LookPresets.render_scale_for("High"), 0.0001)
 	assert_eq(night.get_node("Rain").amount_ratio, 1.0)
 	night.set_preset("Low")
 	assert_eq(night.preset, "Low")
 	assert_false(env.volumetric_fog_enabled)
 	assert_false(night.get_node("Moon").shadow_enabled)
 	assert_almost_eq(night.get_node("Rain").amount_ratio, 0.3, 0.001)
+	assert_eq(night.get_viewport().scaling_3d_scale, 1.0)
+
+
+func test_the_players_render_scale_outlasts_a_change_of_preset():
+	var night := _night()
+	night.set_render_scale(0.8)
+	assert_almost_eq(night.get_viewport().scaling_3d_scale, 0.8, 0.0001)
+	night.set_preset("Low")
+	assert_almost_eq(night.get_viewport().scaling_3d_scale, 0.8, 0.0001)
+	night.set_render_scale(Settings.RENDER_SCALE_AUTO)
+	assert_eq(night.get_viewport().scaling_3d_scale, 1.0)
 
 
 func test_unknown_preset_is_low():

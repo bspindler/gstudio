@@ -7,7 +7,8 @@ extends RigidBody3D
 ##
 ## Everything about how it drives comes from `spec`. The collision box and the four wheel rays are built
 ## from the spec when it first enters the tree, so a scene only adds what you see. A scene may have Node3D children at
-## Wheels/FL, Wheels/FR, Wheels/RL and Wheels/RR; they are moved with the suspension and the steering.
+## Wheels/FL, Wheels/FR, Wheels/RL and Wheels/RR; they are moved with the suspension and the steering. A
+## child of one of those named Spin is turned as the wheel rolls: put the tyre and the rim under it.
 ##
 ## Tyres: each wheel's sideways force follows a Pacejka-style curve of its slip angle, which peaks near
 ## 8 degrees and keeps about 90% of the peak when sliding, so a car that is sideways still turns and still
@@ -112,6 +113,12 @@ const SELF_ALIGN_SLIDE_FULL := 0.44
 const SELF_ALIGN_FROM_SPEED := 3.0
 const SELF_ALIGN_FULL_SPEED := 8.0
 
+## A tyre counts as sliding when it is dragged sideways at more than this angle (radians) to the way it
+## points, well past the angle of its best grip, and its tread crosses the road faster than this (m/s). A
+## locked wheel needs only the speed.
+const SLIDE_SLIP_ANGLE := 0.3
+const SLIDE_MIN_SPEED := 2.0
+
 const TYRE_HALF_WIDTH := 0.12
 ## Wheelbase as a share of the car's length.
 const WHEELBASE_SHARE := 0.6
@@ -127,11 +134,22 @@ var surface_wet := false
 var reset_target_provider: Callable
 ## How battered the car is. Crashes add to it. Assign a saved CarDamage to load a car, a new one to repair it.
 var damage := CarDamage.new()
+## Where the crash last reported by `crashed` came from: a vector in the car's own space, pointing from
+## the middle of the car toward the hit (-Z is the front, +X the right). Set just before `crashed`.
+var last_crash_from := Vector3.ZERO
 
 
 class Wheel:
 	var ray: RayCast3D
 	var visual: Node3D
+	## The part of the visual that turns as the wheel rolls, or null.
+	var spin_visual: Node3D
+	## How fast the wheel turns, in radians per second, positive when rolling forward.
+	var spin_rate := 0.0
+	## How far the wheel has turned about its axle, in radians.
+	var spin := 0.0
+	## True while the tyre is sliding across the road and not rolling along it.
+	var sliding := false
 	var front := false
 	var grounded := false
 	## Current spring length, mount to wheel centre.
@@ -212,6 +230,34 @@ func set_input(throttle: float, brake: float, steer: float, handbrake: bool) -> 
 
 func speed_kmh() -> float:
 	return linear_velocity.length() * 3.6
+
+
+## True while the driver is on the brake pedal: the brake lights are lit.
+func is_braking() -> bool:
+	return _brake > 0.0
+
+
+## True while the driver is driving backward: the reversing light is lit.
+func is_reversing() -> bool:
+	return _throttle < 0.0
+
+
+## How many wheels the car has, once it is built. They are counted front left, front right, rear left,
+## rear right.
+func wheel_count() -> int:
+	return _wheels.size()
+
+
+## True while that wheel's tyre is sliding on the road: locked by the handbrake, or dragged sideways well
+## past its grip. This is when a tyre smokes.
+func is_wheel_sliding(index: int) -> bool:
+	return _wheels[index].sliding
+
+
+## Where that wheel touches the road when the car sits at rest, in the car's own space.
+func wheel_rest_contact(index: int) -> Vector3:
+	var mount := _wheels[index].ray.position
+	return Vector3(mount.x, 0.0, mount.z)
 
 
 ## The throttle the driver last asked for, -1..1 (see set_input). The engine's sound follows it.
@@ -301,7 +347,7 @@ func _tick(delta: float) -> void:
 			var sideways := global_basis.x * force.dot(global_basis.x)
 			apply_force(force - sideways, at)
 			apply_force(sideways, at + global_basis.y * center_of_mass.y * ROLL_CENTRE_SHARE)
-		_place_visual(wheel)
+		_place_visual(wheel, delta)
 	apply_central_force(-linear_velocity * linear_velocity.length() * _air_drag())
 	_report_crashes(delta)
 	_update_reset(delta)
@@ -334,6 +380,7 @@ func _report_crashes(delta: float) -> void:
 		damaged = true
 		if not _recent_crashes.has(id):
 			_recent_crashes[id] = CRASH_REPEAT_SECONDS
+			last_crash_from = from
 			crashed.emit(impulses[id], instance_from_id(id) as Node)
 	if damaged:
 		check_destroyed()
@@ -352,6 +399,9 @@ func _build_body() -> void:
 	var paint := PhysicsMaterial.new()
 	paint.friction = 0.3
 	physics_material_override = paint
+	# A bullet goes through the bodywork at a door's cost and reaches what is inside, the windows among it.
+	if not has_meta(Ballistics.MATERIAL_META):
+		set_meta(Ballistics.MATERIAL_META, &"car_door")
 
 
 func _build_wheels() -> void:
@@ -379,6 +429,8 @@ func _build_wheels() -> void:
 		wheel.ray.add_exception(self)
 		add_child(wheel.ray)
 		wheel.visual = get_node_or_null("Wheels/" + corner[0]) as Node3D
+		if wheel.visual != null:
+			wheel.spin_visual = wheel.visual.get_node_or_null("Spin") as Node3D
 		_wheels.append(wheel)
 
 
@@ -424,6 +476,7 @@ func _read_suspension() -> void:
 			wheel.length = _free_length
 			wheel.load = 0.0
 			wheel.gripping = false
+			wheel.sliding = false
 			wheel.slide = 0.0
 			continue
 		wheel.contact = wheel.ray.get_collision_point()
@@ -460,6 +513,8 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var stretch := _tread_stretch(wheel, slide.length())
 
 	if _handbrake and not wheel.front:
+		wheel.sliding = slide.length() > SLIDE_MIN_SPEED
+		wheel.spin_rate = 0.0
 		wheel.slide = slide.length()
 		var locked := -slide * stop_force + stretch * _tread_stiffness()
 		var locked_limit := limit * spec.handbrake_rear_grip_mult
@@ -478,6 +533,8 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	wheel.slide = absf(side_speed)
 
 	var slip_angle := atan(side_speed / maxf(absf(forward_speed), SLIP_ANGLE_MIN_SPEED))
+	wheel.sliding = absf(slip_angle) > SLIDE_SLIP_ANGLE and absf(side_speed) > SLIDE_MIN_SPEED
+	wheel.spin_rate = forward_speed / spec.wheel_radius
 	var side_force := -limit * sin(TYRE_SHAPE_C * atan(TYRE_STIFFNESS_B * slip_angle))
 	side_force = clampf(side_force, -stop_force * absf(side_speed), stop_force * absf(side_speed))
 	side_force += stretch.dot(right) * _tread_stiffness()
@@ -568,12 +625,17 @@ func _velocity_at(point: Vector3) -> Vector3:
 	return linear_velocity + angular_velocity.cross(point - to_global(center_of_mass))
 
 
-func _place_visual(wheel: Wheel) -> void:
+func _place_visual(wheel: Wheel, delta: float) -> void:
 	if wheel.visual == null:
 		return
 	wheel.visual.position = wheel.ray.position + Vector3.DOWN * wheel.length
 	if wheel.front:
 		wheel.visual.rotation.y = -_steer_angle
+	if wheel.spin_visual != null:
+		# The car faces -Z, so a wheel rolling forward turns backward about its +X axle. A wheel in the
+		# air keeps turning at the rate it left the road with.
+		wheel.spin = wrapf(wheel.spin - wheel.spin_rate * delta, -PI, PI)
+		wheel.spin_visual.basis = Basis(Vector3.RIGHT, wheel.spin)
 
 
 func _update_reset(delta: float) -> void:
