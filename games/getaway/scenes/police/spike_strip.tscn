@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/police/spike_strip.gd" id="1_strip"]
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.32, 0.33, 0.35, 1)
+metallic = 0.9
+roughness = 0.3
+
+[sub_resource type="BoxMesh" id="strip"]
+material = SubResource("steel")
+size = Vector3(1, 0.06, 0.5)
+
+[node name="SpikeStrip" type="Area3D"]
+script = ExtResource("1_strip")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="Strip" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+mesh = SubResource("strip")

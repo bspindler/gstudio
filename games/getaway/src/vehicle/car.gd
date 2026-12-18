@@ -20,7 +20,8 @@ extends RigidBody3D
 ## takes grip from the rear tyres, and the driver holds the slide with the throttle and countersteer.
 ##
 ## Damage: every crash adds to `damage`. Damage cuts the tyres' grip and the top speed, and a car with too
-## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes.
+## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes. A flat tyre
+## (CarDamage.deflate) keeps only a part of its grip.
 ##
 ## Extending Car: Godot does not run a base script's _ready, _physics_process or _integrate_forces when a
 ## subclass defines its own without calling super. So Car uses none of them. It builds itself and does
@@ -126,6 +127,8 @@ class Wheel:
 	var normal := Vector3.UP
 	## Force the road pushes this wheel up with.
 	var load := 0.0
+	## How fast the tyre is scrubbing across the road, in m/s: sideways when it rolls, any way when it is locked.
+	var slide := 0.0
 	## True while the nearly still tyre holds on to the spot `anchor` on the road.
 	var gripping := false
 	var anchor := Vector3.ZERO
@@ -198,12 +201,37 @@ func speed_kmh() -> float:
 	return linear_velocity.length() * 3.6
 
 
+## The throttle the driver last asked for, -1..1 (see set_input). The engine's sound follows it.
+func throttle() -> float:
+	return _throttle
+
+
+## How fast the hardest-sliding tyre on the road is scrubbing across it, in m/s: the sideways speed of a rolling
+## tyre, the whole speed of one locked by the handbrake. 0.0 with every wheel in the air. The tyres' squeal
+## follows it.
+func tyre_slide_speed() -> float:
+	var fastest := 0.0
+	for wheel in _wheels:
+		fastest = maxf(fastest, wheel.slide)
+	return fastest
+
+
 ## Mean spring length of the four wheels. It equals spec.suspension_rest when the car sits at rest.
 func ride_height() -> float:
 	var total := 0.0
 	for wheel in _wheels:
 		total += wheel.length
 	return total / _wheels.size() if not _wheels.is_empty() else 0.0
+
+
+## Where each tyre on the road touches it, by wheel number in the order of CarDamage.wheels. A wheel in the
+## air has no entry.
+func tyre_contacts() -> Dictionary[int, Vector3]:
+	var contacts: Dictionary[int, Vector3] = {}
+	for i in _wheels.size():
+		if _wheels[i].grounded:
+			contacts[i] = _wheels[i].contact
+	return contacts
 
 
 ## Call on every frame the reset input is held. Once it has been held for RESET_HOLD_SECONDS while the
@@ -243,11 +271,12 @@ func _tick(delta: float) -> void:
 	_read_suspension()
 	_apply_anti_roll()
 	var grip := (spec.grip_wet if surface_wet else spec.grip_dry) * damage.handling_mult()
-	for wheel in _wheels:
+	for i in _wheels.size():
+		var wheel := _wheels[i]
 		if wheel.grounded:
 			var at := wheel.contact - global_position
 			apply_force(wheel.normal * wheel.load, at)
-			apply_force(_tyre_force(wheel, grip, delta), at)
+			apply_force(_tyre_force(wheel, grip * damage.tyre_grip_mult(i), delta), at)
 		_place_visual(wheel)
 	apply_central_force(-linear_velocity * linear_velocity.length() * _air_drag())
 	_report_crashes(delta)
@@ -372,6 +401,7 @@ func _read_suspension() -> void:
 			wheel.length = _free_length
 			wheel.load = 0.0
 			wheel.gripping = false
+			wheel.slide = 0.0
 			continue
 		wheel.contact = wheel.ray.get_collision_point()
 		wheel.normal = wheel.ray.get_collision_normal()
@@ -407,6 +437,7 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var stretch := _tread_stretch(wheel, slide.length())
 
 	if _handbrake and not wheel.front:
+		wheel.slide = slide.length()
 		var locked := -slide * stop_force + stretch * _tread_stiffness()
 		var locked_limit := limit * spec.handbrake_rear_grip_mult
 		if locked.length() > locked_limit:
@@ -421,6 +452,7 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var right := forward.cross(wheel.normal)
 	var forward_speed := velocity.dot(forward)
 	var side_speed := velocity.dot(right)
+	wheel.slide = absf(side_speed)
 
 	var slip_angle := atan(side_speed / maxf(absf(forward_speed), SLIP_ANGLE_MIN_SPEED))
 	var side_force := -limit * sin(TYRE_SHAPE_C * atan(TYRE_STIFFNESS_B * slip_angle))

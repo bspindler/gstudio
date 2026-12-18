@@ -64,6 +64,14 @@ const BACKING_SECONDS := 1.5
 ## It does not back into anything this close behind.
 const BACKING_ROOM := 3.0
 
+## How a pushy driver (see _is_pushy) pulls out to pass: after this long held up, this far to the left, for
+## this long, then not again for PULL_OUT_REST. PULL_OUT_SPEED is how fast it moves over, in m/s.
+const PULL_OUT_AFTER := 0.4
+const PULL_OUT_M := 3.4
+const PULL_OUT_SECONDS := 3.0
+const PULL_OUT_REST := 2.0
+const PULL_OUT_SPEED := 3.0
+
 ## A collision that changes the car's speed by this much (m/s) frightens the driver.
 const PANIC_CRASH_SPEED_CHANGE := 2.0
 const PANIC_SWERVE_SECONDS := 0.6
@@ -125,6 +133,11 @@ var _swerve := 0.0
 var _stuck_for := 0.0
 var _blocked_for := 0.0
 var _backing_left := 0.0
+## True when, on the last tick, something ahead held the car well below the road's speed.
+var _held_up := false
+var _held_up_for := 0.0
+var _out := 0.0
+var _out_until := -INF
 
 
 func _ready() -> void:
@@ -241,6 +254,12 @@ func _physics_process(delta: float) -> void:
 		else:
 			set_input(0.0, 1.0, 0.0, true)
 		return
+	_follow_route(delta)
+
+
+# One tick of driving the route: steer for a point ahead on the line, at the speed the road and whatever is
+# in the way allow.
+func _follow_route(delta: float) -> void:
 	if _points.size() < 2:
 		set_input(0.0, 1.0, 0.0, false)
 		return
@@ -250,18 +269,89 @@ func _physics_process(delta: float) -> void:
 
 	var speed := linear_velocity.dot(-global_basis.z)
 	var target := _point_ahead(LOOKAHEAD_M + LOOKAHEAD_SECONDS * maxf(speed, 0.0))
-	var wanted := minf(_speed_for_the_road(speed), _speed_for_what_is_ahead(target, speed))
+	var road_speed := _speed_for_the_road(speed)
+	target += _pull_out(delta)
+	var ahead_speed := _speed_for_what_is_ahead(target, speed)
+	_held_up = road_speed > 6.0 and ahead_speed < minf(road_speed, 12.0) * 0.7
+	var wanted := minf(road_speed, ahead_speed)
+	_drive_at(target, wanted, road_speed if _is_pushy() else wanted, speed, delta)
+
+
+# Steers for `target` and holds the speed `wanted`. `eager` is the speed the driver is trying for: a car
+# that tries to move and gets nowhere has been wedged, and backs up first.
+func _drive_at(target: Vector3, wanted: float, eager: float, speed: float, delta: float) -> void:
 	var steer := _steer_for(target, speed)
-	if _is_backing_up(wanted, speed, delta):
+	if _is_backing_up(eager, speed, delta):
 		set_input(-0.5, 0.0, -steer, false)
 		return
 	if wanted < 0.3 and speed < 0.5:
 		set_input(0.0, 0.6, steer, false)
 	elif speed < wanted:
-		set_input(clampf((wanted - speed) * 0.6, 0.0, 0.7), 0.0, steer, false)
+		set_input(clampf((wanted - speed) * 0.6, 0.0, _most_throttle()), 0.0, steer, false)
 	else:
 		# Lift off for a small excess; brake for more.
 		set_input(0.0, clampf((speed - wanted - 0.4) * 0.35, 0.0, 1.0), steer, false)
+
+
+# How far off its line, as a vector, the car is pulled out to pass what holds it up. A pushy driver, held
+# up for PULL_OUT_AFTER seconds, pulls PULL_OUT_M to the left for PULL_OUT_SECONDS, then waits PULL_OUT_REST
+# before it may again.
+func _pull_out(delta: float) -> Vector3:
+	var now := clock.now() if clock != null else 0.0
+	_held_up_for = _held_up_for + delta if _held_up and _is_pushy() else 0.0
+	if _held_up_for > PULL_OUT_AFTER and now > _out_until + PULL_OUT_REST:
+		_out_until = now + PULL_OUT_SECONDS
+	_out = move_toward(_out, PULL_OUT_M if now < _out_until else 0.0, PULL_OUT_SPEED * delta)
+	return -_flat(global_basis.x).normalized() * _out
+
+
+# ---- how this driver drives: a subclass in more of a hurry than traffic overrides these ----
+
+
+# The most throttle the driver uses.
+func _most_throttle() -> float:
+	return 0.7
+
+
+# What the driver makes of a road's cruising speed, as a multiple of it.
+func _cruise_scale() -> float:
+	return 1.0
+
+
+# The speed a corner is taken at.
+func _corner_speed() -> float:
+	return TURN_SPEED
+
+
+# The braking the driver plans for.
+func _planned_decel() -> float:
+	return COMFORT_DECEL
+
+
+# The time gap the driver keeps to whatever is ahead.
+func _headway() -> float:
+	return HEADWAY_SECONDS
+
+
+# Whether the driver stops for red lights. Everyone stops for the closed crossing: its gate is solid.
+func _obeys_lights() -> bool:
+	return true
+
+
+# Whether the driver will not wait behind what holds it up: it pulls out to the left of its line to pass,
+# and backs away from what it has stopped against. Traffic waits in its lane.
+func _is_pushy() -> bool:
+	return false
+
+
+# What the eyes that look ahead do not count as in the way.
+func _unseen_ahead() -> Array[RID]:
+	return [get_rid()]
+
+
+# Where the middle of this driver's lane is on the road from `from` to `to`, `along` metres down it.
+func _lane_point(from: int, to: int, lane_index: int, along: float) -> Vector3:
+	return lane_point(graph, from, to, lane_index, along)
 
 
 # Keeps count of how long the car has been stuck, and says whether it should be reversing out of it.
@@ -325,8 +415,8 @@ func _add_leg(from: int, to: int, after: int) -> void:
 			leg_lane = 0 if road.cross(onward).y > 0.0 else 99
 	var length := graph.edge_length(edge_index)
 	var setback := minf(JUNCTION_SETBACK, length * 0.45)
-	leg.entry = lane_point(graph, from, to, leg_lane, setback)
-	leg.exit = lane_point(graph, from, to, leg_lane, length - setback)
+	leg.entry = _lane_point(from, to, leg_lane, setback)
+	leg.exit = _lane_point(from, to, leg_lane, length - setback)
 	leg.heading = _flat(leg.exit - leg.entry).normalized()
 	leg.cruise = CRUISE_SPEED_CROSSING if edge.kind == "crossing" else (CRUISE_SPEED_WIDE if edge.lanes > 2 else CRUISE_SPEED)
 	leg.has_light = has_light(graph, to)
@@ -399,6 +489,12 @@ func _plan_ahead() -> void:
 			if onward.call(edge_index):
 				route[1] = graph.other_end(edge_index, last.to)
 				break
+	_extend_route(route)
+
+
+# Adds `route` to the end of the route. It starts at the node the route so far ends at.
+func _extend_route(route: PackedInt32Array) -> void:
+	var last: Leg = _legs[-1]
 	if _stretch_is_lane[_stretch] and _stretch_leg[_stretch] < _legs.size() - 1:
 		# The car is in its lane on an earlier road, so lay the last road again now that the turn after it
 		# is known: it may want the other lane.
@@ -465,7 +561,7 @@ func _steer_for(target: Vector3, speed: float) -> float:
 
 # The fastest speed from which the car slows to `end_speed` within `distance` at a comfortable rate.
 func _speed_to_reach(end_speed: float, distance: float) -> float:
-	return sqrt(end_speed * end_speed + 2.0 * COMFORT_DECEL * maxf(distance, 0.0))
+	return sqrt(end_speed * end_speed + 2.0 * _planned_decel() * maxf(distance, 0.0))
 
 
 # The speed the road allows: its cruising speed, less for a corner, a red light or the route's end ahead.
@@ -475,14 +571,14 @@ func _speed_for_the_road(speed: float) -> float:
 	if not _stretch_is_lane[_stretch]:
 		# Through a junction: at corner speed when turning, else at the slower of the two roads' speeds.
 		var after: Leg = _legs[leg_index + 1]
-		return TURN_SPEED if leg.turns_after else minf(leg.cruise, after.cruise)
+		return _corner_speed() if leg.turns_after else minf(leg.cruise, after.cruise) * _cruise_scale()
 	var to_exit := _flat(leg.exit - global_position).dot(leg.heading)
-	var wanted := leg.cruise
+	var wanted := leg.cruise * _cruise_scale()
 	if leg_index + 1 >= _legs.size():
 		# The route ends at this lane's end.
 		return minf(wanted, _speed_to_reach(0.0, to_exit - 0.5))
 	if leg.turns_after:
-		wanted = minf(wanted, _speed_to_reach(TURN_SPEED, to_exit))
+		wanted = minf(wanted, _speed_to_reach(_corner_speed(), to_exit))
 	var to_line := to_exit - spec.length * 0.5 - _LINE_MARGIN
 	if _must_stop_at_line(leg_index, to_line, speed):
 		wanted = minf(wanted, _speed_to_reach(0.0, to_line))
@@ -493,7 +589,7 @@ func _speed_for_the_road(speed: float) -> float:
 func _must_stop_at_line(leg_index: int, to_line: float, speed: float) -> bool:
 	var leg := _legs[leg_index]
 	var next: Leg = _legs[leg_index + 1]
-	var red := leg.has_light and clock != null and light_is_red(graph, leg.to, leg.from, clock.now())
+	var red := _obeys_lights() and leg.has_light and clock != null and light_is_red(graph, leg.to, leg.from, clock.now())
 	if crossing != null and next.edge == crossing.edge and crossing.holds_traffic():
 		red = true
 	if not red:
@@ -514,15 +610,16 @@ func _speed_for_what_is_ahead(target: Vector3, speed: float) -> float:
 		look = Vector3.FORWARD
 	# Look the way the car is steering, tilted with the car so the rays follow a ramp.
 	var direction := (global_basis * look.normalized()).normalized()
-	var reach := spec.length * 0.5 + STOPPED_GAP + HEADWAY_SECONDS * maxf(speed, 0.0) + 4.0
+	var reach := spec.length * 0.5 + STOPPED_GAP + _headway() * maxf(speed, 0.0) + 4.0
 	var space := get_world_3d().direct_space_state
 	var gap := INF
+	var unseen := _unseen_ahead()
 	for side: float in [-_EYE_SPREAD, 0.0, _EYE_SPREAD]:
 		var eye := to_global(Vector3(side, _EYE_HEIGHT, 0.0))
-		var query := PhysicsRayQueryParameters3D.create(eye, eye + direction * reach, collision_mask | Pedestrian.PEOPLE_MASK, [get_rid()])
+		var query := PhysicsRayQueryParameters3D.create(eye, eye + direction * reach, collision_mask | Pedestrian.PEOPLE_MASK, unseen)
 		var hit := space.intersect_ray(query)
 		if not hit.is_empty() and hit.normal.y < _ROAD_NORMAL_Y:
 			gap = minf(gap, eye.distance_to(hit.position) - spec.length * 0.5)
 	if gap == INF:
 		return INF
-	return maxf(gap - STOPPED_GAP, 0.0) / HEADWAY_SECONDS
+	return maxf(gap - STOPPED_GAP, 0.0) / _headway()

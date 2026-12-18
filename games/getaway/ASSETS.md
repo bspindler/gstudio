@@ -3,8 +3,9 @@
 Every asset Getaway uses that was not made in this repo, with its source and license. Getaway uses free assets
 only: CC0, or terms that clearly allow use in a commercial game.
 
-No asset file is committed. `tools/fetch_assets.sh` downloads each one into the git-ignored `assets_cache/` and
-checks it against the sha256 pinned in `assets.lock.json`. The game runs without them, with plain grey materials.
+No fetched asset file is committed. `tools/fetch_assets.sh` downloads each one into the git-ignored `assets_cache/` and
+checks it against the sha256 pinned in `assets.lock.json`. The game runs without them, with plain grey materials
+and without the recorded sounds.
 
 ## Adding an asset
 
@@ -50,6 +51,22 @@ recolours it and puts a mask or a helmet on it (`src/core/humanoid.gd`).
 | `humanoid` | The mannequin, its skeleton and the animations (glTF) | CC0-1.0 | https://raw.githubusercontent.com/J-Ponzo/gltf-universal-animation-library/e24c23cf2a1323488a3faa226ea7ea21f644b73e/glTF/AnimationLibrary_Godot_Standard.gltf |
 | `humanoid_data` | The mesh and animation data that glTF file reads (it must sit beside it) | CC0-1.0 | https://raw.githubusercontent.com/J-Ponzo/gltf-universal-animation-library/e24c23cf2a1323488a3faa226ea7ea21f644b73e/glTF/AnimationLibrary_Godot_Standard.bin |
 
+### Sounds
+
+These come from [OpenGameArt](https://opengameart.org). Each asset's own page gives its license; all four are
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). `Audio.SOUNDS` (`src/audio/audio.gd`)
+says which file of each is used for what.
+
+| id | What it is | OpenGameArt page | Author | License | Download |
+| --- | --- | --- | --- | --- | --- |
+| `sfx_bangs` | 25 designed bangs, shots and cannon booms (OGG). Used for each gun's shot and for the frag, flashbang and concussion blasts | [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | rubberduck | CC0-1.0 | https://opengameart.org/sites/default/files/25-CC0-bang-sfx.zip |
+| `sfx_suppressed_shot` | One film-style suppressed pistol shot (WAV) | [Hollywood-style pistol silencer sound effect](https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect) | bart | CC0-1.0 | https://opengameart.org/sites/default/files/silencer.wav |
+| `sfx_rain_loop` | 88 seconds of steady rain, made to loop (OGG) | [AMB Rain Loop 1](https://opengameart.org/content/amb-rain-loop-1) | Kresiek The Furry | CC0-1.0 | https://opengameart.org/sites/default/files/amb_rain_loop_1.ogg |
+| `sfx_guard_grunts` | Male yells and grunts (WAV). Only the six files named `3grunt*.wav` are used, for guards' wordless barks | [Male Grunt/Yelling sounds](https://opengameart.org/content/male-gruntyelling-sounds) | HaelDB | CC0-1.0 (the page offers OGA-BY 3.0 or CC0; Getaway takes it under CC0) | https://opengameart.org/sites/default/files/yelling%20sounds.zip |
+
+No sound is a recording of a real police radio or siren, and no voice sound has words in it: the sirens and the
+police radio are made in this repo (below), and the guards only grunt.
+
 ## In the repo
 
 | What | Where | License |
@@ -57,3 +74,4 @@ recolours it and puts a mask or a helmet on it (`src/core/humanoid.gd`).
 | GUT 9.7.1, the test framework (not shipped in the game) | `addons/gut/` | MIT, see `addons/gut/LICENSE.md` |
 | Particle textures (smoke, fire, muzzle flash, splash ring, dot) | `assets/fx/` | Made in this repo: drawn from seeded noise by `tools/gen_fx_textures.gd`. No outside source. |
 | Masks, helmets and guns on the fetched figure, and the plain figure drawn when it is not fetched | `src/core/humanoid.gd` | Made in this repo from Godot's built-in shapes. No outside source. |
+| Engine idle and rev loops, tyre screech, siren wail, four police radio calls (beeps and static, no voice) | `assets/audio/` | Made in this repo: synthesised from oscillators and seeded noise by `tools/gen_audio.gd`. No outside source, no recording. |

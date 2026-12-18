@@ -22,10 +22,11 @@ Everything runs through these scripts. None needs Godot installed.
 | `games/getaway/tools/test.sh` | Runs every test headless. Exits non-zero unless all of them ran and passed. |
 | `games/getaway/tools/godot.sh --path games/getaway` | Plays the game. |
 | `games/getaway/tools/godot.sh --path games/getaway --editor` | Opens the project in the Godot editor. |
-| `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures, sky and character model into `assets_cache/`. |
+| `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures, sky, character model and sounds into `assets_cache/`. |
 | `games/getaway/tools/import.sh` | Imports the project headless, as opening the editor would. `test.sh` and `record_demo.sh` run it first. |
 | `games/getaway/tools/record_demo.sh` | Records a scripted demo to `build/<demo-name>.mp4`. Needs ffmpeg. |
 | `games/getaway/tools/godot.sh --headless --path games/getaway -s tools/gen_fx_textures.gd` | Redraws the particle textures in `assets/fx/` (only needed to change how they look). |
+| `games/getaway/tools/godot.sh --headless --path games/getaway -s tools/gen_audio.gd` | Makes the synthesised sounds in `assets/audio/` again (only needed to change how they sound). |
 
 `godot.sh` runs the Godot build pinned in `GODOT_VERSION`. On first use it downloads that build for your machine
 (macOS or Linux), checks its sha256 against the pin, and unpacks it into `~/.cache/getaway-godot`. That folder is
@@ -142,11 +143,11 @@ must set `physics_interpolation_mode` to off, and should read what it follows wi
 
 ## Assets
 
-Textures, the sky and the character model are not in git. `assets.lock.json` pins each one by URL and sha256, and
+Textures, the sky, the character model and the recorded sounds are not in git. `assets.lock.json` pins each one by URL and sha256, and
 `ASSETS.md` lists its source and license (all CC0 so far). To get them:
 
 ```sh
-games/getaway/tools/fetch_assets.sh   # about 140 MB of downloads, 260 MB on disk, into games/getaway/assets_cache/
+games/getaway/tools/fetch_assets.sh   # about 155 MB of downloads, 290 MB on disk, into games/getaway/assets_cache/
 games/getaway/tools/test.sh           # imports them into Godot, then runs the tests (opening the editor imports too)
 ```
 
@@ -158,7 +159,8 @@ material, or a plain grey one with one warning for each missing id. `AssetLib.te
 fetched texture file (the night sky), or null with one warning, and the night then draws a plain dark sky.
 `AssetLib.scene(id)` returns a fetched model (the people), or null with one warning, and people are then plain
 figures made of shapes.
-`AssetLib.has(id)` says whether an asset has been fetched.
+`AssetLib.audio(id, file)` returns one fetched sound, or null with one warning for each asset that is missing, and
+that sound is then simply not played. `AssetLib.has(id)` says whether an asset has been fetched.
 
 Fetched textures are imported with mipmaps and VRAM compression: the `[importer_defaults]` in `project.godot`.
 Without mipmaps a tiled wall or road shimmers and shows moiré patterns at a distance. Godot keeps each file's
@@ -225,6 +227,40 @@ is read from.
 The textures in `assets/fx/` are drawn by `tools/gen_fx_textures.gd` from seeded noise and committed, so effects
 need no download.
 
+## Sound
+
+`Audio` (`src/audio/audio.gd`) puts sound in the world, the way `Fx` puts particles there. The world scene holds
+one `Audio` node and hooks gameplay to it:
+
+```gdscript
+audio.watch_weapon(weapon, muzzle_node)   # the gun's own shot at the muzzle; the suppressed shot with a suppressor fitted
+audio.watch_throwable(throwable)          # the blast of a frag, flashbang or concussion grenade, on detonated
+audio.watch_dispatcher(dispatcher)        # sirens through a pursuit and a search; a radio call at each change
+var engine := audio.attach_car(car)       # engine and tyres, following the car by themselves
+engine.running = false                    # for a parked car nobody is driving
+audio.attach_siren(police_car)            # wails while audio.sirens_on is true
+audio.set_rain(true)                      # the rain loop; 12 dB lower while the camera has a roof over it
+audio.bark(guard.global_position)         # a guard's wordless grunt
+```
+
+- **Buses.** `default_bus_layout.tres`: Master (with a limiter), and SFX, Engines, Ambience, Radio and Music
+  feeding it. Music is empty for now. Every sound scene in `scenes/audio/` plays on one of them, and sets how far
+  its sound carries.
+- **Engines.** `EngineSound` (`src/audio/engine_sound.gd`) crossfades an idle loop into a rev loop and speeds
+  both up with the revs. Cars have no gearbox, so the revs are made up from the car's speed over five gears
+  (`EngineSound.revs_for`). The tyres squeal from `Car.tyre_slide_speed()`. A stalled engine is silent.
+- **Gunfire.** Each gun has its own shot (`Audio.SOUNDS`, keyed `shot_<weapon id>`). A shot carries in proportion
+  to the gun's `noise_m`, so a suppressed gun is heard about a third as far as well as sounding different.
+- **Police.** The sirens and the radio are synthesised: the radio is static and beeps, with no voice. Nothing is
+  recorded from real police.
+- **Guards.** `bark()` plays one of six grunts. No words.
+- **Voices.** One-off sounds are capped at 32 at once on High and 12 on Low (`Audio.VOICE_LIMITS`); one more stops
+  the oldest. `Audio.settings` is where the preset is read from.
+- **Where the sounds come from.** Shots, blasts, rain and grunts are fetched CC0 recordings (`ASSETS.md`). Without
+  them the game is silent where they would play; it logs one warning for each missing asset and no error. Engine,
+  tyre, siren and radio sounds are made by `tools/gen_audio.gd` from oscillators and seeded noise and committed in
+  `assets/audio/`, so they need no download.
+
 ## Tests
 
 Tests use [GUT](https://github.com/bitwes/Gut) 9.7.1, vendored unchanged in `addons/gut/` (MIT, see
@@ -239,6 +275,18 @@ games/getaway/tools/test.sh -gunit_test_name=jolt  # tests whose name contains "
 A test file that fails to parse, or a run that matches no test, fails the run. GUT on its own would pass both.
 
 Tests that need fetched assets are reported as pending when `assets_cache/` is missing; everything else runs.
+
+`test/scenario/bot_escapes.gd` is a tuning tool, not a test, and the default run leaves it out by its file name.
+It runs seeded bot escapes from the dock office through the real district, with the police and traffic running,
+by four routes (tunnel, garage, narrow alley, blending into traffic), and writes one row for each to the
+git-ignored `build/tuning/escapes.csv`: whether and how fast the police were lost, whether the car was caught,
+how many units were out, and the heat.
+
+```sh
+games/getaway/tools/test.sh -gprefix=bot_                      # 20 runs a route; takes a good while
+ESCAPE_RUNS=3 games/getaway/tools/test.sh -gprefix=bot_        # a quick look
+ESCAPE_ONLY=tunnel ESCAPE_TRACE=1 ESCAPE_RUNS=1 games/getaway/tools/test.sh -gprefix=bot_   # watch one run
+```
 
 `games/getaway/tools/fetch_assets.test.sh` tests the fetch script itself. It uses small local files and needs no
 network.
@@ -259,6 +307,8 @@ ASSETS.md         every outside asset, with source and license
 game.yaml         studio metadata (engine: godot)
 scenes/           scenes, saved as text (.tscn)
 assets/fx/        particle textures, drawn by tools/gen_fx_textures.gd
+assets/audio/     synthesised sounds, made by tools/gen_audio.gd
+default_bus_layout.tres  the audio buses
 src/core/         code shared by the whole game (AssetLib, Humanoid)
 src/combat/       guns, bullets, cover, health, throwables, what a hit does (HitDispatch), and the guards and
                   police on foot (EnemyAI, with EnemyGun, CoverFinder and FootRoute)
@@ -266,9 +316,10 @@ src/city/         the Harbor district: road graph, seeded generator, building ki
 src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
 src/demo/         the demo driver the recorder plays
 src/fx/           the particle effect spawner
+src/audio/        the sound player and the engine sound
 src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
-tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, gen_fx_textures.gd
+tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, gen_fx_textures.gd, gen_audio.gd
 addons/gut/       the test framework (vendored)
 ```
 

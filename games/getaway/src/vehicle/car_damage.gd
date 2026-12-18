@@ -29,6 +29,9 @@ const TOP_SPEED_FRONT_SHARE := 0.5
 const STALL_FRONT := 0.95
 const STALL_MEAN := 0.85
 
+## The share of its grip a flat tyre keeps.
+const FLAT_TYRE_GRIP := 0.3
+
 ## Cash to repair a panel or a wheel from wrecked to new. Part damage costs its share.
 const REPAIR_PANEL := 4000.0
 const REPAIR_WHEEL := 6000.0
@@ -41,6 +44,8 @@ const _WHEEL_PANELS: Array[Array] = [["front", "left"], ["front", "right"], ["re
 var panels := {"front": 0.0, "rear": 0.0, "left": 0.0, "right": 0.0}
 ## Front left, front right, rear left, rear right: the order of Car's wheels.
 var wheels: Array[float] = [0.0, 0.0, 0.0, 0.0]
+## Which tyres are flat, in the order of `wheels`.
+var flat: Array[bool] = [false, false, false, false]
 
 
 ## Takes a hit of `impulse` newton-seconds. `local_dir` points from the middle of the car toward where the
@@ -65,6 +70,19 @@ func apply_impact(local_dir: Vector3, impulse: float) -> void:
 	for i in WHEEL_COUNT:
 		var share: float = shares[_WHEEL_PANELS[i][0]] + shares[_WHEEL_PANELS[i][1]]
 		wheels[i] = minf(wheels[i] + WHEEL_SHARE * share * amount, 1.0)
+
+
+## Lets the air out of one tyre, as a spike strip does: the wheel is wrecked and its tyre is flat.
+func deflate(wheel: int) -> void:
+	if wheel < 0 or wheel >= WHEEL_COUNT:
+		return
+	wheels[wheel] = 1.0
+	flat[wheel] = true
+
+
+## What one tyre keeps of its grip, on top of handling_mult(): FLAT_TYRE_GRIP when it is flat, else all of it.
+func tyre_grip_mult(wheel: int) -> float:
+	return FLAT_TYRE_GRIP if flat[wheel] else 1.0
 
 
 ## What is left of the tyres' grip: 1.0 as new, down to 0.5 when everything is wrecked. Bent wheels cost
@@ -96,7 +114,7 @@ func repair_cost() -> int:
 
 ## The damage as plain data for the save file.
 func to_dict() -> Dictionary:
-	return {"panels": panels.duplicate(), "wheels": wheels.duplicate()}
+	return {"panels": panels.duplicate(), "wheels": wheels.duplicate(), "flat": flat.duplicate()}
 
 
 ## The damage saved by to_dict(). The save file gives every number back as a float and may have been edited,
@@ -111,6 +129,10 @@ static func from_dict(d: Dictionary) -> CarDamage:
 	if saved_wheels is Array:
 		for i in mini(saved_wheels.size(), WHEEL_COUNT):
 			damage.wheels[i] = _level(saved_wheels[i])
+	var saved_flat: Variant = d.get("flat")
+	if saved_flat is Array:
+		for i in mini(saved_flat.size(), WHEEL_COUNT):
+			damage.flat[i] = saved_flat[i] is bool and saved_flat[i]
 	return damage
 
 
