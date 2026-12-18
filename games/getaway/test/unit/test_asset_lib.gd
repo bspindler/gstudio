@@ -65,3 +65,34 @@ func test_fetched_metal_uses_its_metalness_map():
 	var concrete := AssetLib.material("concrete") as StandardMaterial3D
 	assert_null(concrete.metallic_texture, "concrete ships none")
 	assert_eq(concrete.metallic, 0.0)
+
+
+func test_missing_texture_is_null_and_warns_once():
+	assert_null(AssetLib.texture("no_such_sky", "_HDR.exr"), "an unknown id gives no texture")
+	assert_push_warning("no_such_sky", "the first request warns and names the id")
+	assert_null(AssetLib.texture("no_such_sky", "_HDR.exr"))
+	assert_eq(get_errors().size(), 1, "the second request does not warn again")
+
+
+func test_fetched_sky_texture_loads():
+	if not _cache_is_fetched():
+		pending("assets_cache/ is missing; run tools/fetch_assets.sh to cover this test")
+		return
+	var sky := AssetLib.texture("night_sky", "_HDR.exr")
+	assert_not_null(sky, "the night sky's EXR")
+	assert_same(AssetLib.texture("night_sky", "_HDR.exr"), sky, "it is cached")
+	assert_push_warning_count(0)
+
+
+# Without mipmaps a tiled texture shimmers and makes moire patterns at a distance, and the anisotropic
+# filter has nothing to work with.
+func test_fetched_textures_have_mipmaps_and_are_filtered_with_them():
+	if not _cache_is_fetched():
+		pending("assets_cache/ is missing; run tools/fetch_assets.sh to cover this test")
+		return
+	for id in MATERIAL_IDS:
+		var material := AssetLib.material(id) as StandardMaterial3D
+		assert_eq(material.texture_filter, BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC, id)
+		for texture: Texture2D in [material.albedo_texture, material.normal_texture, material.roughness_texture]:
+			assert_true(texture.get_image().has_mipmaps(), "%s: %s has mipmaps" % [id, texture.resource_path.get_file()])
+	assert_true(AssetLib.texture("night_sky", "_HDR.exr").get_image().has_mipmaps(), "the night sky has mipmaps")

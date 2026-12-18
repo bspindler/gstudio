@@ -1,0 +1,70 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/look/night_rain.gd" id="1_night"]
+[ext_resource type="PackedScene" path="res://scenes/fx/rain.tscn" id="2_rain"]
+
+[sub_resource type="ProceduralSkyMaterial" id="plain_sky"]
+sky_top_color = Color(0.012, 0.015, 0.025, 1)
+sky_horizon_color = Color(0.05, 0.055, 0.07, 1)
+ground_bottom_color = Color(0.01, 0.01, 0.012, 1)
+ground_horizon_color = Color(0.05, 0.055, 0.07, 1)
+sun_angle_max = 0.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("plain_sky")
+
+[sub_resource type="Environment" id="night"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_color = Color(0.45, 0.55, 0.8, 1)
+ambient_light_sky_contribution = 0.6
+ambient_light_energy = 0.12
+tonemap_mode = 4
+tonemap_exposure = 1.0
+tonemap_white = 6.0
+ssr_max_steps = 96
+ssr_fade_in = 0.1
+ssr_fade_out = 3.0
+ssr_depth_tolerance = 0.6
+ssao_radius = 1.5
+ssao_intensity = 2.0
+sdfgi_use_occlusion = true
+sdfgi_min_cell_size = 0.4
+sdfgi_energy = 1.0
+glow_enabled = true
+glow_intensity = 0.9
+glow_strength = 1.0
+glow_bloom = 0.04
+glow_blend_mode = 1
+glow_hdr_threshold = 1.0
+fog_enabled = true
+fog_light_color = Color(0.13, 0.13, 0.16, 1)
+fog_density = 0.004
+fog_sky_affect = 0.92
+volumetric_fog_density = 0.022
+volumetric_fog_albedo = Color(0.8, 0.86, 0.95, 1)
+volumetric_fog_emission = Color(0.05, 0.06, 0.09, 1)
+volumetric_fog_emission_energy = 0.12
+volumetric_fog_anisotropy = 0.6
+volumetric_fog_length = 140.0
+volumetric_fog_ambient_inject = 0.4
+volumetric_fog_sky_affect = 0.8
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 1.05
+
+[node name="NightRain" type="Node3D"]
+script = ExtResource("1_night")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("night")
+
+[node name="Moon" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, 0.469846, -0.32899, 0, 0.573576, 0.819152, 0.573576, -0.67101, 0.469846, 0, 0, 0)
+light_color = Color(0.6, 0.7, 0.95, 1)
+light_energy = 0.06
+light_volumetric_fog_energy = 0.4
+directional_shadow_max_distance = 160.0
+
+[node name="Rain" parent="." instance=ExtResource("2_rain")]
