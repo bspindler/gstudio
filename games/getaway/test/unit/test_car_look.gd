@@ -249,10 +249,14 @@ func test_traffic_gets_one_unshadowed_beam_that_reaches_less_far():
 	var viewport := get_viewport()
 	var msaa := viewport.msaa_3d
 	var atlas := viewport.positional_shadow_atlas_size
+	var scale := viewport.scaling_3d_scale
+	var upscaler := viewport.scaling_3d_mode
 	LookPresets.apply(env, viewport, "High")
 	assert_false(look.headlights[0].shadow_enabled, "High does not shadow a lamp taken out of the preset's hands")
 	viewport.msaa_3d = msaa
 	viewport.positional_shadow_atlas_size = atlas
+	viewport.scaling_3d_scale = scale
+	viewport.scaling_3d_mode = upscaler
 	# Switching the lamps off and on keeps it at one beam.
 	look.headlights_on = false
 	look.headlights_on = true
@@ -288,6 +292,8 @@ func test_head_lamps_cast_shadows_only_on_high():
 	var viewport := get_viewport()
 	var msaa := viewport.msaa_3d
 	var atlas := viewport.positional_shadow_atlas_size
+	var scale := viewport.scaling_3d_scale
+	var upscaler := viewport.scaling_3d_mode
 	LookPresets.apply(env, viewport, "High")
 	for lamp in look.headlights:
 		assert_true(lamp.shadow_enabled, "High")
@@ -298,6 +304,8 @@ func test_head_lamps_cast_shadows_only_on_high():
 	assert_false(LookPresets.headlight_shadows("Low"))
 	viewport.msaa_3d = msaa
 	viewport.positional_shadow_atlas_size = atlas
+	viewport.scaling_3d_scale = scale
+	viewport.scaling_3d_mode = upscaler
 
 
 func test_the_tail_lamps_brighten_on_the_brake():

@@ -108,3 +108,8 @@ func test_high_at_full_size_gets_its_multisampling_back():
 	assert_eq(viewport.scaling_3d_scale, 1.0)
 	assert_eq(viewport.scaling_3d_mode, Viewport.SCALING_3D_MODE_BILINEAR)
 	assert_eq(viewport.msaa_3d, Viewport.MSAA_2X)
+
+
+func test_only_high_takes_the_cheaper_shadow_filter():
+	assert_eq(LookPresets.shadow_filter("High"), RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+	assert_eq(LookPresets.shadow_filter("Low"), RenderingServer.SHADOW_QUALITY_SOFT_LOW, "as the engine has it")

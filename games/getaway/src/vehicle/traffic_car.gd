@@ -329,10 +329,11 @@ func _follow_line(delta: float) -> void:
 	var road_speed := _speed_for_the_road(_far_speed)
 	var wanted := minf(road_speed, _far_gap_speed)
 	_far_speed = move_toward(_far_speed, wanted, (FAR_ACCEL if wanted > _far_speed else HARD_DECEL) * delta)
-	# Held up by something that is not a red light, as _is_backing_up counts it for a car on its wheels.
+	# Stuck is wanting to move and getting nowhere. Waiting at a red light or behind another car is neither,
+	# which is how _is_backing_up counts it for a car on its wheels.
 	if _far_speed > 2.0:
 		_stuck_for = 0.0
-	elif road_speed > 1.0:
+	elif wanted > 1.0:
 		_stuck_for += delta
 
 	var here := _point_ahead(_far_speed * delta)

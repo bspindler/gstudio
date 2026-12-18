@@ -225,6 +225,8 @@ func _build_figure() -> Node3D:
 	var body := MeshInstance3D.new()
 	body.name = "Body"
 	body.mesh = capsule
+	# It moves, so it is left out of the scene the global illumination is worked out from.
+	body.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	body.position = Vector3.UP * PlayerState.BODY_HEIGHT * 0.5
 	figure.add_child(body)
 	return figure

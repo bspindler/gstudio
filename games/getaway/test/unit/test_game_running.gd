@@ -108,6 +108,8 @@ func test_every_traffic_car_is_dressed_once():
 func test_only_the_players_head_lamps_follow_the_preset():
 	var msaa := get_viewport().msaa_3d
 	var atlas := get_viewport().positional_shadow_atlas_size
+	var scale := get_viewport().scaling_3d_scale
+	var upscaler := get_viewport().scaling_3d_mode
 	var was := game.night.preset
 	game.set_preset("High")
 	for lamp in game.player.car.get_node("Look").headlights:
@@ -120,6 +122,8 @@ func test_only_the_players_head_lamps_follow_the_preset():
 	game.set_preset(was)
 	get_viewport().msaa_3d = msaa
 	get_viewport().positional_shadow_atlas_size = atlas
+	get_viewport().scaling_3d_scale = scale
+	get_viewport().scaling_3d_mode = upscaler
 
 
 func test_a_shot_from_a_watched_weapon_panics_the_traffic_near_it():
@@ -154,6 +158,8 @@ func test_a_shot_from_a_watched_weapon_panics_the_traffic_near_it():
 func test_a_new_preset_reaches_the_traffic():
 	var msaa := get_viewport().msaa_3d
 	var atlas := get_viewport().positional_shadow_atlas_size
+	var scale := get_viewport().scaling_3d_scale
+	var upscaler := get_viewport().scaling_3d_mode
 	var was := game.night.preset
 	game.set_preset("Low")
 	assert_eq(game.traffic._car_target, TrafficSpawner.CAR_COUNT.Low)
@@ -162,6 +168,8 @@ func test_a_new_preset_reaches_the_traffic():
 	game.set_preset(was)
 	get_viewport().msaa_3d = msaa
 	get_viewport().positional_shadow_atlas_size = atlas
+	get_viewport().scaling_3d_scale = scale
+	get_viewport().scaling_3d_mode = upscaler
 
 
 func test_on_foot_the_traffic_is_kept_round_the_players_body():

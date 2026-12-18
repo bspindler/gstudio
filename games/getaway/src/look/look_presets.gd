@@ -17,6 +17,9 @@ const HEADLIGHT_GROUP := &"look_headlights"
 ## The preset an unknown name falls back to.
 const FALLBACK := "Low"
 
+# How many slices deep the volumetric fog's grid is: the engine's usual.
+const _FOG_VOLUME_DEPTH := 64
+
 const _PRESETS := {
 	"High": {
 		"volumetric_fog": true,
@@ -40,6 +43,17 @@ const _PRESETS := {
 		],
 		"msaa": Viewport.MSAA_2X,
 		"render_scale": 0.67,
+		# The global illumination is drawn at half size and takes 16 frames to catch up with a light that
+		# moves, and lamp shadows are filtered one step below the engine's usual: together about 1.5 ms.
+		"gi_half_size": true,
+		"gi_light_update": RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_16_FRAMES,
+		"shadow_filter": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+		# A coarser grid for the volumetric fog, plainer smoothing of the glow as it is scaled up, and
+		# ambient occlusion one step down: about 0.4 ms more, with no change that shows in a still.
+		"fog_volume_size": 48,
+		"glow_bicubic": false,
+		"ssao_quality": RenderingServer.ENV_SSAO_QUALITY_LOW,
+		"ssao_blur_passes": 1,
 		"anisotropy": Viewport.ANISOTROPY_16X,
 		"light_fade_begin_m": 420.0,
 		# The volumetric fog carries the haze near the camera; the depth fog only greys the distance.
@@ -64,6 +78,14 @@ const _PRESETS := {
 		],
 		"msaa": Viewport.MSAA_DISABLED,
 		"render_scale": 1.0,
+		# Low has no global illumination; these are the engine's usual values.
+		"gi_half_size": false,
+		"gi_light_update": RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES,
+		"shadow_filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		"fog_volume_size": 64,
+		"glow_bicubic": true,
+		"ssao_quality": RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		"ssao_blur_passes": 2,
 		"anisotropy": Viewport.ANISOTROPY_4X,
 		"light_fade_begin_m": 140.0,
 		"depth_fog_density": 0.014,
@@ -85,6 +107,14 @@ static func apply(env: Environment, viewport: Viewport, preset: String, render_s
 	env.ssr_enabled = look.ssr
 	env.sdfgi_enabled = look.gi
 	env.ssao_enabled = look.ssao
+
+	# These belong to the renderer and not to a viewport: one setting for the whole game.
+	RenderingServer.environment_set_volumetric_fog_volume_size(look.fog_volume_size, _FOG_VOLUME_DEPTH)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(look.glow_bicubic)
+	RenderingServer.environment_set_ssao_quality(look.ssao_quality, true, 0.5, look.ssao_blur_passes, 50.0, 300.0)
+	RenderingServer.gi_set_use_half_resolution(look.gi_half_size)
+	RenderingServer.environment_set_sdfgi_frames_to_update_light(look.gi_light_update)
+	RenderingServer.positional_soft_shadow_filter_set_quality(look.shadow_filter)
 
 	viewport.positional_shadow_atlas_size = look.shadow_atlas_size
 	for quad in 4:
@@ -136,6 +166,11 @@ static func light_fade_begin_m(preset: String) -> float:
 ## Whether car head lamps cast shadows under a preset. A car made after apply() asks this for itself.
 static func headlight_shadows(preset: String) -> bool:
 	return _look(preset, false).headlight_shadows
+
+
+## How lamp shadows are filtered under a preset.
+static func shadow_filter(preset: String) -> RenderingServer.ShadowQuality:
+	return _look(preset, false).shadow_filter
 
 
 ## Whether the moon casts shadows under a preset.

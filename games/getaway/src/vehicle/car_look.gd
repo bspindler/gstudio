@@ -174,6 +174,8 @@ func _build_body() -> void:
 	var body := MeshInstance3D.new()
 	body.name = "Body"
 	body.mesh = _body_meshes[key]
+	# A car moves, so it is no part of the still scene the global illumination is worked out from.
+	body.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	# The mesh is shared and painted the default colour; this car's colour goes over it.
 	for surface in body.mesh.get_surface_count():
 		if body.mesh.surface_get_material(surface) == _paint_material(DEFAULT_PAINT):
@@ -216,11 +218,13 @@ func _build_wheels() -> void:
 			var instance := MeshInstance3D.new()
 			instance.name = part[0]
 			instance.mesh = part[1]
+			instance.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 			instance.basis = on_axle
 			spin.add_child(instance)
 		var face := MeshInstance3D.new()
 		face.name = "Spokes"
 		face.mesh = spoke_mesh
+		face.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		face.position = Vector3(outer * (width * 0.5 + 0.004), 0.0, 0.0)
 		spin.add_child(face)
 
@@ -305,6 +309,7 @@ func _add_lens(lens_name: String, at: Vector3, size: Vector2, material: Material
 	var lens := MeshInstance3D.new()
 	lens.name = lens_name
 	lens.mesh = box
+	lens.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	lens.position = at
 	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(lens)

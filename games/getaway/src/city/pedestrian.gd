@@ -125,6 +125,8 @@ func _ready() -> void:
 	var figure := MeshInstance3D.new()
 	figure.name = "Figure"
 	figure.mesh = _figure
+	# It moves, so it is left out of the scene the global illumination is worked out from.
+	figure.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	figure.position.y = HEIGHT * 0.5
 	figure.material_override = _rng.pick(_coat_materials) if _rng != null else _coat_materials[0]
 	_frame.add_child(figure)

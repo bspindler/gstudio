@@ -1031,7 +1031,32 @@ func test_a_far_car_stops_behind_a_stopped_car():
 	var gap := car.global_position.z - parked.global_position.z - car.spec.length
 	assert_between(gap, 0.5, 8.0, "a few metres behind, not through it")
 	assert_lt(absf(parked.global_position.z - 210.0), 0.5, "the parked car was not shunted")
-	assert_gt(car.seconds_stuck(), 3.0, "and it knows it is held up")
+	assert_lt(car.seconds_stuck(), 3.0, "waiting behind a car is not being stuck, as for a car on its wheels")
+
+
+func test_a_far_car_queued_at_a_red_is_not_counted_as_stuck():
+	var graph := _crossroads()
+	var first := _traffic_car(graph, 1, 0, 125.0)
+	first.drive(PackedInt32Array([1, 0, 2]))
+	var second := _traffic_car(graph, 1, 0, 112.0)
+	second.drive(PackedInt32Array([1, 0, 2]))
+	var red_at := _time_when_red_for(graph, 0, 1, 26.0)
+	clock.advance(red_at)
+	await _ticks(2)
+	first.set_far(true)
+	second.set_far(true)
+	var longest_stuck := 0.0
+	var stood_for := 0.0
+	for tick in roundi(30.0 * TICKS_PER_SECOND):
+		var was := second.global_position
+		await _ticks(1)
+		longest_stuck = maxf(longest_stuck, second.seconds_stuck())
+		if second.global_position.distance_to(was) < 0.001:
+			stood_for += STEP
+	assert_gt(stood_for, 15.0, "it waited in the queue for most of the red")
+	assert_gt(second.global_position.z, first.global_position.z + first.spec.length, "behind the first car")
+	assert_lt(longest_stuck, 3.0, "a spawner that takes stuck cars away leaves the queue alone")
+	assert_lt(longest_stuck, TrafficSpawner.STUCK_SECONDS)
 
 
 func test_a_far_car_comes_back_onto_its_wheels_at_speed():

@@ -258,6 +258,9 @@ func _build_lamps() -> void:
 	_lamps.name = "Lamps"
 	_lamps.multimesh = all
 	_lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The lamps change colour all the time, so they are no part of the still scene the global illumination
+	# is worked out from.
+	_lamps.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	add_child(_lamps)
 
 

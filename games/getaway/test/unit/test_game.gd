@@ -113,6 +113,8 @@ func test_switching_the_preset_reaches_the_look_the_effects_and_the_head_lamps()
 	var was := game.night.preset
 	var msaa := get_viewport().msaa_3d
 	var atlas := get_viewport().positional_shadow_atlas_size
+	var scale := get_viewport().scaling_3d_scale
+	var upscaler := get_viewport().scaling_3d_mode
 	var look: CarLook = game.player.car.get_node("Look")
 	game.set_preset("Low")
 	assert_eq(game.night.preset, "Low")
@@ -124,6 +126,8 @@ func test_switching_the_preset_reaches_the_look_the_effects_and_the_head_lamps()
 	game.set_preset(was)
 	get_viewport().msaa_3d = msaa
 	get_viewport().positional_shadow_atlas_size = atlas
+	get_viewport().scaling_3d_scale = scale
+	get_viewport().scaling_3d_mode = upscaler
 
 
 func test_the_render_scale_is_applied_and_kept_for_the_next_run():

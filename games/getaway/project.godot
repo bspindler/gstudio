@@ -130,6 +130,3 @@ common/physics_interpolation=true
 [rendering]
 
 renderer/rendering_method="forward_plus"
-global_illumination/gi/use_half_resolution=true
-global_illumination/sdfgi/frames_to_update_lights=4
-lights_and_shadows/positional_shadow/soft_shadow_filter_quality=1

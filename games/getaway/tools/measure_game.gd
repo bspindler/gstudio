@@ -22,6 +22,8 @@ extends SceneTree
 ## What it prints, each as mean / 99th percentile / worst, in milliseconds:
 ##   frame            from one drawn frame to the next
 ##   frame spread     the share of frames in each 2 ms band
+##   frames over 25 ms  each one with the second it came at, listed among the traffic cars and people made
+##                    and taken away, to see what a slow frame follows
 ##   render, CPU      the renderer's own work on the processor for the frame: culling and draw calls
 ##                    (the engine's own figure for the graphics card's time reads zero on Metal, so what a
 ##                    part of the look costs there is found by running with and `without` it)
@@ -34,6 +36,8 @@ extends SceneTree
 const CRUISE_KMH := 45.0
 const CORNER_KMH := 18.0
 const AHEAD_M := 7.0
+## A frame longer than this is listed by itself, with what else was going on.
+const SLOW_FRAME_MS := 25.0
 
 
 class Probe:
@@ -65,6 +69,8 @@ var _car_counts := PackedInt32Array()
 var _far_counts := PackedInt32Array()
 var _still_done := false
 var _skip_frame := false
+var _events := PackedStringArray()
+var _last_nodes := 0
 var _parked := false
 var _travelled := 0.0
 var _was_at := Vector3.INF
@@ -89,7 +95,18 @@ func _process(delta: float) -> bool:
 	if _skip_frame:
 		_skip_frame = false
 	elif _elapsed > _options.warmup:
-		_frame_ms.append((now - _last_usec) / 1000.0)
+		var frame_ms := (now - _last_usec) / 1000.0
+		_frame_ms.append(frame_ms)
+		var nodes := root.get_tree().get_node_count()
+		if frame_ms > SLOW_FRAME_MS and _events.size() < 200:
+			_events.append("    at %6.2f s  %6.1f ms   nodes %+d   process %.1f ms   physics %.1f ms   objects drawn %d   at (%.0f, %.0f)" % [
+				_elapsed, frame_ms, nodes - _last_nodes,
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+				_game.player.car.global_position.x, _game.player.car.global_position.z,
+			])
+		_last_nodes = nodes
 		_render_cpu_ms.append(RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu())
 		var tick := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 		if tick != _last_tick_monitor:
@@ -132,6 +149,8 @@ func _start() -> void:
 		))
 		_parked = true
 	_strip()
+	if not _game.harbor.is_navmesh_baked():
+		_game.harbor.navmesh_baked.connect(func() -> void: _events.append("    at %6.2f s  the navigation mesh landed" % _elapsed))
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var look: CarLook = _game.player.car.get_node("Look")
 	if _options.lamps == "unshadowed":
@@ -141,6 +160,12 @@ func _start() -> void:
 	# The autopilot drives; the keyboard is not read.
 	_game.player.controls_enabled = false
 	if _game.traffic != null:
+		_game.traffic.car_spawned.connect(func(_car: Car) -> void:
+			if _elapsed > _options.warmup:
+				_events.append("    at %6.2f s  a traffic car was made" % _elapsed))
+		_game.traffic.child_exiting_tree.connect(func(node: Node) -> void:
+			if _elapsed > _options.warmup:
+				_events.append("    at %6.2f s  %s left" % [_elapsed, node.name]))
 		var before := Probe.new()
 		before.mark = func() -> void: _tick_started = Time.get_ticks_usec()
 		_game.add_child(before)
@@ -252,6 +277,10 @@ func _report() -> void:
 			shares.append("%d-%d ms: %.1f%%" % [bucket * 2, bucket * 2 + 2, 100.0 * spread[bucket] / _frame_ms.size()])
 	print("  frame spread     %s" % ", ".join(shares))
 	print("  render, CPU      %s" % _summary(_render_cpu_ms))
+	if not _events.is_empty():
+		print("  frames over %.0f ms, among what happened:" % SLOW_FRAME_MS)
+		for line in _events:
+			print(line)
 	if not _traffic_ms.is_empty():
 		print("  traffic scripts  %s" % _summary(_traffic_ms))
 	print("  physics tick     %s   (worst tick of each second)" % _summary(_tick_ms))
