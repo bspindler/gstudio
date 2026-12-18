@@ -10,15 +10,18 @@ extends CharacterBody3D
 ##   alert       suspicion reached ALERT_AT. The gun comes up, and ALARM_DELAY_S later the alarm is raised:
 ##               Dispatcher.report_sighting(), every enemy within ALARM_HEARD_M joins the fight, and so does
 ##               this one. Only going down in those seconds stops the alarm.
-##   combat      fighting. The first into the fight suppresses: it gets behind cover it can see the player
-##               from (Cover, the player's own cover rules) and fires from there. The second flanks: it
-##               runs round to the player's side, along the navigation mesh, and fights from there. The
-##               rest alternate the same way.
+##   combat      fighting. The first into the fight suppresses: it gets behind cover it has a shot at the
+##               player from (CoverFinder, with the player's own Cover rules) and fires from there. The
+##               second flanks: it runs round to the player's side, along the navigation mesh, and fights
+##               from there. The rest alternate the same way. A fight is the enemies within ENGAGEMENT_M
+##               of one another. One that has not seen the player for HUNT_AFTER_S hunts: it walks to a
+##               place of its own round where they were last seen, and holds there, or where it sticks.
 ##   blinded     by a flash: blind(seconds). It sees nothing and does not shoot.
 ##   stunned     by a concussion blast: stun(seconds). It also cannot move.
 ##   down        out of hit points. The body stays where it fell; nothing is freed.
 ## Smoke between it and the player hides the player (Sight), so suspicion stops rising and a fighter holds
-## its fire once the player has been out of sight for SUPPRESS_MEMORY_S.
+## its fire once the player has been out of sight for SUPPRESS_MEMORY_S. It never fires at a wall: a shot is
+## taken only when a round can get from the gun to the player, or to where they just were.
 ##
 ## Being shot, hearing a shot (hear_gunfire) and being flashed or stunned all make it alert at once. A police
 ## officer goes straight into the fight, and reports, on seeing a player the dispatcher already has a
@@ -38,6 +41,9 @@ signal alarm_raised(at: Vector3)
 signal gunfire(at: Vector3, noise_m: float)
 ## Emitted once, when it goes down. `source` is who or what did it.
 signal downed(source: Variant)
+## Emitted each time a hunt for the player ends with nothing: it got to where they were last seen, at `at`,
+## or as near as it could, and they are not there. It holds that place and looks round.
+signal lost_player(at: Vector3)
 
 ## The node group every EnemyAI is in.
 const GROUP := &"enemies"
@@ -62,8 +68,9 @@ const SIGHT_RANGE_M := 45.0
 const COMBAT_FOV_DEG := 200.0
 const COMBAT_SIGHT_RANGE_M := 60.0
 const EYE_HEIGHT := 1.6
-## Where on the player it aims, above their feet.
+## Where on the player it aims, above their feet: the chest, or the head when the chest is behind something.
 const CHEST_HEIGHT := 1.1
+const HEAD_HEIGHT := 1.55
 ## Where its gun is when it fires standing in the open, from the feet: up, to the right, and forward.
 const GUN_OFFSET := Vector3(0.2, 1.4, -0.5)
 
@@ -72,21 +79,19 @@ const RUN_SPEED := 4.2
 const ACCELERATION := 20.0
 const TURN_RATE := 10.0
 const GRAVITY := 20.0
-## A point on its route is reached within this distance.
-const ARRIVE_M := 0.6
-## A route is worked out again this often while it is followed, so it keeps up with a navigation mesh that
-## was still baking when it set off.
-const REROUTE_EVERY_S := 1.5
 const WORLD_MASK := 1
 
 ## It goes on firing at where the player was for this long after losing sight of them.
 const SUPPRESS_MEMORY_S := 2.0
 ## With the player out of sight this long, it leaves its place and goes to where it last saw them.
 const HUNT_AFTER_S := 5.0
-## Shots in a burst, and the shortest and longest pause between bursts.
-const BURST_SHOTS := 3
-const BURST_PAUSE_MIN_S := 0.6
-const BURST_PAUSE_MAX_S := 1.4
+## Hunters each go to a place of their own, this far out from where the player was last seen.
+const HUNT_SPREAD_M := 3.0
+## A hunter that has got no nearer its place, by HUNT_PROGRESS_M, in this long gives up and holds where it is.
+const HUNT_STALL_S := 4.0
+const HUNT_PROGRESS_M := 0.5
+## How fast it turns to look round while it holds, in radians a second.
+const LOOK_ROUND_RATE := 1.0
 ## How long it stays out of cover to fire, and stays down between.
 const PEEK_MIN_S := 1.5
 const PEEK_MAX_S := 2.5
@@ -98,19 +103,7 @@ const NO_SHOT_PATIENCE_S := 4.0
 const LOOK_FOR_COVER_EVERY_S := 3.0
 ## A move to cover or round a flank is given up after this long: something is in the way.
 const MOVE_PATIENCE_S := 12.0
-## How far a bullet flies.
-const RANGE_M := 300.0
-## It does not fire with something this close in front of the gun: that is its own cover, not the player's.
-const MUZZLE_CLEAR_M := 2.5
 
-## Cover is looked for along this many rays round it, out to COVER_SEARCH_M, and not nearer the player than
-## COVER_MIN_FROM_TARGET_M. Two enemies keep COVER_SPACING_M apart behind the same cover.
-const COVER_RAYS := 48
-const COVER_SEARCH_M := 12.0
-const COVER_MIN_FROM_TARGET_M := 5.0
-const COVER_SPACING_M := 1.2
-## The cover's face must be turned at least this far away from the player: the cosine of the angle.
-const COVER_FACING := 0.5
 ## How fast it moves to its place in cover and out to a peek, in m/s.
 const COVER_MOVE_SPEED := 6.0
 
@@ -121,6 +114,13 @@ const FLANK_NEAR_M := 15.0
 const FLANK_ANGLE_DEG := 60.0
 ## It flanks again when the player has moved this far from where they were flanked.
 const FLANK_AGAIN_M := 12.0
+
+## Enemies within this distance of one another are in one fight: they share out its parts, flank for each
+## other and spread out when they hunt.
+const ENGAGEMENT_M := 40.0
+## Enemies nearer each other than this step apart, at up to SEPARATION_SPEED m/s.
+const SEPARATION_M := 1.2
+const SEPARATION_SPEED := 2.0
 
 ## KIND_GUARD or KIND_POLICE.
 @export var kind: StringName = KIND_GUARD
@@ -133,7 +133,8 @@ const FLANK_AGAIN_M := 12.0
 
 var health := Health.new()
 var cover := Cover.new()
-var weapon: Weapon
+## Its gun: fires in bursts, reloads, and says whether it has a shot.
+var gun: EnemyGun
 ## Who it is against: the body it looks for and shoots at, and optionally the player's state, which says
 ## when they are in a car or down. Set both with watch().
 var target: Node3D
@@ -141,7 +142,10 @@ var player: PlayerState
 ## Told of sightings and of the alarm. Optional; set it with setup().
 var dispatcher: Dispatcher
 ## Shows muzzle flashes and impacts. Optional.
-var fx: Fx
+var fx: Fx:
+	set(value):
+		fx = value
+		gun.fx = value
 ## From 0 up to ALERT_AT.
 var suspicion := 0.0
 ## Its part in the fight: &"suppress" or &"flank", or &"" out of one.
@@ -158,8 +162,6 @@ var _clock: Clock
 var _own_clock := true
 var _rng: Rng
 var _sight: Sight
-var _ballistics: Ballistics
-var _fx_watching := false
 ## One of idle, suspicious, alert, combat: what state() gives when it is not blinded, stunned or down.
 var _awareness: StringName = &"idle"
 var _shown_state: StringName = &"idle"
@@ -177,10 +179,7 @@ var _order := -1
 ## What it is doing in the fight: &"" (deciding), to_cover, in_cover, open, flanking, hunt.
 var _plan: StringName = &""
 var _plan_for := 0.0
-var _path := PackedVector3Array()
-var _path_index := 0
-var _route_to := Vector3.INF
-var _route_age := 0.0
+var _route: FootRoute
 ## The place in cover it is heading for or holding. INF with none.
 var _cover_spot := Vector3.INF
 var _peek_left := 0.0
@@ -188,14 +187,17 @@ var _hide_left := 0.0
 var _no_shot_for := 0.0
 ## Where the player was when it last got round their flank. INF until it has.
 var _flanked_at := Vector3.INF
+## The hunt: its own place to go to, where the player was when that was chosen, the nearest it has got, how
+## long since it got nearer, and whether it has stopped to hold.
+var _hunt_point := Vector3.INF
+var _hunt_from := Vector3.INF
+var _hunt_nearest := INF
+var _hunt_stalled := 0.0
+var _holding := false
 var _look_round := 0.0
-var _burst_shots := 0
-var _burst_wait := 0.0
 ## What it wants this tick: a level velocity, and a way to face (zero: the way it is going).
 var _wish := Vector3.ZERO
 var _face := Vector3.ZERO
-## Where the last shot left from, pointing the way it went. Muzzle flashes ride on it.
-var _muzzle: Node3D
 
 @onready var _figure := get_node_or_null(^"Figure") as Humanoid
 @onready var _agent := get_node_or_null(^"Agent") as NavigationAgent3D
@@ -207,12 +209,8 @@ func _init() -> void:
 	set_meta(Ballistics.MATERIAL_META, Ballistics.FLESH)
 	_clock = Clock.new()
 	_rng = Rng.new(0x19e)
-	_muzzle = Node3D.new()
-	_muzzle.name = "Muzzle"
-	_muzzle.top_level = true
-	# Placed by hand at each shot, so not interpolated between physics ticks.
-	_muzzle.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_muzzle)
+	gun = EnemyGun.new(self)
+	gun.fired.connect(_on_gun_fired)
 
 
 func _ready() -> void:
@@ -221,7 +219,9 @@ func _ready() -> void:
 	health.down.connect(_on_down)
 	if weapon_spec == null:
 		weapon_spec = Dealer.weapon_spec(Dealer.START_WEAPONS[0])
-	weapon = Weapon.new(weapon_spec)
+	gun.weapon = Weapon.new(weapon_spec)
+	gun.aim_error = aim_error
+	_route = FootRoute.new(self, _agent)
 	if _sight == null:
 		_sight = Sight.new(_clock, get_world_3d())
 
@@ -257,6 +257,12 @@ func state() -> StringName:
 ## True while it is against a piece of cover, hidden behind it or leaning out to fire.
 func in_cover() -> bool:
 	return cover.active and _plan == &"in_cover"
+
+
+## True once a hunt has ended and it stands where it stopped, looking round: at its place near where the
+## player was last seen, or wherever it could get no nearer.
+func is_holding() -> bool:
+	return _plan == &"hunt" and _holding
 
 
 ## True when it can see the player now: in range and in view, with no wall and no smoke between, and not
@@ -336,11 +342,10 @@ func _physics_process(delta: float) -> void:
 		_clock.advance(delta)
 	if health.is_down():
 		return
-	# Also brings the magazine up to date when a reload has finished.
-	weapon.is_reloading(_clock)
+	gun.tick(_clock, delta)
+	_route.tick(delta)
 	_blind_left = maxf(_blind_left - delta, 0.0)
 	_stun_left = maxf(_stun_left - delta, 0.0)
-	_burst_wait = maxf(_burst_wait - delta, 0.0)
 
 	var seen := sees_target()
 	if seen:
@@ -457,26 +462,40 @@ func _enter_combat() -> void:
 	_assign_roles()
 
 
-# Shares out the parts among everyone in the fight, in the order they joined: suppress, flank, suppress...
+# Shares out the parts in every fight. A fight is the enemies near one another, and in each the parts go in
+# the order they joined: suppress, flank, suppress...
 func _assign_roles() -> void:
 	if not is_inside_tree():
 		return
-	var fighters: Array[EnemyAI] = []
 	for node in get_tree().get_nodes_in_group(GROUP):
 		var enemy := node as EnemyAI
-		if enemy != null and enemy._awareness == &"combat" and not enemy.health.is_down() and not enemy.is_queued_for_deletion():
-			fighters.append(enemy)
-	fighters.sort_custom(func(a: EnemyAI, b: EnemyAI) -> bool: return a._order < b._order)
-	for i in fighters.size():
-		var part: StringName = &"flank" if i % 2 == 1 else &"suppress"
-		if fighters[i].role != part:
-			fighters[i].role = part
-			fighters[i]._new_plan()
+		if enemy != null and enemy._is_fighting():
+			enemy._take_part()
+
+
+func _take_part() -> void:
+	var part: StringName = &"flank" if _fight_mates().find(self) % 2 == 1 else &"suppress"
+	if role != part:
+		role = part
+		_new_plan()
+
+
+func _is_fighting() -> bool:
+	return _awareness == &"combat" and not health.is_down() and not is_queued_for_deletion()
+
+
+# Everyone in this one's fight, itself included, in the order they joined: the fighters within ENGAGEMENT_M.
+func _fight_mates() -> Array[EnemyAI]:
+	var mates: Array[EnemyAI] = [self]
+	for other in _others():
+		if other._is_fighting() and other.global_position.distance_to(global_position) <= ENGAGEMENT_M:
+			mates.append(other)
+	mates.sort_custom(func(a: EnemyAI, b: EnemyAI) -> bool: return a._order < b._order)
+	return mates
 
 
 func _fight(seen: bool, delta: float) -> void:
 	_plan_for += delta
-	_route_age += delta
 	if _target_is_down():
 		# Nobody shoots a player who is down. It stands over the place, gun up.
 		_leave_cover()
@@ -504,7 +523,10 @@ func _fight(seen: bool, delta: float) -> void:
 func _set_plan(plan: StringName) -> void:
 	_plan = plan
 	_plan_for = 0.0
-	_route_to = Vector3.INF
+	if _route != null:
+		_route.forget()
+	_hunt_point = Vector3.INF
+	_holding = false
 
 
 # Drops what it was doing; the next tick of the fight decides afresh.
@@ -551,15 +573,15 @@ func _hold_cover(delta: float) -> void:
 		_face = _to_threat()
 		_peek_left -= delta
 		var fired := _fire_at_threat(cover.fire_origin())
-		if _peek_left <= 0.0 or weapon.ammo_in_mag <= 0 or (not fired and not _has_shot_from(cover.fire_origin())):
+		if _peek_left <= 0.0 or gun.is_empty() or (not fired and not _has_shot_from(cover.fire_origin())):
 			cover.hide()
 			_hide_left = lerpf(HIDE_MIN_S, HIDE_MAX_S, _rng.randf())
-			if weapon.ammo_in_mag <= 0:
+			if gun.is_empty():
 				_reload()
 		return
 	_hide_left -= delta
 	# With the player out of sight there is nothing to come out for; the hunt takes over in time.
-	if _hide_left > 0.0 or weapon.is_reloading(_clock) or _since_seen > SUPPRESS_MEMORY_S:
+	if _hide_left > 0.0 or gun.is_reloading(_clock) or _since_seen > SUPPRESS_MEMORY_S:
 		return
 	for way: int in [Cover.OVER, Cover.RIGHT, Cover.LEFT]:
 		if cover.peek(way) and _has_shot_from(cover.fire_origin()):
@@ -575,7 +597,7 @@ func _hold_cover(delta: float) -> void:
 func _fight_in_the_open() -> void:
 	_face = _to_threat()
 	_fire_at_threat(_gun_position())
-	if weapon.ammo_in_mag <= 0:
+	if gun.is_empty():
 		_reload()
 	if _plan_for > LOOK_FOR_COVER_EVERY_S:
 		_plan_for = 0.0
@@ -634,84 +656,72 @@ func _front() -> Vector3:
 	return sum / suppressors.size()
 
 
+# Those suppressing in this one's fight, other than itself.
 func _suppressors() -> Array[EnemyAI]:
 	var found: Array[EnemyAI] = []
-	for other in _others():
-		if other._awareness == &"combat" and other.role == &"suppress":
-			found.append(other)
+	for mate in _fight_mates():
+		if mate != self and mate.role == &"suppress":
+			found.append(mate)
 	return found
 
 
-# The player has not been seen for a while: it walks to where they last were, gun up, and looks round.
+# The player has not been seen for a while: it walks, gun up, to a place of its own near where they last
+# were, and holds there looking round. It holds too wherever it stops getting nearer: the place is up on a
+# roof, or behind something with no way round.
 func _hunt(seen: bool, delta: float) -> void:
 	if seen:
 		_new_plan()
 		return
-	if _follow(_last_seen, WALK_SPEED):
-		_look_round += delta
+	if _hunt_point == Vector3.INF or _level(_last_seen - _hunt_from).length() > 1.0:
+		# A new hunt, or word of the player somewhere else.
+		_hunt_from = _last_seen
+		_hunt_point = _own_hunt_point()
+		_hunt_nearest = INF
+		_hunt_stalled = 0.0
+		_holding = false
+	if _holding:
+		_look_round += LOOK_ROUND_RATE * delta
 		_face = Vector3.FORWARD.rotated(Vector3.UP, _look_round)
+		return
+	var left := _level(_hunt_point - global_position).length()
+	if left < _hunt_nearest - HUNT_PROGRESS_M:
+		_hunt_nearest = left
+		_hunt_stalled = 0.0
+	else:
+		_hunt_stalled += delta
+	if _follow(_hunt_point, WALK_SPEED) or _hunt_stalled > HUNT_STALL_S:
+		_wish = Vector3.ZERO
+		_holding = true
+		_look_round = rotation.y
+		lost_player.emit(_last_seen)
+
+
+# Where this one goes to look: alone, the place the player was last seen; with others in the fight, its own
+# point on a ring round that place, so no two hunters head for the same spot.
+func _own_hunt_point() -> Vector3:
+	var mates := _fight_mates()
+	if mates.size() < 2:
+		return _last_seen
+	var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * mates.find(self) / mates.size())
+	return _last_seen + way * HUNT_SPREAD_M
 
 
 # --- cover ---
 
 
-# The nearest place behind cover that hides it from where the player is and still gives it a shot at them:
-# the feet's place there, or Vector3.INF with none in reach. Rays out from the body find the faces it can
-# get behind, and Cover says what each one is like.
+# The nearest place behind cover that hides it from where the player is and still gives it a shot at them,
+# and that nobody else in the fight has: where to stand, or Vector3.INF with none in reach.
 func _find_cover() -> Vector3:
-	var space := _space()
-	var probe := global_position + Vector3.UP * Cover.PROBE_HEIGHT
-	var threat := _last_seen + Vector3.UP * CHEST_HEIGHT
-	var best := Vector3.INF
-	var best_cost := INF
-	var tried: Array[Vector3] = []
-	var trial := Cover.new()
-	for i in COVER_RAYS:
-		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / COVER_RAYS)
-		var query := PhysicsRayQueryParameters3D.create(probe, probe + way * COVER_SEARCH_M, Cover.MASK, [get_rid()])
-		var hit := space.intersect_ray(query)
-		if hit.is_empty() or absf(hit.normal.y) > 0.5:
-			continue
-		var face := _level(hit.normal).normalized()
-		var spot: Vector3 = hit.position + face * Cover.STAND_OFF
-		spot.y = global_position.y
-		if not _shields(face, spot) or _level(spot - _last_seen).length() < COVER_MIN_FROM_TARGET_M:
-			continue
-		if tried.any(func(other: Vector3) -> bool: return other.distance_to(spot) < COVER_SPACING_M * 0.5):
-			continue
-		tried.append(spot)
-		if _is_taken(spot) or not trial.snap(space, spot, [get_rid()]) or not _shields(trial.normal, trial.anchor):
-			continue
-		if not _can_fire_from(trial, threat):
-			continue
-		var cost := global_position.distance_to(trial.anchor)
-		if cost < best_cost:
-			best_cost = cost
-			best = trial.anchor
-	return best
+	var taken: Array[Vector3] = []
+	for other in _others():
+		if other._cover_spot != Vector3.INF:
+			taken.append(other._cover_spot)
+	return CoverFinder.find(_space(), global_position, _last_seen, [get_rid()], _has_shot_from, taken)
 
 
 # Whether cover with its face looking along `normal`, used from `spot`, is between there and the player.
 func _shields(normal: Vector3, spot: Vector3) -> bool:
-	var to_threat := _level(_last_seen - spot)
-	return to_threat.length() > 0.1 and (-normal).dot(to_threat.normalized()) >= COVER_FACING
-
-
-# Whether someone behind `at` has a shot at `threat` over the cover or round one of its ends.
-func _can_fire_from(at: Cover, threat: Vector3) -> bool:
-	for way: int in [Cover.OVER, Cover.RIGHT, Cover.LEFT]:
-		if at.peek(way) and _is_clear(at.fire_origin(), threat):
-			at.hide()
-			return true
-	at.hide()
-	return false
-
-
-func _is_taken(spot: Vector3) -> bool:
-	for other in _others():
-		if other._cover_spot != Vector3.INF and other._cover_spot.distance_to(spot) < COVER_SPACING_M:
-			return true
-	return false
+	return CoverFinder.shields(normal, spot, _last_seen)
 
 
 func _leave_cover() -> void:
@@ -723,86 +733,44 @@ func _leave_cover() -> void:
 # --- shooting ---
 
 
-# Fires at the player, or at where they last were, when the gun is ready and the burst allows. True when a
+# Fires at the player, or at where they last were, when there is a shot and the gun is ready. True when a
 # shot was fired.
 func _fire_at_threat(origin: Vector3) -> bool:
-	if origin == Vector3.INF or _since_seen > SUPPRESS_MEMORY_S or _burst_wait > 0.0:
+	if origin == Vector3.INF or _since_seen > SUPPRESS_MEMORY_S:
 		return false
-	var at := _last_seen + Vector3.UP * CHEST_HEIGHT
-	if not _is_clear(origin, at):
-		return false
-	_muzzle.global_transform = Fx.aimed(origin, at - origin)
-	_watch_with_fx()
-	if not weapon.fire(_clock):
-		return false
-	var ballistics := _ballistics_here()
-	for dir in Ballistics.shot_directions(at - origin, weapon, _rng, aim_error):
-		for hit in ballistics.trace(origin, dir, RANGE_M, weapon):
-			_land(hit, dir)
-	_burst_shots += 1
-	if _burst_shots >= BURST_SHOTS:
-		_burst_shots = 0
-		_burst_wait = lerpf(BURST_PAUSE_MIN_S, BURST_PAUSE_MAX_S, _rng.randf())
-	if _figure != null:
-		_figure.act(&"fire")
-	gunfire.emit(origin, float(weapon.effective().noise_m))
-	return true
+	var at := _aim_point(origin)
+	return at != Vector3.INF and gun.fire(origin, at, _clock, _rng)
 
 
 func _reload() -> void:
-	if weapon.reload(_clock) and _figure != null:
+	if gun.reload(_clock) and _figure != null:
 		_figure.act(&"reload")
 
 
-# Whether a shot from `origin` at the player would be worth firing now.
+func _on_gun_fired(origin: Vector3, noise_m: float) -> void:
+	if _figure != null:
+		_figure.act(&"fire")
+	gunfire.emit(origin, noise_m)
+
+
+# Whether a gun at `origin` has a shot at the player, or at where they were last seen.
 func _has_shot_from(origin: Vector3) -> bool:
-	return origin != Vector3.INF and _is_clear(origin, _last_seen + Vector3.UP * CHEST_HEIGHT)
+	return origin != Vector3.INF and _aim_point(origin) != Vector3.INF
 
 
-# Whether a shot from `from` at `to` is one to fire: nothing stands right in front of the gun (its own cover,
-# a wall it is up against), and no other enemy and no passer-by is in the way. Anything further off is what
-# the player is behind, and that is shot at: Sight has already said no building is between them.
-func _is_clear(from: Vector3, to: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, [get_rid()])
-	var hit := _space().intersect_ray(query)
-	if hit.is_empty():
-		return true
-	if hit.collider is EnemyAI or hit.collider is Pedestrian:
-		return false
-	if hit.collider == target or (player != null and hit.collider == player.car):
-		return true
-	return hit.position.distance_to(from) > MUZZLE_CLEAR_M
+# What a gun at `origin` aims at: the chest of the player where they were last seen, or their head when the
+# chest is behind something. Vector3.INF when a round would get to neither.
+func _aim_point(origin: Vector3) -> Vector3:
+	for height: float in [CHEST_HEIGHT, HEAD_HEIGHT]:
+		var at := _last_seen + Vector3.UP * height
+		if gun.is_clear(origin, at, _is_the_player):
+			return at
+	return Vector3.INF
 
 
-# Passes one hit of a trace on to what was hit, as the player's gun does.
-func _land(hit: Dictionary, dir: Vector3) -> void:
-	var body: Variant = hit.collider
-	if not is_instance_valid(body) or not body is Node:
-		return
-	if body.has_method(&"hit_by_gunfire"):
-		body.hit_by_gunfire(dir, hit.damage)
-		return
-	if body.owner is Breakable:
-		body.owner.hit(hit.damage, hit.point, dir)
-		return
-	var struck: Node = body if body.has_method(&"damage") else body.owner
-	if struck != null and struck.has_method(&"damage"):
-		struck.damage(hit.damage, self)
-
-
-func _ballistics_here() -> Ballistics:
-	if _ballistics == null:
-		_ballistics = Ballistics.new(_space())
-		_ballistics.exclude = [get_rid()]
-	return _ballistics
-
-
-func _watch_with_fx() -> void:
-	if fx == null or _fx_watching:
-		return
-	_fx_watching = true
-	fx.watch_weapon(weapon, _muzzle)
-	fx.watch_ballistics(_ballistics_here())
+# Whether a collider is who it is shooting at: the player's body, or the car they are in.
+func _is_the_player(collider: Object) -> bool:
+	return collider == target or (_target_is_driving() and collider == player.car)
 
 
 func _gun_position() -> Vector3:
@@ -812,40 +780,14 @@ func _gun_position() -> Vector3:
 # --- moving ---
 
 
-# Heads for `to` at `speed`, along the navigation mesh when there is one. True once it is there.
+# Heads for `to` at `speed`, along the navigation mesh when there is one. True once it is there, or as near
+# as the route goes.
 func _follow(to: Vector3, speed: float) -> bool:
 	if to == Vector3.INF:
 		return true
-	if _route_to == Vector3.INF or _route_to.distance_to(to) > 1.0 or _route_age > REROUTE_EVERY_S:
-		_route(to)
-	while _path_index < _path.size():
-		var step := _level(_path[_path_index] - global_position)
-		if step.length() > ARRIVE_M:
-			_wish = step.normalized() * speed
-			return false
-		_path_index += 1
-	return true
-
-
-# Sets the route to `to`: the navigation agent's path when the map has one, else straight there. The mesh
-# floats above the ground and may still be baking, so only the level part of each point is used, and an
-# empty path is not an error.
-func _route(to: Vector3) -> void:
-	_route_to = to
-	_route_age = 0.0
-	_path = PackedVector3Array([to])
-	_path_index = 0
-	if _agent == null or NavigationServer3D.map_get_iteration_id(_agent.get_navigation_map()) == 0:
-		return
-	_agent.target_position = to
-	_agent.get_next_path_position()
-	var found := _agent.get_current_navigation_path()
-	if found.is_empty():
-		return
-	_path = found
-	# The agent stops at the mesh's edge; the last step to a place against cover is taken straight.
-	if _level(found[found.size() - 1] - to).length() > 0.05:
-		_path.append(to)
+	var way := _route.way_to(to)
+	_wish = way * speed
+	return way == Vector3.ZERO
 
 
 func _move(delta: float) -> void:
@@ -854,7 +796,7 @@ func _move(delta: float) -> void:
 		velocity = Vector3.ZERO
 		global_position = global_position.move_toward(cover.stand_position(), COVER_MOVE_SPEED * delta)
 	else:
-		var level := _level(velocity).move_toward(_wish, ACCELERATION * delta)
+		var level := _level(velocity).move_toward(_wish + _step_apart(), ACCELERATION * delta)
 		velocity = Vector3(level.x, 0.0 if is_on_floor() else velocity.y - GRAVITY * delta, level.z)
 		move_and_slide()
 	var facing := _face if _face.length() > 0.1 else _wish
@@ -862,6 +804,24 @@ func _move(delta: float) -> void:
 	if facing.length() > 0.1:
 		var turn := lerp_angle(rotation.y, atan2(-facing.x, -facing.z), 1.0 - exp(-TURN_RATE * delta))
 		rotation = Vector3(0.0, turn, 0.0)
+
+
+# The level velocity that takes it out of the space of any enemy standing too close. Enemies do not block
+# one another, so without this, those sent to the same place would stand in a pile.
+func _step_apart() -> Vector3:
+	var push := Vector3.ZERO
+	if _stun_left > 0.0:
+		return push
+	for other in _others():
+		var apart := _level(global_position - other.global_position)
+		var distance := apart.length()
+		if distance >= SEPARATION_M:
+			continue
+		if distance < 0.01:
+			# Exactly on top of each other: each goes its own way.
+			apart = Vector3.RIGHT.rotated(Vector3.UP, get_instance_id() % 360 * TAU / 360.0)
+		push += apart.normalized() * (1.0 - distance / SEPARATION_M)
+	return push.limit_length(1.0) * SEPARATION_SPEED
 
 
 func _animate() -> void:

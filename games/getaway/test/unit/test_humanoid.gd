@@ -196,3 +196,50 @@ func test_speed_plays_a_walk_faster():
 	assert_almost_eq(animations.speed_scale, 1.5, 0.001)
 	figure.pose(&"walk", 0.8)
 	assert_almost_eq(animations.speed_scale, 0.8, 0.001, "the same pose again changes only the speed")
+
+
+func test_a_model_that_is_not_the_one_expected_warns_once_for_any_number_of_figures():
+	var wrong := PackedScene.new()
+	var stand_in := Node3D.new()
+	wrong.pack(stand_in)
+	stand_in.free()
+	for i in 3:
+		var figure := Humanoid.new()
+		figure.plain_only = true
+		add_child_autofree(figure)
+		assert_false(figure._build_model(wrong), "figure %d refuses it" % i)
+	assert_push_warning_count(1, "one warning, however many figures")
+
+
+func test_police_wear_a_reflective_band_and_guards_carry_a_torch():
+	var kits := {}
+	for look: int in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
+		for plain: bool in [true, false]:
+			var figure := Humanoid.new()
+			figure.look = look
+			figure.plain_only = plain
+			add_child_autofree(figure)
+			if not plain and not figure.has_model():
+				continue
+			var band := figure.find_child("Band", true, false) as MeshInstance3D
+			var torch := figure.find_child("Torch", true, false) as SpotLight3D
+			kits[[look, plain]] = [band != null, torch != null]
+			if band != null:
+				var material := band.mesh.surface_get_material(0) as StandardMaterial3D
+				assert_true(material.emission_enabled, "the band shows in the dark")
+			if torch != null:
+				assert_false(torch.shadow_enabled, "a torch on every guard casts no shadows: too dear")
+	for key: Array in kits:
+		var wants := [key[0] == Humanoid.Look.POLICE, key[0] == Humanoid.Look.GUARD]
+		assert_eq(kits[key], wants, "look %d, plain %s: [band, torch]" % key)
+
+
+func test_cloth_can_be_made_out_in_the_dark():
+	var figure := Humanoid.new()
+	figure.plain_only = true
+	add_child_autofree(figure)
+	var torso := figure.find_child("Torso", true, false) as MeshInstance3D
+	var material := torso.mesh.surface_get_material(0) as StandardMaterial3D
+	assert_true(material.emission_enabled)
+	assert_between(material.emission_energy_multiplier, 0.02, 0.2, "a trace of light, not a glow")
+	assert_true(material.rim_enabled)

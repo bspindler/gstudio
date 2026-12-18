@@ -87,6 +87,10 @@ is doing (`idle`, `armed`, `walk`, `run`, `sprint`, `aim`, `crouch`, `crouch_wal
 the player's movement, aim and cover. Without the fetched model it is a plain figure made of shapes, which
 crouches and falls over and is otherwise still.
 
+So that people can be made out at night, cloth gives off a trace of its own colour and catches light at its
+edges, the police wear a reflective band round the chest, and a guard carries a small torch (a `SpotLight3D`
+with no shadows).
+
 A pose is one whole-body animation. Aiming while walking shows the walk, not the raised gun: the two are not
 yet blended.
 
@@ -108,19 +112,28 @@ controller.arms.gunfire.connect(enemy.hear_gunfire)    # it hears the player's s
   alarm. Being shot, hearing a shot, a flash and a concussion blast all make it alert at once. A police
   officer who sees a player the dispatcher already has a response out for fights and reports at once.
 - **Fighting.** The first into the fight suppresses: it gets behind cover that hides it and still gives it a
-  shot (the same `Cover` rules the player uses), and fires in bursts from there. The second flanks: it runs
-  round to the player's side along the navigation mesh without firing, then fights from there. Further
-  enemies alternate. With no cover in reach they fight in the open. After 5 s without seeing the player they
-  walk to where the player was last seen.
+  shot (`CoverFinder`, with the same `Cover` rules the player uses), and fires in bursts from there. The
+  second flanks: it runs round to the player's side along the navigation mesh without firing, then fights
+  from there. Further enemies alternate. With no cover in reach they fight in the open. A fight is the
+  enemies within 40 m of one another: each fight shares out its own parts.
+- **Shooting.** An enemy fires only when a round can get from its gun to the player, or to where they were
+  in the last 2 s: never with a building (anything on the sight-blocker layer), a wall, a parked car, another
+  enemy or a passer-by in the way. Glass, thin walls and car doors are shot through. It aims at the chest,
+  or the head when only that shows. Hits land through `HitDispatch`, the same as the player's.
+- **Hunting.** After 5 s without seeing the player, each walks to a place of its own on a 3 m ring round
+  where the player was last seen, and holds there looking round. One that gets no nearer for 4 s (the player
+  is on a roof, or the route ends short) holds where it is. Either way it emits `lost_player(at)` and
+  `is_holding()` is true until it sees the player again. Enemies standing within 1.2 m step apart.
 - **Smoke, flash, concussion.** Smoke hides the player (`Sight`), so suspicion stops rising and a fighter
   holds its fire after 2 s. A flash makes it `blinded` (sees nothing, does not shoot) and a concussion blast
   `stunned` (also cannot move), through `blind(seconds)` and `stun(seconds)` on the body.
 - **Down.** At no hit points it is `down`: it falls, bullets pass it, and it does nothing more. Nothing is
   freed; whoever spawned it removes it.
 
-Enemies are in the node group `enemies` (`EnemyAI.GROUP`). `state_changed`, `alarm_raised`, `gunfire` and
-`downed` are its signals. Routes use the `Agent` (`NavigationAgent3D`) in the scene; while the navigation mesh
-is still baking, or where it gives no path, an enemy heads straight for where it is going.
+Enemies are in the node group `enemies` (`EnemyAI.GROUP`). `state_changed`, `alarm_raised`, `gunfire`,
+`downed` and `lost_player` are its signals. Its gun is `EnemyGun` (`enemy.gun.weapon` is the `Weapon`) and its
+routes `FootRoute`, which uses the `Agent` (`NavigationAgent3D`) in the scene; while the navigation mesh is
+still baking, or where it gives no path, an enemy heads straight for where it is going.
 
 Physics interpolation is on (`physics/common/physics_interpolation` in `project.godot`), so cars move smoothly on a
 display faster than the 60 Hz physics tick. A node that is moved on drawn frames (in `_process`), such as a camera,
@@ -247,7 +260,8 @@ game.yaml         studio metadata (engine: godot)
 scenes/           scenes, saved as text (.tscn)
 assets/fx/        particle textures, drawn by tools/gen_fx_textures.gd
 src/core/         code shared by the whole game (AssetLib, Humanoid)
-src/combat/       guns, bullets, cover, health, throwables, and the guards and police on foot (EnemyAI)
+src/combat/       guns, bullets, cover, health, throwables, what a hit does (HitDispatch), and the guards and
+                  police on foot (EnemyAI, with EnemyGun, CoverFinder and FootRoute)
 src/city/         the Harbor district: road graph, seeded generator, building kit, streetlights, scene builder
 src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
 src/demo/         the demo driver the recorder plays

@@ -96,6 +96,16 @@ func _guard(at: Vector3, mark: Node3D, scene := GUARD) -> EnemyAI:
 	return guard
 
 
+## A building as the Harbor makes them: BuildingKit walls on the world and sight-blocker layers.
+func _building(plot: Rect2, height: float) -> StaticBody3D:
+	var batch := BuildingKit.Batch.new()
+	BuildingKit.walls(batch, "brick", plot, height)
+	var body := batch.build_body(1 | Sight.SIGHT_BLOCKERS_MASK)
+	body.name = "Building"
+	add_child_autofree(body)
+	return body
+
+
 func _level(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0.0, v.z)
 
@@ -277,6 +287,68 @@ func test_guard_with_no_cover_fights_in_the_open():
 	await _run(4.0)
 	assert_false(guard.in_cover())
 	assert_signal_emitted(guard, "gunfire")
+
+
+func test_guard_never_takes_cover_with_a_building_between_it_and_the_player():
+	var mark := _mark(Vector3(0.0, 0.0, -30.0))
+	# The crate would be cover, but from behind it a building stands in the line to the player.
+	_add_box("Crate", Vector3(2.0, 1.0, 1.0), Vector3(4.0, 0.5, -5.0))
+	_building(Rect2(1.0, -16.0, 19.0, 4.0), 6.0)
+	var guard := _guard(Vector3.ZERO, mark)
+	watch_signals(guard)
+	await _run(0.1)
+	assert_true(guard.sees_target(), "from where it stands the guard sees the player past the building")
+	guard.engage(mark.global_position)
+	await _run(6.0)
+	assert_false(guard.in_cover(), "cover with no line to the player is not taken")
+	assert_lt(guard.global_position.length(), 1.0, "it fights from where it has a shot")
+	assert_signal_emitted(guard, "gunfire")
+
+
+func test_guard_never_fires_into_a_building():
+	var mark := _mark(Vector3(0.0, 0.0, -30.0))
+	_building(Rect2(-10.0, -16.0, 20.0, 4.0), 6.0)
+	var guard := _guard(Vector3.ZERO, mark)
+	watch_signals(guard)
+	await _run(0.1)
+	assert_false(guard.sees_target(), "the building hides the player")
+	# Told where the player is: it knows, but the wall is in the way.
+	guard.engage(mark.global_position)
+	await _run(4.0)
+	assert_signal_not_emitted(guard, "gunfire", "no shots at a player behind a building")
+
+
+func test_guard_holds_fire_when_the_player_goes_behind_a_building():
+	var mark := _mark(Vector3(0.0, 0.0, -30.0))
+	_building(Rect2(4.0, -16.0, 20.0, 4.0), 6.0)
+	var guard := _guard(Vector3.ZERO, mark)
+	await _run(0.1)
+	guard.engage(mark.global_position)
+	await _run(2.0)
+	# The player steps behind the building's corner. For SUPPRESS_MEMORY_S the guard still fires at where they
+	# were, which it can see; it never fires at the wall they are behind.
+	mark.position = Vector3(14.0, 0.0, -30.0)
+	await _run(EnemyAI.SUPPRESS_MEMORY_S + 0.5)
+	watch_signals(guard)
+	await _run(2.0)
+	assert_signal_not_emitted(guard, "gunfire")
+
+
+func test_separate_fights_share_out_roles_separately():
+	var mark := _mark(Vector3(0.0, 0.0, -300.0))
+	var near: Array[EnemyAI] = []
+	for i in 3:
+		near.append(_guard(Vector3(i * 3.0, 0.0, 0.0), mark))
+	var far := _guard(Vector3(150.0, 0.0, 0.0), mark)
+	await _run(0.1)
+	for guard in near:
+		guard.engage(Vector3(0.0, 0.0, -20.0))
+	far.engage(Vector3(150.0, 0.0, -20.0))
+	await _run(0.1)
+	assert_eq(near[0].role, &"suppress")
+	assert_eq(near[1].role, &"flank")
+	assert_eq(near[2].role, &"suppress")
+	assert_eq(far.role, &"suppress", "one alone, 150 m from the others, has nobody to flank for")
 
 
 func test_two_guards_one_flanks():

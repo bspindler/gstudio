@@ -5,7 +5,9 @@ extends Node3D
 ## act(), and this plays it.
 ##
 ## With the fetched model (assets.lock.json "humanoid": Quaternius' Universal Animation Library, CC0) it is
-## an animated mannequin, dressed by `look` and with its head covered: nobody in Getaway shows a face.
+## an animated mannequin, dressed by `look` and with its head covered: nobody in Getaway shows a face. So
+## that people can be made out at night, cloth gives off a trace of its colour, the police wear a reflective
+## band and a guard carries a torch.
 ## Without the model it is a plain figure built from Godot's shapes, which crouches and falls over and is
 ## otherwise still, so the game runs before anything is fetched.
 
@@ -40,19 +42,32 @@ const ACTS: Dictionary[StringName, StringName] = {
 }
 const _HEAD_BONE := "DEF-head"
 const _HAND_BONE := "DEF-hand.R"
+const _CHEST_BONE := "DEF-spine.003"
+
+## The slice is one night of rain, and dark clothes away from a lamp are a black shape on black. So that
+## people can be made out: cloth gives off a trace of its own colour (_CLOTH_GLOW, as an emission energy)
+## and catches the light at its edges (_RIM); the police wear a reflective band; a guard carries a torch.
+const _CLOTH_GLOW := 0.1
+const _RIM := 0.6
+const _BAND_COLOUR := Color(0.8, 0.86, 0.5)
+const _BAND_GLOW := 0.7
+const _TORCH_COLOUR := Color(1.0, 0.93, 0.8)
+const _TORCH_ENERGY := 2.0
+const _TORCH_RANGE_M := 9.0
+const _TORCH_ANGLE_DEG := 26.0
 
 ## Clothes, and what is on the head: `cloth` is the body, `trim` the joints, gloves and boots.
 const _LOOKS := {
 	Look.ROBBER: {
-		"cloth": Color(0.09, 0.1, 0.12), "trim": Color(0.04, 0.045, 0.055), "helmet": false,
+		"cloth": Color(0.09, 0.1, 0.12), "trim": Color(0.04, 0.045, 0.055), "helmet": false, "kit": &"",
 		"head": Color(0.02, 0.02, 0.025), "visor": Color(0.16, 0.17, 0.19),
 	},
 	Look.GUARD: {
-		"cloth": Color(0.32, 0.31, 0.28), "trim": Color(0.09, 0.09, 0.09), "helmet": true,
+		"cloth": Color(0.32, 0.31, 0.28), "trim": Color(0.09, 0.09, 0.09), "helmet": true, "kit": &"torch",
 		"head": Color(0.1, 0.1, 0.1), "visor": Color(0.02, 0.02, 0.025),
 	},
 	Look.POLICE: {
-		"cloth": Color(0.1, 0.16, 0.34), "trim": Color(0.04, 0.05, 0.09), "helmet": true,
+		"cloth": Color(0.1, 0.16, 0.34), "trim": Color(0.04, 0.05, 0.09), "helmet": true, "kit": &"band",
 		"head": Color(0.82, 0.83, 0.85), "visor": Color(0.02, 0.025, 0.04),
 	},
 }
@@ -60,6 +75,9 @@ const _LOOKS := {
 @export var look := Look.ROBBER
 ## Draws the plain figure even when the model has been fetched.
 @export var plain_only := false
+
+## Fetched scenes found not to be the model this expects. Each is refused, with a warning, once.
+static var _refused := {}
 
 var _pose: StringName = &"idle"
 var _act: StringName = &""
@@ -153,6 +171,8 @@ func _on_animation_finished(_animation: StringName) -> void:
 # Puts the fetched model under this node, dressed for the look. False, adding nothing, when the scene is not
 # the model this expects.
 func _build_model(scene: PackedScene) -> bool:
+	if _refused.has(scene):
+		return false
 	var model := scene.instantiate() as Node3D
 	var skeleton: Skeleton3D = model.find_child("Skeleton3D", true, false) if model != null else null
 	var animations: AnimationPlayer = model.find_child("AnimationPlayer", true, false) if model != null else null
@@ -160,6 +180,7 @@ func _build_model(scene: PackedScene) -> bool:
 	for animation: StringName in POSES.values() + ACTS.values():
 		missing = missing or not animations.has_animation(animation)
 	if missing:
+		_refused[scene] = true
 		push_warning('Humanoid: the fetched model "%s" is not the one expected; drawing a plain figure.' % MODEL_ID)
 		if model != null:
 			model.free()
@@ -174,7 +195,7 @@ func _build_model(scene: PackedScene) -> bool:
 		for surface in mesh.get_surface_override_material_count():
 			var material := mesh.mesh.surface_get_material(surface)
 			var joints := material != null and material.resource_name.contains("Joints")
-			mesh.set_surface_override_material(surface, _matte(colours.trim if joints else colours.cloth))
+			mesh.set_surface_override_material(surface, _cloth(colours.trim if joints else colours.cloth))
 
 	var head := _attachment(skeleton, _HEAD_BONE, "HeadCover")
 	if colours.helmet:
@@ -182,6 +203,12 @@ func _build_model(scene: PackedScene) -> bool:
 	else:
 		_balaclava(head, colours.head, colours.visor)
 	_gun(_attachment(skeleton, _HAND_BONE, "Gun"))
+	# In the chest bone's space +Z is the way the figure faces.
+	var chest := _attachment(skeleton, _CHEST_BONE, "Kit")
+	if colours.kit == &"band":
+		_band(chest, Vector3(0.0, 0.03, 0.01))
+	elif colours.kit == &"torch":
+		_torch(chest, Vector3(0.1, 0.06, 0.13), Vector3.BACK)
 
 	animations.animation_finished.connect(_on_animation_finished)
 	_animations = animations
@@ -244,6 +271,46 @@ static func _gun(hand: Node3D) -> void:
 	_part(hand, "Grip", grip, metal, Vector3(0.0, 0.085, 0.0))
 
 
+# A reflective band round the chest, as on a police vest. It gives off a little light of its own, since
+# nothing in the dark is there for it to reflect.
+static func _band(chest: Node3D, at: Vector3) -> void:
+	var band := CylinderMesh.new()
+	band.top_radius = 0.2
+	band.bottom_radius = 0.2
+	band.height = 0.05
+	band.cap_top = false
+	band.cap_bottom = false
+	var material := _matte(_BAND_COLOUR, 0.3)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.emission_enabled = true
+	material.emission = _BAND_COLOUR
+	material.emission_energy_multiplier = _BAND_GLOW
+	# The chest is wider than it is deep.
+	_part(chest, "Band", band, material, at).scale = Vector3(1.0, 1.0, 0.74)
+
+
+# A small torch clipped to the chest, lighting the ground ahead and the one who carries it. `ahead` is the
+# way the figure faces, in `chest`'s space.
+static func _torch(chest: Node3D, at: Vector3, ahead: Vector3) -> void:
+	var lens := BoxMesh.new()
+	lens.size = Vector3(0.035, 0.05, 0.03)
+	var glass := _matte(_TORCH_COLOUR, 0.2)
+	glass.emission_enabled = true
+	glass.emission = _TORCH_COLOUR
+	glass.emission_energy_multiplier = 2.0
+	_part(chest, "TorchLens", lens, glass, at)
+	var beam := SpotLight3D.new()
+	beam.name = "Torch"
+	beam.light_color = _TORCH_COLOUR
+	beam.light_energy = _TORCH_ENERGY
+	beam.spot_range = _TORCH_RANGE_M
+	beam.spot_angle = _TORCH_ANGLE_DEG
+	beam.shadow_enabled = false
+	chest.add_child(beam)
+	# A light shines along its own -Z; it is tipped a little down, at the ground ahead.
+	beam.transform = Transform3D(Basis.looking_at(ahead + Vector3.DOWN * 0.25), at + ahead * 0.03)
+
+
 static func _part(parent: Node3D, part_name: String, mesh: PrimitiveMesh, material: Material, at: Vector3) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = part_name
@@ -258,6 +325,19 @@ static func _matte(colour: Color, roughness := 0.85) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = colour
 	material.roughness = roughness
+	return material
+
+
+# Cloth: matte, with a trace of its own colour given off and its edges catching the light, so a figure in
+# the dark is a shape that can be made out.
+static func _cloth(colour: Color, roughness := 0.85) -> StandardMaterial3D:
+	var material := _matte(colour, roughness)
+	material.rim_enabled = true
+	material.rim = _RIM
+	material.rim_tint = 0.3
+	material.emission_enabled = true
+	material.emission = colour.lightened(0.25)
+	material.emission_energy_multiplier = _CLOTH_GLOW
 	return material
 
 
@@ -278,8 +358,8 @@ func _build_plain() -> void:
 	# Posed on drawn frames.
 	_plain.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_plain)
-	var cloth := _matte(colours.cloth)
-	var trim := _matte(colours.trim, 0.9)
+	var cloth := _cloth(colours.cloth)
+	var trim := _cloth(colours.trim, 0.9)
 
 	for side: float in [-1.0, 1.0]:
 		var leg := CapsuleMesh.new()
@@ -290,6 +370,10 @@ func _build_plain() -> void:
 	torso.radius = 0.2
 	torso.height = 0.7
 	_part(_plain, "Torso", torso, cloth, Vector3(0.0, 1.17, 0.0))
+	if colours.kit == &"band":
+		_band(_plain, Vector3(0.0, 1.3, 0.0))
+	elif colours.kit == &"torch":
+		_torch(_plain, Vector3(0.1, 1.36, -0.2), Vector3.FORWARD)
 	# The arms reach forward to the gun.
 	var arm_left := CapsuleMesh.new()
 	arm_left.radius = 0.065
