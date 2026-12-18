@@ -5,6 +5,9 @@ extends RefCounted
 ##
 ## Spare ammunition isn't counted: a reload always fills the magazine.
 
+## Emitted each time a shot leaves the gun. The muzzle flash listens for it (Fx.watch_weapon).
+signal fired
+
 ## The stats effective() returns. An attachment can change any of them.
 const STATS: Array[StringName] = [
 	&"damage", &"rpm", &"mag", &"reload_s", &"spread_deg", &"penetration", &"noise_m", &"pellets",
@@ -50,6 +53,7 @@ func fire(clock: Clock) -> bool:
 		return false
 	ammo_in_mag -= 1
 	_next_shot_at = clock.now() + 60.0 / stats.rpm
+	fired.emit()
 	return true
 
 
