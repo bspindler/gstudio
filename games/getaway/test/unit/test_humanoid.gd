@@ -1,0 +1,198 @@
+extends GutTest
+## The figure of someone on foot: the fetched, animated model with its head covered, and the plain figure that
+## stands in when the model has not been fetched.
+
+
+func _model_is_fetched() -> bool:
+	return ResourceLoader.exists("res://assets_cache/quaternius/AnimationLibrary_Godot_Standard.gltf", "PackedScene")
+
+
+func _figure(look := Humanoid.Look.ROBBER, plain := false) -> Humanoid:
+	var figure := Humanoid.new()
+	figure.look = look
+	figure.plain_only = plain
+	add_child_autofree(figure)
+	return figure
+
+
+func _animations(figure: Humanoid) -> AnimationPlayer:
+	return figure.find_child("AnimationPlayer", true, false)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+# --- the plain figure ---
+
+
+func test_plain_figure_stands_in_without_the_model():
+	var figure := _figure(Humanoid.Look.ROBBER, true)
+	assert_false(figure.has_model())
+	var plain: Node3D = figure.get_node("Plain")
+	assert_not_null(plain.get_node_or_null("Head"), "it has a head")
+	assert_not_null(plain.get_node_or_null("Visor"), "with the face covered")
+	assert_not_null(plain.get_node_or_null("Gun"))
+	assert_eq(
+		plain.physics_interpolation_mode, Node.PHYSICS_INTERPOLATION_MODE_OFF,
+		"it is posed on drawn frames, so it is not interpolated"
+	)
+
+
+func test_plain_figure_crouches_and_falls():
+	var figure := _figure(Humanoid.Look.GUARD, true)
+	var plain: Node3D = figure.get_node("Plain")
+	figure.pose(&"crouch")
+	await _frames(60)
+	assert_almost_eq(plain.scale.y, Humanoid.CROUCH_SCALE, 0.05, "crouched")
+	figure.pose(&"down")
+	await _frames(60)
+	assert_almost_eq(plain.rotation.x, PI * 0.5, 0.05, "on its back")
+	assert_almost_eq(plain.scale.y, 1.0, 0.05)
+	figure.pose(&"idle")
+	await _frames(60)
+	assert_almost_eq(plain.rotation.x, 0.0, 0.05, "up again")
+
+
+func test_plain_figure_takes_every_pose_and_act():
+	var figure := _figure(Humanoid.Look.POLICE, true)
+	for pose: StringName in Humanoid.POSES:
+		figure.pose(pose)
+		assert_eq(figure.current_pose(), pose)
+	for act: StringName in Humanoid.ACTS:
+		figure.act(act)
+	assert_eq(figure.current_act(), &"", "an act shows nothing on the plain figure")
+
+
+func test_unknown_pose_is_refused():
+	var figure := _figure(Humanoid.Look.ROBBER, true)
+	figure.pose(&"moonwalk")
+	assert_push_error("moonwalk")
+	assert_eq(figure.current_pose(), &"idle", "the pose stays as it was")
+	figure.act(&"juggle")
+	assert_push_error("juggle")
+
+
+# --- the model ---
+
+
+func test_model_has_every_animation_the_poses_name():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var figure := _figure()
+	assert_true(figure.has_model())
+	var animations := _animations(figure)
+	for pose: StringName in Humanoid.POSES:
+		assert_true(animations.has_animation(Humanoid.POSES[pose]), "pose %s" % pose)
+		figure.pose(pose)
+		assert_eq(animations.assigned_animation, String(Humanoid.POSES[pose]), "pose %s plays its animation" % pose)
+	for act: StringName in Humanoid.ACTS:
+		assert_true(animations.has_animation(Humanoid.ACTS[act]), "act %s" % act)
+
+
+func test_model_moving_poses_loop_and_falling_does_not():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var animations := _animations(_figure())
+	for pose: StringName in [&"idle", &"armed", &"walk", &"run", &"sprint", &"crouch", &"crouch_walk"]:
+		assert_eq(animations.get_animation(Humanoid.POSES[pose]).loop_mode, Animation.LOOP_LINEAR, "%s loops" % pose)
+	assert_eq(animations.get_animation(Humanoid.POSES[&"down"]).loop_mode, Animation.LOOP_NONE, "falling plays once")
+
+
+func test_model_faces_the_way_bodies_face():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var figure := _figure()
+	figure.pose(&"aim")
+	await _frames(30)
+	var gun: Node3D = figure.find_child("Gun", true, false)
+	assert_lt(gun.global_position.z, -0.25, "the gun is held out along -Z, the way a body faces")
+
+
+func test_no_look_shows_a_face():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	for look: Humanoid.Look in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
+		var figure := _figure(look)
+		var cover: BoneAttachment3D = figure.find_child("HeadCover", true, false)
+		assert_not_null(cover, "look %d has its head covered" % look)
+		if cover == null:
+			continue
+		assert_eq(cover.bone_name, "DEF-head", "the cover rides on the head")
+		assert_gt(cover.get_child_count(), 1, "a mask or helmet, and something over the eyes")
+		assert_eq(
+			cover.physics_interpolation_mode, Node.PHYSICS_INTERPOLATION_MODE_OFF,
+			"it moves with the animation, on drawn frames"
+		)
+		# Measured from the head bone, at the base of the skull: the mannequin's head reaches 0.26 m above it.
+		var top := -INF
+		var bottom := INF
+		for part: MeshInstance3D in cover.get_children():
+			var box := part.transform * part.get_aabb()
+			top = maxf(top, box.end.y)
+			bottom = minf(bottom, box.position.y)
+		assert_gt(top, 0.265, "look %d: over the top of the head" % look)
+		assert_lt(bottom, -0.05, "look %d: down round the neck" % look)
+
+
+func test_model_is_dressed_for_its_look():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var police := _figure(Humanoid.Look.POLICE)
+	var robber := _figure(Humanoid.Look.ROBBER)
+	var police_body: MeshInstance3D = police.find_child("Mannequin", true, false)
+	var robber_body: MeshInstance3D = robber.find_child("Mannequin", true, false)
+	var police_cloth := police_body.get_surface_override_material(0) as StandardMaterial3D
+	var robber_cloth := robber_body.get_surface_override_material(0) as StandardMaterial3D
+	assert_not_null(police_cloth, "the mannequin's own colours are replaced")
+	assert_not_null(robber_cloth)
+	assert_ne(police_cloth.albedo_color, robber_cloth.albedo_color, "police and robbers dress differently")
+
+
+func test_an_act_plays_once_then_the_pose_carries_on():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var figure := _figure()
+	var animations := _animations(figure)
+	figure.pose(&"aim")
+	figure.act(&"fire")
+	assert_eq(figure.current_act(), &"fire")
+	assert_eq(animations.assigned_animation, String(Humanoid.ACTS[&"fire"]))
+	figure.pose(&"run")
+	assert_eq(animations.assigned_animation, String(Humanoid.ACTS[&"fire"]), "a new pose waits for the act to finish")
+	await wait_for_signal(animations.animation_finished, 3.0)
+	assert_eq(figure.current_act(), &"")
+	assert_eq(animations.assigned_animation, String(Humanoid.POSES[&"run"]), "then the latest pose plays")
+
+
+func test_going_down_cuts_an_act_short():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var figure := _figure()
+	var animations := _animations(figure)
+	figure.act(&"reload")
+	figure.pose(&"down")
+	assert_eq(figure.current_act(), &"")
+	assert_eq(animations.assigned_animation, String(Humanoid.POSES[&"down"]))
+	figure.act(&"fire")
+	assert_eq(animations.assigned_animation, String(Humanoid.POSES[&"down"]), "someone who is down does nothing")
+
+
+func test_speed_plays_a_walk_faster():
+	if not _model_is_fetched():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var figure := _figure()
+	var animations := _animations(figure)
+	figure.pose(&"walk", 1.5)
+	assert_almost_eq(animations.speed_scale, 1.5, 0.001)
+	figure.pose(&"walk", 0.8)
+	assert_almost_eq(animations.speed_scale, 0.8, 0.001, "the same pose again changes only the speed")

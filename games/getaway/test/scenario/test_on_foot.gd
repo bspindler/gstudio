@@ -270,6 +270,86 @@ func test_the_camera_stays_where_it_is_pointed_on_foot():
 	assert_almost_eq(controller.camera_rig.look_yaw, 1.0, 0.001, "the view does not swing back behind someone on foot")
 
 
+# --- the figure ---
+
+
+func test_the_figure_shows_how_the_body_is_moving():
+	var controller := _on_foot()
+	var figure: Humanoid = controller.foot.get_node("Figure")
+	await _ticks(20)
+	assert_eq(figure.current_pose(), &"armed", "standing, gun in hand")
+	Input.action_press(&"throttle")
+	await _ticks(40)
+	assert_eq(figure.current_pose(), &"run")
+	Input.action_press(&"sprint")
+	await _ticks(40)
+	assert_eq(figure.current_pose(), &"sprint")
+	Input.action_release(&"sprint")
+	Input.action_press(&"look")
+	await _ticks(40)
+	assert_eq(figure.current_pose(), &"walk", "aiming on the move is a walk")
+	Input.action_release(&"throttle")
+	await _ticks(30)
+	assert_eq(figure.current_pose(), &"aim", "aiming, standing still")
+	Input.action_release(&"look")
+	await _ticks(5)
+	assert_eq(figure.current_pose(), &"armed")
+
+
+func test_the_figure_crouches_behind_low_cover_and_comes_up_to_aim():
+	var controller := _on_foot()
+	var figure: Humanoid = controller.foot.get_node("Figure")
+	_add_box("Crate", Vector3(2.0, 1.0, 1.0), Vector3(0.0, 0.5, -1.4))
+	await _ticks(20)
+	assert_true(controller.foot.take_cover())
+	await _ticks(3)
+	assert_eq(figure.current_pose(), &"crouch")
+	Input.action_press(&"look")
+	await _ticks(5)
+	assert_eq(figure.current_pose(), &"aim", "up over the crate to aim")
+	Input.action_release(&"look")
+	await _ticks(5)
+	assert_eq(figure.current_pose(), &"crouch")
+
+
+func test_the_figure_stands_behind_high_cover():
+	var controller := _on_foot()
+	var figure: Humanoid = controller.foot.get_node("Figure")
+	_add_box("Wall", Vector3(6.0, 3.0, 0.4), Vector3(0.0, 1.5, -1.4))
+	await _ticks(20)
+	assert_true(controller.foot.take_cover())
+	await _ticks(3)
+	assert_eq(figure.current_pose(), &"armed", "a wall is tall enough to stand behind")
+
+
+func test_the_figure_is_dazed_by_a_stun_and_falls_when_the_player_goes_down():
+	var controller := _on_foot()
+	var figure: Humanoid = controller.foot.get_node("Figure")
+	await _ticks(5)
+	controller.foot.stun(0.5)
+	await _ticks(3)
+	assert_eq(figure.current_pose(), &"dazed")
+	await _ticks(40)
+	assert_eq(figure.current_pose(), &"armed")
+	controller.foot.damage(200.0, null)
+	await _ticks(3)
+	assert_eq(figure.current_pose(), &"down")
+	controller.state.get_up(Vector3(5.0, 0.0, 5.0))
+	await _ticks(3)
+	assert_eq(figure.current_pose(), &"armed", "back on their feet")
+
+
+func test_the_figure_fires_when_the_gun_does():
+	var controller := _on_foot()
+	var figure: Humanoid = controller.foot.get_node("Figure")
+	await _ticks(5)
+	if not figure.has_model():
+		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	assert_true(controller.arms.fire_on_foot())
+	assert_eq(figure.current_act(), &"fire")
+
+
 # --- health on the body ---
 
 

@@ -96,3 +96,22 @@ func test_fetched_textures_have_mipmaps_and_are_filtered_with_them():
 		for texture: Texture2D in [material.albedo_texture, material.normal_texture, material.roughness_texture]:
 			assert_true(texture.get_image().has_mipmaps(), "%s: %s has mipmaps" % [id, texture.resource_path.get_file()])
 	assert_true(AssetLib.texture("night_sky", "_HDR.exr").get_image().has_mipmaps(), "the night sky has mipmaps")
+
+
+func test_missing_model_is_null_and_warns_once():
+	assert_null(AssetLib.scene("no_such_model"))
+	assert_push_warning("no_such_model", "the first request warns and names the id")
+	assert_null(AssetLib.scene("no_such_model"))
+	assert_eq(get_errors().size(), 1, "the second request does not warn again")
+
+
+func test_fetched_model_loads():
+	if not _cache_is_fetched():
+		pending("assets_cache/ is missing; run tools/fetch_assets.sh to cover this test")
+		return
+	assert_true(AssetLib.has("humanoid"), "the humanoid model is fetched")
+	assert_true(AssetLib.has("humanoid_data"), "and so is the data file it reads")
+	var model := AssetLib.scene("humanoid")
+	assert_not_null(model, "it loads as a scene")
+	assert_same(AssetLib.scene("humanoid"), model, "and is cached")
+	assert_push_warning_count(0, "a fetched model loads without warnings")

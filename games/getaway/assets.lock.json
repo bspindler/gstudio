@@ -54,5 +54,21 @@
     "license": "CC0-1.0",
     "source": "https://ambientcg.com/view?id=NightSkyHDRI003",
     "dest": "assets_cache/ambientcg/NightSkyHDRI003_2K.zip"
+  },
+  {
+    "id": "humanoid",
+    "url": "https://raw.githubusercontent.com/J-Ponzo/gltf-universal-animation-library/e24c23cf2a1323488a3faa226ea7ea21f644b73e/glTF/AnimationLibrary_Godot_Standard.gltf",
+    "sha256": "0ff075c7ad6855c5c2c37a171592ee8f0d6ab2f58259e2be77a9b63dd8027765",
+    "license": "CC0-1.0",
+    "source": "https://quaternius.com/packs/universalanimationlibrary.html",
+    "dest": "assets_cache/quaternius/AnimationLibrary_Godot_Standard.gltf"
+  },
+  {
+    "id": "humanoid_data",
+    "url": "https://raw.githubusercontent.com/J-Ponzo/gltf-universal-animation-library/e24c23cf2a1323488a3faa226ea7ea21f644b73e/glTF/AnimationLibrary_Godot_Standard.bin",
+    "sha256": "6e65377d81558333c4093dbb144a48fd19019343d82b1a3a7992a98ec0e0543c",
+    "license": "CC0-1.0",
+    "source": "https://quaternius.com/packs/universalanimationlibrary.html",
+    "dest": "assets_cache/quaternius/AnimationLibrary_Godot_Standard.bin"
   }
 ]

@@ -1,7 +1,8 @@
 class_name PlayerFoot
 extends CharacterBody3D
 ## The player's body out of a car: a third-person figure that walks, sprints, aims over the shoulder and
-## takes cover. Its origin is at the feet. scenes/player.tscn is the body, its figure and its PlayerArms.
+## takes cover. Its origin is at the feet. scenes/player.tscn is the body, its figure (a Humanoid, which
+## animates whatever the body is doing) and its PlayerArms.
 ##
 ## PlayerController makes one and hands it the PlayerState and the CameraRig (attach()). The body is only in
 ## the world while the player is out of a car; in one, it is hidden and takes no part in physics.
@@ -33,9 +34,9 @@ const GUN_OFFSET := Vector3(0.25, 1.35, -0.45)
 const LEAVE_COVER_PUSH := 0.5
 ## How fast the body moves to its place in cover and out to a peek, in m/s: the longest step in about 0.15 s.
 const COVER_MOVE_SPEED := 10.0
-## How far the figure crouches behind low cover, as a share of its height, and how fast it poses.
-const CROUCH_SCALE := 0.6
-const POSE_RATE := 10.0
+## The figure walks below this speed and runs above it, in m/s; below STILL_SPEED it stands.
+const RUN_ABOVE_SPEED := 2.5
+const STILL_SPEED := 0.3
 const WORLD_MASK := 1
 
 var health := Health.new()
@@ -58,7 +59,7 @@ var _stun_left := 0.0
 var _blind_left := 0.0
 
 @onready var arms: PlayerArms = $Arms
-@onready var _figure: Node3D = $Figure
+@onready var _figure: Humanoid = $Figure
 @onready var _shape: CollisionShape3D = $Body
 @onready var _crosshair: CanvasItem = $Hud/Crosshair
 
@@ -72,6 +73,7 @@ func _init() -> void:
 func _ready() -> void:
 	health.down.connect(_on_down)
 	arms.foot = self
+	arms.gunfire.connect(_on_gunfire)
 	_show_for_mode()
 
 
@@ -165,7 +167,7 @@ func _physics_process(delta: float) -> void:
 		_walk(move, delta)
 	if _state.mode == PlayerState.Mode.ON_FOOT:
 		_state.position = global_position
-	_pose(delta)
+	_pose()
 
 
 # The way the player wants to go, level, in the world: as long as 1 at most. Forward is the way the camera
@@ -221,14 +223,34 @@ func _stay_in_cover(move: Vector3, delta: float) -> void:
 	rotation = Vector3(0.0, atan2(cover.normal.x, cover.normal.z), 0.0)
 
 
-# The figure's stance: crouched behind low cover, lying on its back when down.
-func _pose(delta: float) -> void:
+# What the figure shows: down, dazed, crouched behind low cover, aiming, or how fast it is going.
+func _pose() -> void:
 	var down := _state.mode == PlayerState.Mode.DOWN
-	var crouched := cover.active and cover.low and not cover.peeking
-	var ease_in := 1.0 - exp(-POSE_RATE * delta)
-	_figure.scale.y = lerpf(_figure.scale.y, CROUCH_SCALE if crouched else 1.0, ease_in)
-	_figure.rotation.x = lerpf(_figure.rotation.x, PI * 0.5 if down else 0.0, ease_in)
 	_crosshair.visible = not down and controls_enabled
+	var speed := Vector3(velocity.x, 0.0, velocity.z).length()
+	if down:
+		_figure.pose(&"down")
+	elif is_stunned():
+		_figure.pose(&"dazed")
+	elif cover.active:
+		if cover.low and not cover.peeking:
+			_figure.pose(&"crouch")
+		else:
+			_figure.pose(&"aim" if cover.peeking else &"armed")
+	elif speed < STILL_SPEED:
+		_figure.pose(&"aim" if _aiming else &"armed")
+	elif _sprinting:
+		_figure.pose(&"sprint", speed / SPRINT_SPEED)
+	elif speed > RUN_ABOVE_SPEED:
+		_figure.pose(&"run", speed / WALK_SPEED)
+	else:
+		_figure.pose(&"walk", speed / AIM_SPEED)
+
+
+# The figure fires when the gun does, on foot. In a car the body is out of sight.
+func _on_gunfire(_at: Vector3, _noise_m: float) -> void:
+	if _state != null and _state.mode == PlayerState.Mode.ON_FOOT:
+		_figure.act(&"fire")
 
 
 func _on_down(_source: Variant) -> void:
