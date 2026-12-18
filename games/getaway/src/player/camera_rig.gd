@@ -55,6 +55,9 @@ const UNBLOCK_RATE := 3.0
 const RETARGET_RATE := 6.0
 ## How many moving things the camera will look past to find the wall behind them.
 const MAX_BODIES_LOOKED_PAST := 4
+## Static bodies in this group do not block the camera: things too thin to hide the car, such as lamp posts.
+## The camera sees through glass on Breakable.LAYER_GLASS as well.
+const SEES_PAST_GROUP := &"camera_sees_past"
 
 ## What the camera follows. A RigidBody3D target is also read for its speed and line of travel.
 var target: Node3D:
@@ -241,11 +244,13 @@ func _clear_distance_along(pivot: Vector3, direction: Vector3, wanted: float) ->
 	if target is CollisionObject3D:
 		exclude.append(target.get_rid())
 	for attempt in MAX_BODIES_LOOKED_PAST + 1:
-		var query := PhysicsRayQueryParameters3D.create(pivot, pivot + direction * (wanted + WALL_MARGIN), 0xFFFFFFFF, exclude)
+		var query := PhysicsRayQueryParameters3D.create(
+			pivot, pivot + direction * (wanted + WALL_MARGIN), 0xFFFFFFFF & ~Breakable.GLASS_MASK, exclude
+		)
 		var hit := space.intersect_ray(query)
 		if hit.is_empty():
 			return wanted
-		if hit.collider is StaticBody3D:
+		if hit.collider is StaticBody3D and not hit.collider.is_in_group(SEES_PAST_GROUP):
 			return clampf(pivot.distance_to(hit.position) - WALL_MARGIN, MIN_DISTANCE, wanted)
 		exclude.append(hit.rid)
 	return wanted

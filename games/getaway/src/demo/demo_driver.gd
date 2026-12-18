@@ -114,7 +114,7 @@ static func inputs_between(inputs: Array[Dictionary], after: float, up_to: float
 
 func _ready() -> void:
 	var options := parse_options(OS.get_cmdline_user_args())
-	var main: Node = load(MAIN_SCENE).instantiate()
+	var main: Game = load(MAIN_SCENE).instantiate()
 	add_child(main)
 	var harbor: Harbor = main.get_node("Harbor")
 	_demo = build(options.demo, harbor.district)
@@ -123,7 +123,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		set_process(false)
 		return
-	main.get_node("NightRain").set_preset(options.preset)
+	main.set_preset(options.preset)
 	if OS.has_feature("movie"):
 		# Draw at the movie's size and scale that to the window, which a small screen may have made smaller:
 		# the recording is of the drawing, not of the window.

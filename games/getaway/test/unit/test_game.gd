@@ -1,0 +1,243 @@
+extends GutTest
+## The game's root scene, scenes/main.tscn: the shared effects, debris and hideout are there and joined up.
+##
+## One game is built for the whole script, because building the Harbor is the slow part.
+
+const ACTIONS: Array[StringName] = [&"interact", &"throttle", &"handbrake"]
+
+var game: Game
+
+
+func before_all():
+	game = load("res://scenes/main.tscn").instantiate()
+	# The navigation mesh takes most of the build time and nothing here walks on it.
+	game.get_node("Harbor").bake_navmesh = false
+	add_child(game)
+	await wait_physics_frames(60)
+
+
+func after_all():
+	game.free()
+
+
+func after_each():
+	for action in ACTIONS:
+		Input.action_release(action)
+	game.hideout.close_panel()
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func _tap(action: StringName) -> void:
+	var press := InputEventAction.new()
+	press.action = action
+	press.pressed = true
+	Input.parse_input_event(press)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var release := InputEventAction.new()
+	release.action = action
+	release.pressed = false
+	Input.parse_input_event(release)
+	await get_tree().process_frame
+
+
+## Stands the player, on foot, at a station.
+func _walk_to(station: StringName) -> void:
+	if game.player.state.mode == PlayerState.Mode.DRIVING:
+		game.player.state.exit_car()
+	game.player.state.position = game.hideout.station_position(station)
+	await get_tree().process_frame
+
+
+func test_one_fx_node_and_one_debris_with_a_context():
+	var effects := game.get_children().filter(func(node: Node) -> bool: return node is Fx)
+	var heaps := game.get_children().filter(func(node: Node) -> bool: return node is Breakable.Debris)
+	assert_eq(effects, [game.fx], "one Fx node")
+	assert_eq(heaps, [game.debris], "one Debris")
+	assert_same(game.fx.settings, game.settings)
+	assert_same(game.fx.clock, game.clock, "smoke clouds last by the game clock")
+	assert_same(game.break_context.debris, game.debris)
+	assert_same(game.break_context.heat, game.heat, "breaking things raises the game's heat")
+	assert_eq(game.break_context.district, "harbor")
+	assert_same(game.heat, game.hideout.heat, "the heat the hideout shows and cools")
+
+
+func test_the_game_clock_runs_with_the_physics():
+	var before := game.clock.now()
+	await _ticks(30)
+	assert_almost_eq(game.clock.now() - before, 0.5, 0.05)
+
+
+func test_there_is_no_traffic_in_the_scene():
+	var cars := get_tree().get_nodes_in_group(PlayerController.DRIVABLE_GROUP)
+	assert_eq(cars, [game.player.car], "only the player's car: traffic is not this scene's to add")
+
+
+func test_the_players_car_is_dressed():
+	var car := game.player.car
+	var look: CarLook = car.get_node("Look")
+	assert_eq(look.windows().size(), 4)
+	look.windows()[0].hit(100.0, look.windows()[0].global_position, Vector3.ZERO)
+	assert_gt(game.debris.count(), 0, "its windows break into the game's debris")
+	assert_gt(game.heat.get_heat("harbor"), 0.0, "and that is noticed")
+	for lamp in look.headlights:
+		assert_eq(lamp.shadow_enabled, LookPresets.headlight_shadows(game.night.preset), "shadows by the preset")
+	assert_not_null(car.get_node_or_null("TyreSmoke"))
+	assert_same(car.damage, game.hideout.garage.damage_of(Garage.START_CARS[0]), "the garage repairs this car's damage")
+
+
+func test_a_car_spawned_later_is_dressed_too():
+	var car: Car = load("res://scenes/car_van.tscn").instantiate()
+	car.position = game.player.car.global_position + Vector3(0.0, 0.0, 30.0)
+	add_child_autofree(car)
+	game.dress_car(car)
+	assert_not_null(car.get_node_or_null("TyreSmoke"))
+	var window: Breakable = car.get_node("Look").windows()[0]
+	var before := game.debris.count()
+	window.hit(100.0, window.global_position, Vector3.ZERO)
+	assert_gt(game.debris.count(), before)
+
+
+func test_switching_the_preset_reaches_the_look_the_effects_and_the_head_lamps():
+	var was := game.night.preset
+	var msaa := get_viewport().msaa_3d
+	var atlas := get_viewport().positional_shadow_atlas_size
+	var look: CarLook = game.player.car.get_node("Look")
+	game.set_preset("Low")
+	assert_eq(game.night.preset, "Low")
+	assert_eq(game.settings.preset, "Low")
+	assert_false(look.headlights[0].shadow_enabled)
+	assert_eq(game.fx.spawn(&"explosion", Transform3D.IDENTITY).find_children("*", "Light3D", true, false).size(), 0)
+	game.set_preset("High")
+	assert_true(look.headlights[0].shadow_enabled)
+	game.set_preset(was)
+	get_viewport().msaa_3d = msaa
+	get_viewport().positional_shadow_atlas_size = atlas
+
+
+func test_the_tyres_smoke_while_the_handbrake_slides_the_car():
+	var car := game.player.car
+	var smoke: TyreSmoke = car.get_node("TyreSmoke")
+	var emitters := Fx.emitters(smoke)
+	assert_eq(emitters.size(), 4, "one at each wheel")
+	for i in 4:
+		assert_false(smoke.is_smoking(i), "none while parked")
+		assert_false(emitters[i].emitting)
+		assert_almost_eq(emitters[i].global_position.y, 0.05, 0.1, "at the road, under the wheel")
+	Input.action_press(&"throttle")
+	await _ticks(150)
+	assert_gt(car.speed_kmh(), 25.0)
+	for i in 4:
+		assert_false(smoke.is_smoking(i), "none while rolling straight")
+	Input.action_release(&"throttle")
+	Input.action_press(&"handbrake")
+	await _ticks(10)
+	# Wheels are counted front left, front right, rear left, rear right; the handbrake locks the rear pair.
+	assert_false(smoke.is_smoking(0))
+	assert_false(smoke.is_smoking(1))
+	assert_true(smoke.is_smoking(2), "the locked rear tyres smoke")
+	assert_true(smoke.is_smoking(3))
+	assert_true(emitters[2].emitting)
+	await _ticks(240)
+	assert_lt(car.speed_kmh(), 1.0)
+	assert_false(smoke.is_smoking(2), "and stop when the car does")
+	assert_false(emitters[2].emitting)
+
+
+func test_the_rain_splashes_under_open_sky_and_not_under_a_roof():
+	var splashes := game.rain_splashes
+	assert_same(splashes.get_parent(), game.night.get_node("Rain"), "it shows and hides with the rain")
+	assert_eq(splashes.physics_interpolation_mode, Node.PHYSICS_INTERPOLATION_MODE_OFF)
+	var camera := get_viewport().get_camera_3d()
+	await get_tree().process_frame
+	assert_true(splashes.is_raining(), "the chase camera is out in the alley")
+	assert_true(Fx.emitters(splashes)[0].emitting)
+	assert_almost_eq(splashes.global_position.y, 0.03, 0.3, "on the ground")
+	assert_lt(Vector2(splashes.global_position.x - camera.global_position.x, splashes.global_position.z - camera.global_position.z).length(), RainSplashes.LEAD_M + 0.1)
+
+	var floor_middle := game.hideout.global_position + Vector3.UP * 1.5
+	assert_null(splashes.ground_under(floor_middle), "inside the hideout there is a roof overhead")
+	assert_not_null(splashes.ground_under(game.harbor.district.features.hideout.position + Vector3.UP * 1.5))
+
+
+func test_the_hideout_stands_on_its_lot_with_a_game_opened():
+	var feature: Dictionary = game.harbor.district.features.hideout
+	var lot: Dictionary = game.harbor.district.lots[feature.lot]
+	assert_same(game.hideout.harbor, game.harbor)
+	assert_almost_eq(game.hideout.global_position, Vector3(lot.rect.get_center().x, 0.0, lot.rect.get_center().y), Vector3.ONE * 0.01)
+	assert_same(game.hideout.save, game.save)
+	assert_same(game.hideout.clock, game.clock)
+	assert_eq(game.save_path, "", "the scene keeps no save file until the menu gives it one")
+	assert_eq(game.hideout.save_path, "")
+	assert_gt(game.hideout.wallet.cash, 0, "a new game starts with its cash")
+
+
+func test_interact_is_bound_to_a_key_and_a_gamepad_button():
+	var keys: Array = []
+	var buttons: Array = []
+	for event in InputMap.action_get_events(&"interact"):
+		if event is InputEventKey:
+			keys.append(event.physical_keycode)
+		elif event is InputEventJoypadButton:
+			buttons.append(event.button_index)
+	assert_eq(keys, [KEY_E])
+	assert_eq(buttons, [JOY_BUTTON_X])
+	for action in InputMap.get_actions():
+		if action == &"interact" or String(action).begins_with("ui_"):
+			continue
+		for event in InputMap.action_get_events(action):
+			if event is InputEventKey:
+				assert_ne(event.physical_keycode, KEY_E, "%s does not share E" % action)
+			elif event is InputEventJoypadButton:
+				assert_ne(event.button_index, JOY_BUTTON_X, "%s does not share X" % action)
+
+
+func test_interact_at_a_station_opens_its_panel_and_holds_the_controls():
+	var prompt: Label = game.get_node("HUD/Prompt")
+	await _walk_to(&"dealer")
+	await get_tree().process_frame
+	assert_true(prompt.visible, "the prompt shows in reach of a station")
+	assert_string_contains(prompt.text, game.hideout.station_title(&"dealer"))
+	await _tap(&"interact")
+	assert_eq(game.hideout.open_station(), &"dealer")
+	assert_false(game.player.controls_enabled, "the player does not walk or drive behind a panel")
+	await get_tree().process_frame
+	assert_false(prompt.visible, "no prompt while a panel is open")
+	game.hideout.close_panel()
+	assert_true(game.player.controls_enabled)
+
+
+func test_interact_away_from_the_stations_does_nothing():
+	if game.player.state.mode == PlayerState.Mode.DRIVING:
+		game.player.state.exit_car()
+	game.player.state.position = game.harbor.district.features.hideout.position + Vector3(0.0, 0.0, -30.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_false(game.get_node("HUD/Prompt").visible)
+	await _tap(&"interact")
+	assert_eq(game.hideout.open_station(), &"")
+	assert_true(game.player.controls_enabled)
+
+
+func test_interact_at_the_bed_lies_low_for_a_day():
+	game.heat.add("harbor", &"shots_fired")
+	var before := game.heat.get_heat("harbor")
+	await _walk_to(&"bed")
+	await _tap(&"interact")
+	assert_eq(game.hideout.open_station(), &"", "the bed has no panel")
+	assert_lt(game.heat.get_heat("harbor"), before, "a day lying low cools the district")
+	assert_true(game.player.controls_enabled)
+
+
+func test_a_repair_in_the_garage_mends_the_car_in_the_world():
+	var car := game.player.car
+	car.damage.apply_impact(Vector3.FORWARD, 8000.0)
+	assert_gt(car.damage.repair_cost(), 0)
+	game.hideout.wallet.earn(100000)
+	assert_true(game.hideout.garage.repair(game.hideout.wallet, Garage.START_CARS[0]))
+	assert_eq(car.damage.repair_cost(), 0, "the car out in the world is the one repaired")
+	assert_same(car.damage, game.hideout.garage.damage_of(Garage.START_CARS[0]))

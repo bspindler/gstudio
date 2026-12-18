@@ -85,8 +85,9 @@ func get_up(at: Vector3) -> void:
 
 ## Where the player is now: the car while driving, else where they stand.
 func location() -> Vector3:
-	if mode == Mode.DRIVING and is_instance_valid(car):
-		# Remembered, so that a car which is freed under the player still leaves them somewhere.
+	if mode == Mode.DRIVING and is_instance_valid(car) and car.is_inside_tree():
+		# Remembered, so that a car which is freed under the player, or taken out of the world, still
+		# leaves them somewhere.
 		position = car.global_position
 	return position
 
@@ -184,7 +185,10 @@ func _standing_at(space: PhysicsDirectSpaceState3D, from: Car, spot: Vector3) ->
 		return null
 
 	var chest := Vector3.UP * EXIT_CHEST_HEIGHT
-	var way := PhysicsRayQueryParameters3D.create(from.global_position + chest, feet + chest, 0xFFFFFFFF, exclude)
+	# Glass is no wall here: the line starts inside the car, behind its own windows.
+	var way := PhysicsRayQueryParameters3D.create(
+		from.global_position + chest, feet + chest, 0xFFFFFFFF & ~Breakable.GLASS_MASK, exclude
+	)
 	if not space.intersect_ray(way).is_empty():
 		return null
 	return feet

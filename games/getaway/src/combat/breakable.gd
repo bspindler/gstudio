@@ -8,8 +8,12 @@ extends Node3D
 ## crash, and `damage(amount, source)` from a blast. A physics body inside a breakable scene has the breakable as
 ## its `owner`, which is where Throwable looks for `damage`.
 ##
-## The breakable stays in the tree after it breaks, with no children of its own, so its owner can still ask
-## is_broken().
+## Only the whole form goes when it breaks: the physics bodies among its children, with whatever is drawn
+## under them. Any other child (a sound, a decal) stays, and so does the breakable itself, so its owner can
+## still ask is_broken().
+##
+## Breaking adds new physics bodies, which Godot does not allow inside a physics callback. From a collision
+## signal or a contact report, call it deferred: `breakable.hit.call_deferred(amount, point, dir)`.
 
 ## Emitted once, when it breaks, after its pieces are in the world.
 signal broken
@@ -21,6 +25,11 @@ const IMPULSE_PER_AMOUNT := 3.0
 const MAX_PIECE_SPEED := 12.0
 ## The heat event a break raises.
 const HEAT_EVENT := &"property_damage"
+## The physics layer number (as in the editor, counted from 1) for glass that breaks: car windows. Nothing
+## collides with it; bullets, blasts and whoever looks for glass find it there.
+const LAYER_GLASS := 3
+## The same layer as a collision-mask bit.
+const GLASS_MASK := 1 << (LAYER_GLASS - 1)
 
 ## The smallest single hit that breaks it, on the scale of weapon damage. Weaker hits do nothing and do not add up.
 @export var threshold := 10.0
@@ -137,7 +146,14 @@ func hit(amount: float, point: Vector3, dir: Vector3) -> void:
 		return
 	_broken = true
 	for child in get_children():
-		child.queue_free()
+		var body := child as CollisionObject3D
+		if body == null:
+			continue
+		# Out of the physics world now, not at the end of the frame: the pieces are born where it stands,
+		# and a second bullet this frame must not find it.
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.queue_free()
 	var impulse := Vector3.ZERO if dir.is_zero_approx() else dir.normalized() * amount * IMPULSE_PER_AMOUNT
 	_scatter(_take_pieces(), point, impulse)
 	if _context != null and _context.heat != null:
@@ -181,7 +197,8 @@ func _scatter(pieces: Array[RigidBody3D], point: Vector3, impulse: Vector3) -> v
 		weighted_mass += share * piece.mass
 	for i in pieces.size():
 		var piece := pieces[i]
-		if _context != null and _context.debris != null:
+		# The debris node goes with its scene, and a context can outlive it.
+		if _context != null and is_instance_valid(_context.debris):
 			_context.debris.add(piece, places[i])
 		else:
 			# Top level, so a breakable that moves (a car window) does not drag its fallen pieces along.

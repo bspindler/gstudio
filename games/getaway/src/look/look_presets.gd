@@ -3,11 +3,13 @@ extends RefCounted
 ## The quality presets, which turn the costly parts of the night-rain look on and off.
 ##
 ## The presets are the ones Settings offers. High is the full look. Low drops the volumetric fog, the
-## screen-space reflections and the global illumination, shadows fewer lights, and thins the rain; its
+## screen-space reflections and the global illumination, shadows fewer lights (and no head lamps), and thins the rain; its
 ## plain depth fog is thickened so the night still reads as wet and hazy.
 
 ## Rain emitters join this group. apply() sets the share of their particles that are drawn.
 const RAIN_GROUP := &"look_rain"
+## Car head lamps join this group. apply() sets whether they cast shadows.
+const HEADLIGHT_GROUP := &"look_headlights"
 ## The preset an unknown name falls back to.
 const FALLBACK := "Low"
 
@@ -19,6 +21,7 @@ const _PRESETS := {
 		"ssao": true,
 		"shadowed_lights": 64,
 		"moon_shadows": true,
+		"headlight_shadows": true,
 		"rain_ratio": 1.0,
 		# About 256 MB of video memory. Fine on the machines High is for; Low's is a sixteenth of it.
 		"shadow_atlas_size": 8192,
@@ -42,6 +45,7 @@ const _PRESETS := {
 		"ssao": false,
 		"shadowed_lights": 16,
 		"moon_shadows": false,
+		"headlight_shadows": false,
 		"rain_ratio": 0.3,
 		"shadow_atlas_size": 2048,
 		# 1 + 4 + 4 + 16: room for the 16 shadowed lights.
@@ -59,7 +63,8 @@ const _PRESETS := {
 }
 
 
-## Sets the environment, the viewport and every rain emitter inside that viewport to a preset: "High" or "Low".
+## Sets the environment, the viewport, and every rain emitter and car head lamp inside that viewport to a
+## preset: "High" or "Low".
 ## Any other name gives Low, with a warning.
 static func apply(env: Environment, viewport: Viewport, preset: String) -> void:
 	var look := _look(preset, true)
@@ -82,6 +87,9 @@ static func apply(env: Environment, viewport: Viewport, preset: String) -> void:
 		for node in viewport.get_tree().get_nodes_in_group(RAIN_GROUP):
 			if node is GPUParticles3D and viewport.is_ancestor_of(node):
 				node.amount_ratio = look.rain_ratio
+		for node in viewport.get_tree().get_nodes_in_group(HEADLIGHT_GROUP):
+			if node is Light3D and viewport.is_ancestor_of(node):
+				node.shadow_enabled = look.headlight_shadows
 
 
 ## True when `preset` names a preset. Any other name is treated as FALLBACK.
@@ -97,6 +105,11 @@ static func shadowed_light_limit(preset: String) -> int:
 ## How far away a streetlight starts to fade out under a preset, in metres.
 static func light_fade_begin_m(preset: String) -> float:
 	return _look(preset, false).light_fade_begin_m
+
+
+## Whether car head lamps cast shadows under a preset. A car made after apply() asks this for itself.
+static func headlight_shadows(preset: String) -> bool:
+	return _look(preset, false).headlight_shadows
 
 
 ## Whether the moon casts shadows under a preset.

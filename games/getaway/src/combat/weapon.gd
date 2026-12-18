@@ -44,6 +44,14 @@ func effective() -> Dictionary:
 	return stats
 
 
+## True when a fitted part quietens the gun: a suppressor. A suppressed shot shows next to no flash.
+func is_suppressed() -> bool:
+	for attachment in attachments:
+		if float(attachment.mods.get(&"noise_m", 1.0)) < 1.0:
+			return true
+	return false
+
+
 ## Fires one shot if the gun can: it has a round, isn't reloading, and the time since the last shot allows it
 ## at this rpm. A shot uses one round, however many pellets it throws. True when a shot was fired.
 func fire(clock: Clock) -> bool:

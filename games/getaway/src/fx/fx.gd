@@ -18,7 +18,9 @@ extends Node3D
 ##     var splashes := fx.attach(&"rain_splash", camera_rig)   # held level, at ground height
 ##     Fx.set_emitting(splashes, raining)
 ##
-## Particles run on engine time, not the game Clock: they are for the eye only and decide nothing.
+## Particles run on engine time, not the game Clock: they are for the eye only and decide nothing. The one
+## exception is the smoke cloud, which has to hide what Sight says it hides: given a `clock`, it ages by game
+## time and goes when its 12 game seconds are up.
 
 ## Every effect, and the scene it is made from. Each scene's root is a GPUParticles3D; some have more emitters and
 ## a light below it. Effects that are thrown off something (the flash, the two impacts) throw along their -Z.
@@ -28,6 +30,8 @@ const SCENES := {
 	&"impact_dust": "res://scenes/fx/impact_dust.tscn",
 	&"smoke_cloud": "res://scenes/fx/smoke_cloud.tscn",
 	&"explosion": "res://scenes/fx/explosion.tscn",
+	&"flash_burst": "res://scenes/fx/flash_burst.tscn",
+	&"concussion_puff": "res://scenes/fx/concussion_puff.tscn",
 	&"rain_splash": "res://scenes/fx/rain_splash.tscn",
 	&"tyre_smoke": "res://scenes/fx/tyre_smoke.tscn",
 }
@@ -35,37 +39,92 @@ const SCENES := {
 ## The effects that run until switched off: made with attach(), not spawn(). Every other effect is a burst.
 const CONTINUOUS: Array[StringName] = [&"tyre_smoke", &"rain_splash"]
 
-## On the Low preset every emitter has this share of the particles its scene was made with (never fewer than one).
+## The bursts that age on the game clock when the spawner has one.
+const CLOCKED: Array[StringName] = [&"smoke_cloud"]
+
+## On the Low preset every emitter has this share of the particles its scene was made with (never fewer than one),
+## and no effect carries a light.
 const LOW_AMOUNT_SCALE := 0.4
+## A suppressed shot shows this share of the flash's particles (never fewer than one), and no light.
+const SUPPRESSED_FLASH_SHARE := 0.25
 
 ## What a bullet throws off each material it hits: a key of Ballistics.MATERIAL_LOSS -> a key of SCENES.
 const IMPACT_FX := {
 	&"car_door": &"impact_sparks",
+	Ballistics.FLESH: NO_FX,
 }
 ## What it throws off any material with no entry above: concrete, thin walls, glass, anything untagged.
 const DEFAULT_IMPACT_FX := &"impact_dust"
+## In IMPACT_FX, a material that throws nothing: a body is not masonry, and gives off no dust.
+const NO_FX := &""
 
 ## What each kind of throwable leaves when it goes off. A kind with no entry leaves nothing.
 const DETONATION_FX := {
 	&"frag": &"explosion",
 	&"smoke": &"smoke_cloud",
+	&"flash": &"flash_burst",
+	&"concussion": &"concussion_puff",
 }
 
 ## An impact is lifted this far off the surface it hit, so its particles are not born inside the wall.
 const _IMPACT_LIFT_M := 0.02
 ## A burst is kept this long after its last particle is due to die, to cover the emitter's fixed time step.
 const _FREE_MARGIN_S := 0.1
+## How often the pace of the clocked effects is set against the game clock, in seconds.
+const _PACE_INTERVAL_S := 0.1
+## A clocked effect never runs faster than this many times its own pace, however the game clock jumps.
+const _MOST_PACE := 8.0
 
 ## Where the quality preset is read from, each time an effect is made. With none, effects are made for High.
 var settings: Settings
+## Game time. With one, the CLOCKED bursts age by it: they stand still while it does, and are removed when
+## their time is up on it. With none they run on engine time like every other effect.
+var clock: Clock
 
 # Every scene in SCENES, loaded once and held, so no shot waits on the disk.
 var _scenes: Dictionary[StringName, PackedScene] = {}
+# The clocked bursts in the world, each { effect: GPUParticles3D, until: float (game time) }.
+var _clocked: Array[Dictionary] = []
+# Game time and engine time gone by since the pace was last set, and the game time last seen.
+var _game_passed := 0.0
+var _engine_passed := 0.0
+var _clock_was := 0.0
 
 
 func _init() -> void:
 	for kind in SCENES:
 		_scenes[kind] = load(SCENES[kind])
+
+
+func _ready() -> void:
+	# It only runs each frame while a clocked effect is out.
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	var now := clock.now()
+	_game_passed += now - _clock_was
+	_engine_passed += delta
+	_clock_was = now
+	for i in range(_clocked.size() - 1, -1, -1):
+		var effect: Variant = _clocked[i].effect
+		if not is_instance_valid(effect):
+			_clocked.remove_at(i)
+		elif now >= _clocked[i].until:
+			effect.queue_free()
+			_clocked.remove_at(i)
+	if _clocked.is_empty():
+		set_process(false)
+		return
+	if _engine_passed < _PACE_INTERVAL_S:
+		return
+	# The particles age on engine time; their speed is what keeps them in step with the game clock.
+	var pace := clampf(_game_passed / _engine_passed, 0.0, _MOST_PACE)
+	_game_passed = 0.0
+	_engine_passed = 0.0
+	for entry in _clocked:
+		for emitter in emitters(entry.effect):
+			emitter.speed_scale = pace
 
 
 ## The share of its authored particles an emitter gets on the preset.
@@ -140,9 +199,11 @@ func attach(kind: StringName, parent: Node3D) -> GPUParticles3D:
 
 
 ## A muzzle flash at `muzzle` every time the weapon fires. The flash rides on the muzzle, so it stays on the barrel
-## of a gun fired from a moving car; the muzzle's -Z is the way the barrel points.
+## of a gun fired from a moving car; the muzzle's -Z is the way the barrel points. A suppressed weapon shows a
+## small flash and throws no light.
 func watch_weapon(weapon: Weapon, muzzle: Node3D) -> void:
-	weapon.fired.connect(_on_weapon_fired.bind(muzzle))
+	# Held weakly: a weapon that held itself through its own signal would never be freed.
+	weapon.fired.connect(_on_weapon_fired.bind(muzzle, weakref(weapon)))
 
 
 ## Sparks or dust wherever a bullet traced by `ballistics` lands.
@@ -156,22 +217,36 @@ func watch_throwable(throwable: Throwable) -> void:
 
 
 ## One impact for each hit of a Ballistics.trace(): sparks or dust by the material hit (IMPACT_FX), thrown back
-## off the surface.
+## off the surface. A hit on a body throws nothing.
 func impacts(hits: Array[Dictionary]) -> void:
 	for hit in hits:
 		var kind: StringName = IMPACT_FX.get(Ballistics.material_of(hit.collider), DEFAULT_IMPACT_FX)
+		if kind == NO_FX:
+			continue
 		var normal: Vector3 = hit.get("normal", Vector3.ZERO)
 		spawn(kind, aimed(hit.point + normal * _IMPACT_LIFT_M, normal))
 
 
-# An instance of an effect scene with its particle amounts scaled for the preset.
+# An instance of an effect scene with its particle amounts scaled for the preset. On Low it has no lights.
 static func _instance(scene: PackedScene, preset: String) -> GPUParticles3D:
 	var effect: GPUParticles3D = scene.instantiate()
-	var share := amount_scale(preset)
-	if share != 1.0:
-		for emitter in emitters(effect):
-			emitter.amount = maxi(1, roundi(emitter.amount * share))
+	_thin(effect, amount_scale(preset))
+	if preset == "Low":
+		_drop_lights(effect)
 	return effect
+
+
+# Leaves every emitter of an effect with a share of its particles, and never fewer than one.
+static func _thin(effect: Node, share: float) -> void:
+	if share == 1.0:
+		return
+	for emitter in emitters(effect):
+		emitter.amount = maxi(1, roundi(emitter.amount * share))
+
+
+static func _drop_lights(effect: Node) -> void:
+	for light in effect.find_children("*", "Light3D", true, false):
+		light.free()
 
 
 # make(), from the scenes this node holds and for the preset in its settings.
@@ -192,15 +267,28 @@ func _burst(kind: StringName, parent: Node) -> GPUParticles3D:
 		return null
 	parent.add_child(effect)
 	set_emitting(effect, true)
-	# The timer stops while the game is paused, as the particles do.
-	get_tree().create_timer(duration(effect) + _FREE_MARGIN_S, false).timeout.connect(effect.queue_free)
+	if clock != null and kind in CLOCKED:
+		if _clocked.is_empty():
+			_clock_was = clock.now()
+			_game_passed = 0.0
+			_engine_passed = 0.0
+			set_process(true)
+		_clocked.append({"effect": effect, "until": clock.now() + duration(effect) + _FREE_MARGIN_S})
+	else:
+		# The timer stops while the game is paused, as the particles do.
+		get_tree().create_timer(duration(effect) + _FREE_MARGIN_S, false).timeout.connect(effect.queue_free)
 	return effect
 
 
 # `muzzle` is untyped because it may have been freed since the weapon was watched.
-func _on_weapon_fired(muzzle: Variant) -> void:
-	if is_instance_valid(muzzle) and muzzle.is_inside_tree():
-		_burst(&"muzzle_flash", muzzle)
+func _on_weapon_fired(muzzle: Variant, weapon_ref: WeakRef) -> void:
+	if not is_instance_valid(muzzle) or not muzzle.is_inside_tree():
+		return
+	var flash := _burst(&"muzzle_flash", muzzle)
+	var weapon := weapon_ref.get_ref() as Weapon
+	if flash != null and weapon != null and weapon.is_suppressed():
+		_thin(flash, SUPPRESSED_FLASH_SHARE)
+		_drop_lights(flash)
 
 
 func _on_detonated(pos: Vector3, kind: StringName) -> void:

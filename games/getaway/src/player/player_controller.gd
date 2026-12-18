@@ -9,6 +9,10 @@ extends Node3D
 ##
 ## The player can get into any car in the group DRIVABLE_GROUP. Add a staged or bought car to it.
 
+## The player's own car was made, at the start or at a restart. Whoever dresses cars for the world (effects,
+## breakable windows) hooks it up here.
+signal car_spawned(car: Car)
+
 const DRIVABLE_GROUP := &"drivable_cars"
 ## How far out of the hideout door the player stands at the start.
 const DOOR_STEP := 0.6
@@ -20,6 +24,14 @@ const DOOR_STEP := 0.6
 @export var car_scene: PackedScene
 ## Start at the wheel. Otherwise the player starts on foot at the hideout door, beside the car.
 @export var start_in_car := true
+
+## False while something else has the player's attention (a hideout panel): no input is read, and the car
+## they are in is held on its handbrake.
+var controls_enabled := true:
+	set(value):
+		if controls_enabled and not value and state.mode == PlayerState.Mode.DRIVING and _car_is_there(state.car):
+			state.car.set_input(0.0, 0.0, 0.0, true)
+		controls_enabled = value
 
 var state := PlayerState.new()
 var camera_rig: CameraRig
@@ -58,20 +70,39 @@ func start(district: DistrictGen.District) -> void:
 		_start_at(global_position, -global_basis.z, global_position, district.graph)
 		return
 	var heading := Vector3.FORWARD
-	var ways_out := district.graph.neighbours(hideout.node)
-	if not ways_out.is_empty():
-		heading = district.graph.nodes[ways_out[0]] - hideout.position
+	var way_out := way_to_open_road(district.graph, hideout.node)
+	if way_out >= 0:
+		heading = district.graph.nodes[way_out] - hideout.position
 	_start_at(hideout.position, heading, hideout.door + hideout.facing * DOOR_STEP, district.graph)
 
 
+## The neighbour of `node` to set off toward: the one with the most roads leading on from it, and of two
+## alike the nearer. A dead end has none, so it is only chosen when there is nothing else. -1 when the node
+## has no neighbours.
+static func way_to_open_road(graph: RoadGraph, node: int) -> int:
+	var best := -1
+	var best_roads := -1
+	var best_distance := INF
+	for neighbour in graph.neighbours(node):
+		var roads := graph.neighbours(neighbour).size() - 1
+		var distance := graph.nodes[node].distance_to(graph.nodes[neighbour])
+		if roads > best_roads or (roads == best_roads and distance < best_distance):
+			best = neighbour
+			best_roads = roads
+			best_distance = distance
+	return best
+
+
 func _process(_delta: float) -> void:
-	if state.mode == PlayerState.Mode.DRIVING and not is_instance_valid(state.car):
-		# The car went from under the player (despawned, destroyed): they are on foot where it last was.
+	if state.mode == PlayerState.Mode.DRIVING and not _car_is_there(state.car):
+		# The car went from under the player (despawned, destroyed, taken out of the world): they are on
+		# foot where it last was.
 		state.exit_car()
-	if Input.is_action_just_pressed(&"enter_exit"):
-		_enter_or_exit()
-	if state.mode == PlayerState.Mode.DRIVING:
-		_drive(state.car)
+	if controls_enabled:
+		if Input.is_action_just_pressed(&"enter_exit"):
+			_enter_or_exit()
+		if state.mode == PlayerState.Mode.DRIVING:
+			_drive(state.car)
 	state.location()
 
 
@@ -117,7 +148,14 @@ func _spawn_car(at: Vector3, heading: Vector3, graph: RoadGraph) -> Car:
 		# A stuck car is put back on the nearest junction.
 		spawned.reset_target_provider = func() -> Vector3: return graph.nodes[graph.nearest_node(spawned.global_position)]
 	add_child(spawned)
+	car_spawned.emit(spawned)
 	return spawned
+
+
+# True for a car that is still in the world. One taken out of the tree (impounded, pooled) has no place. The
+# car is untyped because a freed one cannot be passed as a Car.
+static func _car_is_there(candidate: Variant) -> bool:
+	return is_instance_valid(candidate) and candidate.is_inside_tree()
 
 
 func _drive(driven: Car) -> void:
@@ -145,18 +183,22 @@ func _enter_or_exit() -> void:
 				state.enter_car(nearest)
 
 
-## The drivable car whose bodywork is closest to the player, or null when there is none.
+## The drivable car whose bodywork is closest to the player, or null when there is none. A wreck is passed
+## over for any car that still runs, however near the wreck is.
 func _nearest_drivable_car() -> Car:
 	var nearest: Car = null
 	var nearest_distance := INF
+	var nearest_runs := false
 	for node in get_tree().get_nodes_in_group(DRIVABLE_GROUP):
 		var candidate := node as Car
 		if candidate == null or candidate.spec == null:
 			continue
+		var runs := not PlayerState.is_wreck(candidate)
 		var distance := PlayerState.distance_to_car(candidate, state.position)
-		if distance < nearest_distance:
+		if (runs and not nearest_runs) or (runs == nearest_runs and distance < nearest_distance):
 			nearest_distance = distance
 			nearest = candidate
+			nearest_runs = runs
 	return nearest
 
 

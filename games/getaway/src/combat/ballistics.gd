@@ -1,14 +1,14 @@
 class_name Ballistics
 extends RefCounted
 ## Hitscan bullets that go through cover. A round loses damage through car doors, thin walls and glass, and is
-## stopped by concrete.
+## stopped by concrete and by a body.
 ##
 ## What a collider is made of comes from a metadata entry on the collider node (the physics body the ray hits):
 ##
 ##     door_body.set_meta(Ballistics.MATERIAL_META, &"car_door")
 ##
 ## The value is a key of MATERIAL_LOSS. A collider with no entry, or with a name that isn't a key, counts as
-## concrete and stops the bullet. That covers people and anything else left untagged.
+## concrete and stops the bullet. People are tagged FLESH: it stops the bullet too, and throws no dust.
 
 ## Emitted by trace() with what the projectile hit, when it hit anything. Impact effects listen for it
 ## (Fx.watch_ballistics).
@@ -23,7 +23,11 @@ const MATERIAL_LOSS := {
 	&"thin_wall": 0.5,
 	&"concrete": 1.0,
 	&"glass": 0.1,
+	&"flesh": 1.0,
 }
+
+## The material of a person's body.
+const FLESH := &"flesh"
 
 const DEFAULT_MATERIAL := &"concrete"
 

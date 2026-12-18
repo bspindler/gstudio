@@ -1,5 +1,7 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
+[ext_resource type="Script" path="res://src/game/game.gd" id="0_game"]
+[ext_resource type="PackedScene" path="res://scenes/hideout.tscn" id="4_hideout"]
 [ext_resource type="PackedScene" path="res://scenes/harbor.tscn" id="1_harbor"]
 [ext_resource type="PackedScene" path="res://scenes/env_night_rain.tscn" id="2_night"]
 [ext_resource type="Script" path="res://src/look/free_camera.gd" id="3_camera"]
@@ -7,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/car_saloon.tscn" id="9_saloon"]
 
 [node name="Main" type="Node3D"]
+script = ExtResource("0_game")
 
 [node name="Harbor" parent="." instance=ExtResource("1_harbor")]
 
@@ -22,3 +25,23 @@ wet_root = NodePath("../Harbor")
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 7, 1.7, -160)
 fov = 65.0
 script = ExtResource("3_camera")
+
+[node name="Hideout" parent="." instance=ExtResource("4_hideout")]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Prompt" type="Label" parent="HUD"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -200.0
+offset_top = -150.0
+offset_right = 200.0
+offset_bottom = -110.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1

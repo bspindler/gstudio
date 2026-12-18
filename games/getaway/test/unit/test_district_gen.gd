@@ -460,7 +460,10 @@ func test_harbor_scene_boots():
 	assert_eq(booted.district.graph.nodes, district.graph.nodes, "with the fixed Harbor seed")
 	var region: NavigationRegion3D = booted.navigation_region
 	assert_not_null(region)
-	assert_not_null(region.navigation_mesh)
+	# The bake runs on another thread, so booting does not wait for it.
+	assert_false(booted.is_navmesh_baked(), "the game is not held up by the bake")
+	await wait_for_signal(booted.navmesh_baked, 20.0)
+	assert_true(booted.is_navmesh_baked(), "the navmesh arrives")
 	assert_gt(region.navigation_mesh.get_polygon_count(), 0, "the navmesh for people on foot has polygons")
 	# It covers the streets, and the elevated road above them.
 	var on_street := 0

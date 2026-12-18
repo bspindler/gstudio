@@ -42,6 +42,7 @@ To change the Godot version, edit every value in `GODOT_VERSION` and run the tes
 | Steer | A and D, or Left and Right | Left stick |
 | Handbrake | Space | A (Cross) |
 | Get in or out of a car | F | Y (Triangle) |
+| Use what you are standing at in the hideout | E | X (Square) |
 | Put a stuck car back on the road (hold 3 s) | Backspace | Back (Share) |
 | Look around | hold the right mouse button and move the mouse | Right stick |
 | Keep the view where it is | hold the right mouse button | hold the right stick in |
@@ -49,7 +50,7 @@ To change the Godot version, edit every value in `GODOT_VERSION` and run the tes
 The view swings back behind the car 1.5 s after you stop looking around.
 
 The actions are in `project.godot`: `throttle`, `brake`, `steer_left`, `steer_right`, `handbrake`, `enter_exit`,
-`reset_car`, `look`, and `look_left`, `look_right`, `look_up`, `look_down` for the right stick.
+`interact`, `reset_car`, `look`, and `look_left`, `look_right`, `look_up`, `look_down` for the right stick.
 
 The player can get into any car in the node group `drivable_cars` (`PlayerController.DRIVABLE_GROUP`).
 
@@ -123,20 +124,47 @@ about 9 GB of PNG frames in `build/frames/`, which are deleted once the video is
 ## Effects
 
 Particle effects are scenes in `scenes/fx/`, each a `GPUParticles3D` (some with more emitters and a light under it):
-muzzle flash, impact sparks, impact dust, smoke cloud, explosion, tyre smoke and rain splash. `Fx` (`src/fx/fx.gd`)
-puts them in the world. The world scene holds one `Fx` node and hooks gameplay to it by signal:
+muzzle flash, impact sparks, impact dust, smoke cloud, explosion, flash burst, concussion puff, tyre smoke and rain
+splash. `Fx` (`src/fx/fx.gd`) puts them in the world. The game (`Game`, the root of `scenes/main.tscn`) holds one
+`Fx` node as `game.fx` and gameplay hooks to it by signal:
 
 ```gdscript
 fx.watch_weapon(weapon, muzzle_node)   # muzzle flash on Weapon.fired
 fx.watch_ballistics(ballistics)        # sparks off car doors, dust off everything else, on Ballistics.traced
-fx.watch_throwable(throwable)          # explosion for a frag, smoke cloud for a smoke grenade, on detonated
+fx.watch_throwable(throwable)          # explosion, smoke cloud, flash burst or concussion puff, on detonated
 ```
 
-Tyre smoke and rain splashes run until switched off. Whoever owns one fixes it in place once with
-`fx.attach(&"tyre_smoke", wheel)` and switches it with `Fx.set_emitting(effect, on)`.
+A suppressed weapon shows a quarter of the flash and no light. A hit on a body tagged `flesh` (`Ballistics.FLESH`)
+throws no dust. A smoke cloud lasts 12 s of the game clock (`Fx.clock`), the same 12 s `Sight` is blocked for, and
+stands still while the clock does.
 
-On the Low preset every emitter gets 40% of its particles (`Fx.LOW_AMOUNT_SCALE`). `Fx.settings` is where the preset
-is read from.
+Tyre smoke and rain splashes run until switched off. Whoever owns one fixes it in place once with
+`fx.attach(&"tyre_smoke", wheel)` and switches it with `Fx.set_emitting(effect, on)`. `TyreSmoke`
+(`src/fx/tyre_smoke.gd`) does that for a car's four wheels, and `RainSplashes` (`src/fx/rain_splashes.gd`) keeps the
+splashes on the ground round the camera and off under a roof.
+
+On the Low preset every emitter gets 40% of its particles (`Fx.LOW_AMOUNT_SCALE`) and effects carry no lights.
+`Fx.settings` is where the preset is read from.
+
+## The game scene
+
+`scenes/main.tscn` is the game. Its root, `Game` (`src/game/game.gd`), owns what the world shares: the game clock,
+the settings, the save, the heat, `fx`, and `debris` with the `break_context` every breakable is set up with. It
+opens the hideout on its lot in the Harbor, and the `interact` action uses the hideout station the player stands at.
+
+Every car put in the world goes through `game.dress_car(car)`: its windows break into the shared debris, its head
+lamps take the preset's shadows, and its tyres smoke. The player's car is dressed when it spawns.
+
+## Cars
+
+`scenes/car_saloon.tscn` and `scenes/car_van.tscn` are a `Car` with a `Look` child (`CarLook`,
+`src/vehicle/car_look.gd`). The look builds the bodywork from the car's spec and a style in `CarBody.STYLES`
+(`src/vehicle/car_body.gd`): lofted panels with wheel arches, clearcoat paint, glass, bumpers, wheels that turn and
+steer with the physics wheels, two head lamps, tail lamps that brighten on the brake, a reverse lamp, and side
+windows that are `Breakable`s. The collision shape is still the spec's box. Both cars are original designs.
+
+Physics layers: 1 is the world, 2 blocks sight, 3 (`breakable_glass`) is car window glass. Bullets and blasts reach
+layer 3; cars, the chase camera and the player getting out do not.
 
 The textures in `assets/fx/` are drawn by `tools/gen_fx_textures.gd` from seeded noise and committed, so effects
 need no download.
@@ -179,7 +207,9 @@ src/core/         code shared by the whole game (AssetLib)
 src/city/         the Harbor district: road graph, seeded generator, building kit, streetlights, scene builder
 src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
 src/demo/         the demo driver the recorder plays
-src/fx/           the particle effect spawner
+src/fx/           the particle effect spawner, tyre smoke, rain splashes
+src/game/         the game scene's root: shared clock, save, heat, effects and debris, and the hideout wiring
+src/vehicle/      the car: physics, damage, spec, and its look (bodywork, wheels, lamps, windows)
 src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
 tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, gen_fx_textures.gd
