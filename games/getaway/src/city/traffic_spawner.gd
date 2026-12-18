@@ -18,6 +18,10 @@ const CAR_COUNT := {"High": 40, "Low": 15}
 const PEDESTRIAN_COUNT := {"High": 20, "Low": 8}
 ## Cars are kept within this distance of the player.
 const RADIUS := 250.0
+## A car further than this from the player, and out of their sight, is put on rails (TrafficCar.set_far):
+## it drives on, at a fraction of the cost. It comes off them FAR_MARGIN nearer, or as soon as it is in view.
+const FAR_DISTANCE := 120.0
+const FAR_MARGIN := 10.0
 const MIN_SPAWN_DISTANCE := 20.0
 ## Pedestrians appear between these distances of the player, and are taken away, once out of view, beyond
 ## PEDESTRIAN_RADIUS and this margin.
@@ -56,8 +60,6 @@ const _PAINTS: Array[Color] = [
 ]
 const _LAYER_WORLD_MASK := 1
 
-static var _paint_materials: Array[StandardMaterial3D] = []
-
 ## Who the traffic is kept around. With no player the spawner does nothing.
 var player: Node3D
 ## What the player sees through. With none, they see from EYE_HEIGHT above `player`, the way it faces.
@@ -94,8 +96,7 @@ func setup(district: DistrictGen.District, game_clock: Clock, game_rng: Rng, pre
 	_rng = game_rng
 	if not CAR_COUNT.has(preset):
 		preset = Settings.DEFAULT_PRESET
-	_car_target = CAR_COUNT[preset]
-	_pedestrian_target = PEDESTRIAN_COUNT[preset]
+	set_preset(preset)
 	_spawn_box = BoxShape3D.new()
 	_spawn_box.size = Vector3(2.4, 1.2, 5.6)
 	_find_beats()
@@ -107,6 +108,15 @@ func setup(district: DistrictGen.District, game_clock: Clock, game_rng: Rng, pre
 		var gate := CrossingTimer.Gate.new()
 		gate.setup(crossing, _graph, district.features.crossing)
 		add_child(gate)
+
+
+## Changes how many cars and pedestrians are kept, to the new quality preset's counts. Those already out
+## stay until the player leaves them behind.
+func set_preset(preset: String) -> void:
+	if not CAR_COUNT.has(preset):
+		preset = Settings.DEFAULT_PRESET
+	_car_target = CAR_COUNT[preset]
+	_pedestrian_target = PEDESTRIAN_COUNT[preset]
 
 
 func cars() -> Array[TrafficCar]:
@@ -255,38 +265,35 @@ func _try_spawn_car(around: Vector3) -> bool:
 	return true
 
 
-# Gives the car's blockout body one of the traffic colours.
+# Gives the car one of the traffic colours. Call it before the car enters the tree, which is when its
+# bodywork is built.
 func _paint(car: TrafficCar) -> void:
-	if _paint_materials.is_empty():
-		for colour in _PAINTS:
-			var material := StandardMaterial3D.new()
-			material.albedo_color = colour
-			material.metallic = 0.6
-			material.roughness = 0.35
-			_paint_materials.append(material)
-	var material: StandardMaterial3D = _rng.pick(_paint_materials)
-	var blockout := car.get_node_or_null("Blockout")
-	if blockout == null:
-		return
-	for part in blockout.get_children():
-		if part is MeshInstance3D:
-			part.material_override = material
+	var look := car.get_node_or_null("Look") as CarLook
+	if look != null:
+		look.paint = _rng.pick(_PAINTS)
 
 
-# Looks at a few cars each tick and takes away the ones left behind, stuck or overturned.
+# Looks at a few cars each tick: takes away the ones left behind, stuck or overturned, and puts the ones
+# far off and out of sight on rails.
 func _check_cars(around: Vector3) -> void:
 	for i in mini(CHECKS_PER_TICK, _cars.size()):
 		_next_check = (_next_check + 1) % _cars.size()
 		var car := _cars[_next_check]
 		var distance := _flat_distance(car.global_position, around)
 		var broken := car.seconds_stuck() > STUCK_SECONDS or car.global_basis.y.y < Car.OFF_WHEELS_UP_DOT
-		if (distance > RADIUS or broken) and not in_view(car.global_position):
+		var seen := in_view(car.global_position)
+		if (distance > RADIUS or broken) and not seen:
 			_cars.remove_at(_next_check)
 			car.queue_free()
 			if _cars.is_empty():
 				return
 			# The car after it has moved into its place: look at that one next.
 			_next_check -= 1
+		elif car.is_far():
+			if seen or distance < FAR_DISTANCE - FAR_MARGIN:
+				car.set_far(false)
+		elif not seen and distance > FAR_DISTANCE:
+			car.set_far(true)
 
 
 # ---- pedestrians ----

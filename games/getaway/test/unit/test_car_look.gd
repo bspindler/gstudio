@@ -229,6 +229,59 @@ func test_two_head_lamps_point_ahead_and_are_dipped():
 		assert_gt(look.headlights[1].position.x, 0.0)
 
 
+func test_traffic_gets_one_unshadowed_beam_that_reaches_less_far():
+	var car := _car("saloon")
+	var look := _look(car)
+	look.keep_headlights_unshadowed()
+	look.use_one_beam()
+	look.set_light_reach(45.0, 15.0)
+	assert_true(look.headlights[0].visible)
+	assert_false(look.headlights[1].visible, "one beam lights the road")
+	assert_almost_eq(look.headlights[0].position.x, 0.0, 0.001, "from the middle of the nose")
+	assert_eq(look.headlights[0].light_volumetric_fog_energy, 0.0, "and not the mist")
+	var lens: StandardMaterial3D = look.get_node("HeadLampR").mesh.material
+	assert_gt(lens.emission_energy_multiplier, 1.0, "both lenses still glow")
+	for light: Light3D in [look.headlights[0], look.tail_glow, look.reverse_glow]:
+		assert_true(light.distance_fade_enabled)
+		assert_eq(light.distance_fade_begin, 45.0)
+		assert_eq(light.distance_fade_length, 15.0)
+	var env := Environment.new()
+	var viewport := get_viewport()
+	var msaa := viewport.msaa_3d
+	var atlas := viewport.positional_shadow_atlas_size
+	LookPresets.apply(env, viewport, "High")
+	assert_false(look.headlights[0].shadow_enabled, "High does not shadow a lamp taken out of the preset's hands")
+	viewport.msaa_3d = msaa
+	viewport.positional_shadow_atlas_size = atlas
+	# Switching the lamps off and on keeps it at one beam.
+	look.headlights_on = false
+	look.headlights_on = true
+	assert_false(look.headlights[1].visible)
+
+
+func test_cars_share_their_meshes_and_wear_their_own_paint():
+	var red: Car = load(CARS.saloon).instantiate()
+	var blue: Car = load(CARS.saloon).instantiate()
+	_look(blue).paint = Color(0.07, 0.11, 0.2)
+	blue.position = Vector3(6.0, 0.0, 0.0)
+	add_child_autofree(red)
+	add_child_autofree(blue)
+	var red_body: MeshInstance3D = _look(red).get_node("Body")
+	var blue_body: MeshInstance3D = _look(blue).get_node("Body")
+	assert_same(red_body.mesh, blue_body.mesh, "one mesh for every saloon: a new car is not built from nothing")
+	assert_same(red.get_node("Wheels/FL/Spin/Tyre").mesh, blue.get_node("Wheels/RR/Spin/Tyre").mesh)
+	var van_body: MeshInstance3D = _look(_car("van", Vector3(12.0, 0.0, 0.0))).get_node("Body")
+	assert_ne(van_body.mesh, red_body.mesh, "the van has its own")
+	var painted := 0
+	for surface in blue_body.mesh.get_surface_count():
+		var worn: StandardMaterial3D = blue_body.get_active_material(surface)
+		if worn.clearcoat_enabled:
+			painted += 1
+			assert_eq(worn.albedo_color, Color(0.07, 0.11, 0.2), "the blue car is blue")
+			assert_eq((red_body.get_active_material(surface) as StandardMaterial3D).albedo_color, CarLook.DEFAULT_PAINT, "and the red one still red")
+	assert_eq(painted, 1)
+
+
 func test_head_lamps_cast_shadows_only_on_high():
 	var look := _look(_car("saloon"))
 	var env := Environment.new()

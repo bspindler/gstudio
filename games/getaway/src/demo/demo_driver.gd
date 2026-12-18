@@ -115,6 +115,8 @@ static func inputs_between(inputs: Array[Dictionary], after: float, up_to: float
 func _ready() -> void:
 	var options := parse_options(OS.get_cmdline_user_args())
 	var main: Game = load(MAIN_SCENE).instantiate()
+	# A demo plays a new game and leaves the player's save alone.
+	main.save_path = ""
 	add_child(main)
 	var harbor: Harbor = main.get_node("Harbor")
 	_demo = build(options.demo, harbor.district)

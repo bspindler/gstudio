@@ -10,6 +10,7 @@
 
 [node name="Main" type="Node3D"]
 script = ExtResource("0_game")
+save_path = "user://getaway_save.json"
 
 [node name="Harbor" parent="." instance=ExtResource("1_harbor")]
 

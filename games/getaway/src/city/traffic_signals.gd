@@ -217,6 +217,9 @@ func _build_poles() -> void:
 	var poles := MeshInstance3D.new()
 	poles.name = "Poles"
 	poles.mesh = surface.commit()
+	# One mesh the size of the district is inside every shadowed light's reach, and would be drawn into
+	# every shadow map: 2.5 ms a frame, measured, for the shadows of poles a hand's width across.
+	poles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(poles)
 
 
@@ -254,6 +257,7 @@ func _build_lamps() -> void:
 	_lamps = MultiMeshInstance3D.new()
 	_lamps.name = "Lamps"
 	_lamps.multimesh = all
+	_lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lamps)
 
 

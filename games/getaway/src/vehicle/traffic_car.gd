@@ -17,6 +17,12 @@ extends Car
 ## People: the rays that look ahead also see pedestrians (Pedestrian.PEOPLE_MASK), so traffic brakes for
 ## someone in the road. The car's body does not collide with them; a pedestrian that is struck falls over.
 ##
+## Far away: a car the player is nowhere near and cannot see is put on rails with set_far(true). It still
+## drives its route at the speed the road, the lights and the car in front allow, but it is moved along its
+## line directly: no suspension, no tyres, one ray ahead a few times a second. It is never stopped, so the
+## streets the player comes to are as busy as the ones they left. set_far(false) puts it back on its wheels
+## at the speed it had.
+##
 ## Lanes: on a road with two lanes each way a car keeps to its own `lane`, except that it takes the inside
 ## lane to turn left and the outside lane to turn right. Two cars side by side never turn into one lane.
 
@@ -72,6 +78,12 @@ const PANIC_SECONDS := 6.0
 
 ## Height of the rays that look for what is ahead: one down the middle, which is what sees something as
 ## narrow as a person, and one this far to each side of it.
+## A far car gains speed at this rate, and looks ahead for what is in its way once in this many ticks.
+const FAR_ACCEL := 2.0
+const FAR_LOOK_TICKS := 6
+## How quickly a far car turns to face along its line, as a share of the turn left to make, per second.
+const FAR_TURN_RATE := 6.0
+
 const _EYE_HEIGHT := 0.7
 const _EYE_SPREAD := 0.6
 ## The car's nose stops this far short of the end of its lane.
@@ -125,6 +137,11 @@ var _swerve := 0.0
 var _stuck_for := 0.0
 var _blocked_for := 0.0
 var _backing_left := 0.0
+var _far := false
+var _far_speed := 0.0
+# The speed the last look ahead allowed, and how many ticks until the next look.
+var _far_gap_speed := INF
+var _far_look_in := 0
 
 
 func _ready() -> void:
@@ -216,10 +233,40 @@ func is_panicking() -> bool:
 	return _panic_for < PANIC_SECONDS
 
 
+## True while the car is on rails (see "Far away" above).
+func is_far() -> bool:
+	return _far
+
+
+## Puts the car on rails, or back on its wheels. A panicking car stays on its wheels.
+func set_far(far: bool) -> void:
+	if far == _far or (far and is_panicking()):
+		return
+	_far = far
+	if far:
+		_far_speed = maxf(linear_velocity.dot(-global_basis.z), 0.0)
+		_far_gap_speed = INF
+		# Not every car looks ahead on the same tick.
+		_far_look_in = get_instance_id() % FAR_LOOK_TICKS
+		for wheel in _wheels:
+			wheel.sliding = false
+			wheel.gripping = false
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
+		# The car's own tick is the suspension and the tyres: a car on rails has neither.
+		set_physics_process_internal(false)
+	else:
+		freeze = false
+		set_physics_process_internal(true)
+		linear_velocity = -global_basis.z * _far_speed
+		angular_velocity = Vector3.ZERO
+
+
 ## Frightens the driver: the car swerves away from `threat`, brakes to a stop and sits out PANIC_SECONDS.
 func panic(threat: Vector3) -> void:
 	if is_panicking():
 		return
+	set_far(false)
 	_panic_for = 0.0
 	var side := to_local(threat).x
 	# Steer away from the side the threat is on. Dead ahead or behind, either way will do.
@@ -234,6 +281,9 @@ func seconds_stuck() -> float:
 
 
 func _physics_process(delta: float) -> void:
+	if _far:
+		_follow_line(delta)
+		return
 	if is_panicking():
 		_panic_for += delta
 		if _panic_for < PANIC_SWERVE_SECONDS:
@@ -262,6 +312,35 @@ func _physics_process(delta: float) -> void:
 	else:
 		# Lift off for a small excess; brake for more.
 		set_input(0.0, clampf((speed - wanted - 0.4) * 0.35, 0.0, 1.0), steer, false)
+
+
+# A far car's tick: moves it along its line at the speed the road and what is ahead allow.
+func _follow_line(delta: float) -> void:
+	if _points.size() < 2:
+		return
+	_pass_waypoints(true)
+	if wander and _legs.size() - _stretch_leg[_stretch] <= 2:
+		_plan_ahead()
+	_far_look_in -= 1
+	if _far_look_in <= 0:
+		_far_look_in = FAR_LOOK_TICKS
+		var target := _point_ahead(LOOKAHEAD_M + LOOKAHEAD_SECONDS * _far_speed)
+		_far_gap_speed = _speed_for_what_is_ahead(target, _far_speed, [0.0])
+	var road_speed := _speed_for_the_road(_far_speed)
+	var wanted := minf(road_speed, _far_gap_speed)
+	_far_speed = move_toward(_far_speed, wanted, (FAR_ACCEL if wanted > _far_speed else HARD_DECEL) * delta)
+	# Held up by something that is not a red light, as _is_backing_up counts it for a car on its wheels.
+	if _far_speed > 2.0:
+		_stuck_for = 0.0
+	elif road_speed > 1.0:
+		_stuck_for += delta
+
+	var here := _point_ahead(_far_speed * delta)
+	var facing := _point_ahead(_far_speed * delta + LOOKAHEAD_M) - here
+	var turned := global_basis
+	if facing.length() > 0.1:
+		turned = turned.slerp(Basis.looking_at(facing.normalized()), minf(FAR_TURN_RATE * delta, 1.0)).orthonormalized()
+	global_transform = Transform3D(turned, here)
 
 
 # Keeps count of how long the car has been stuck, and says whether it should be reversing out of it.
@@ -407,14 +486,15 @@ func _plan_ahead() -> void:
 	_add_route(route)
 
 
-func _pass_waypoints() -> void:
+# `on_the_line` is for a car on rails, which is exactly on its line and so passes every waypoint.
+func _pass_waypoints(on_the_line := false) -> void:
 	var at := global_position
 	while _stretch < _points.size() - 2:
 		var to := _points[_stretch + 1]
 		var passed := _along(at, _points[_stretch], to) >= 1.0
 		# Through a junction, coming close to a waypoint is enough: the car rounds corners, and does not
 		# drive through them. A lane's end must be crossed, since a car waiting at the line is close to it.
-		if not passed and (_stretch_is_lane[_stretch] or _flat(to - at).length() > WAYPOINT_REACH):
+		if not passed and (on_the_line or _stretch_is_lane[_stretch] or _flat(to - at).length() > WAYPOINT_REACH):
 			break
 		_stretch += 1
 
@@ -506,8 +586,9 @@ func _must_stop_at_line(leg_index: int, to_line: float, speed: float) -> bool:
 	return not _running_the_red
 
 
-# The speed that keeps HEADWAY_SECONDS behind whatever is in the way between the car and `target`.
-func _speed_for_what_is_ahead(target: Vector3, speed: float) -> float:
+# The speed that keeps HEADWAY_SECONDS behind whatever is in the way between the car and `target`. `eyes` is
+# where the rays that look start from, as metres right of the car's middle.
+func _speed_for_what_is_ahead(target: Vector3, speed: float, eyes: Array = [-_EYE_SPREAD, 0.0, _EYE_SPREAD]) -> float:
 	var look := to_local(target)
 	look.y = 0.0
 	if look.length() < 0.1 or look.z > 0.0:
@@ -517,7 +598,7 @@ func _speed_for_what_is_ahead(target: Vector3, speed: float) -> float:
 	var reach := spec.length * 0.5 + STOPPED_GAP + HEADWAY_SECONDS * maxf(speed, 0.0) + 4.0
 	var space := get_world_3d().direct_space_state
 	var gap := INF
-	for side: float in [-_EYE_SPREAD, 0.0, _EYE_SPREAD]:
+	for side: float in eyes:
 		var eye := to_global(Vector3(side, _EYE_HEIGHT, 0.0))
 		var query := PhysicsRayQueryParameters3D.create(eye, eye + direction * reach, collision_mask | Pedestrian.PEOPLE_MASK, [get_rid()])
 		var hit := space.intersect_ray(query)

@@ -482,12 +482,16 @@ func test_a_smoke_cloud_keeps_pace_with_the_game_clock():
 	var clock := Clock.ManualClock.new()
 	fx.clock = clock
 	var cloud: GPUParticles3D = fx.spawn(&"smoke_cloud", Transform3D.IDENTITY)
-	# Game time running at twice the engine's, for long enough to set the pace several times.
-	var started := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - started < 500:
-		await get_tree().process_frame
-		clock.advance(get_process_delta_time() * 2.0)
-	assert_almost_eq(cloud.speed_scale, 2.0, 0.5)
+	# The test steps the spawner itself: frames of 50 ms in which the game clock moves 100 ms.
+	fx.set_process(false)
+	for frame in 6:
+		clock.advance(0.1)
+		fx._process(0.05)
+	assert_almost_eq(cloud.speed_scale, 2.0, 0.001, "game time at twice the engine's, smoke at twice its pace")
+	for frame in 6:
+		clock.advance(0.025)
+		fx._process(0.05)
+	assert_almost_eq(cloud.speed_scale, 0.5, 0.001, "and at half")
 
 
 func test_a_smoke_cloud_goes_when_its_twelve_game_seconds_are_up():

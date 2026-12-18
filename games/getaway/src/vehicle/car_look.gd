@@ -18,11 +18,13 @@ const WINDOW_BREAK_SPEED_CHANGE := 6.0
 ## The share of a crash a window feels when it came from the car's other side, or from an end.
 const WINDOW_FAR_SIDE_SHARE := 0.5
 
-const HEADLIGHT_ENERGY := 30.0
-const HEADLIGHT_RANGE_M := 55.0
-const HEADLIGHT_ANGLE_DEG := 36.0
+const HEADLIGHT_ENERGY := 40.0
+const HEADLIGHT_RANGE_M := 75.0
+const HEADLIGHT_ANGLE_DEG := 30.0
 ## How far the head lamps are dipped toward the road, in degrees.
-const HEADLIGHT_DIP_DEG := 4.0
+const HEADLIGHT_DIP_DEG := 5.0
+## How much of the beam shows in the mist. Low, or a car coming the other way whites out the view.
+const HEADLIGHT_FOG_ENERGY := 0.2
 ## A car's head lamps fade out past this distance from the camera, over the length after it.
 const HEADLIGHT_FADE_BEGIN_M := 120.0
 const HEADLIGHT_FADE_LENGTH_M := 40.0
@@ -36,6 +38,8 @@ const BRAKE_GLOW_ENERGY := 2.4
 const REVERSE_EMISSION := 6.0
 const REVERSE_GLOW_ENERGY := 1.2
 
+const DEFAULT_PAINT := Color(0.5, 0.05, 0.05)
+
 const _HEAD_COLOR := Color(1.0, 0.94, 0.82)
 const _TAIL_COLOR := Color(1.0, 0.05, 0.03)
 const _LENS_DEPTH_M := 0.05
@@ -44,7 +48,7 @@ const _SPOKES := 5
 ## Which CarBody style to build.
 @export var style: StringName = &"saloon"
 ## The colour of the paint.
-@export var paint := Color(0.5, 0.05, 0.05)
+@export var paint := DEFAULT_PAINT
 ## Whether the head lamps and tail lamps are lit.
 @export var headlights_on := true:
 	set(value):
@@ -66,9 +70,16 @@ var _reverse_lens: StandardMaterial3D
 var _head_lens: StandardMaterial3D
 var _braking := false
 var _reversing := false
+var _one_beam := false
 
 # Materials every car shares, by name.
 static var _shared := {}
+# Paint, by colour: cars of one colour share it.
+static var _paints := {}
+# The bodywork and wheel meshes, by style and spec: building one takes a few milliseconds, and traffic
+# puts a new car in the world every few seconds.
+static var _body_meshes := {}
+static var _wheel_meshes := {}
 
 
 func _ready() -> void:
@@ -112,6 +123,34 @@ func set_headlight_shadows(on: bool) -> void:
 		lamp.shadow_enabled = on
 
 
+## Takes the head lamps out of the quality preset's hands: they cast no shadows on any preset. For traffic,
+## which has too many lamps to shadow.
+func keep_headlights_unshadowed() -> void:
+	for lamp in headlights:
+		lamp.remove_from_group(LookPresets.HEADLIGHT_GROUP)
+		lamp.shadow_enabled = false
+
+
+## Lights the road with one beam from the middle of the nose in place of two, and keeps it out of the mist.
+## Both lenses still glow. For traffic: a dozen cars' lamps near the camera cost a couple of milliseconds a
+## frame as pairs, and from outside the car one beam looks the same as two.
+func use_one_beam() -> void:
+	_one_beam = true
+	var beam := headlights[0]
+	beam.position.x = 0.0
+	beam.light_energy = HEADLIGHT_ENERGY
+	beam.light_volumetric_fog_energy = 0.0
+	_show_lights()
+
+
+## Sets how far from the camera the car's lights still shine: they fade out over `fade_m` past `reach_m`,
+## and a light that has faded out costs nothing. The lenses glow at any distance.
+func set_light_reach(reach_m: float, fade_m: float) -> void:
+	for light: Light3D in headlights + [tail_glow, reverse_glow]:
+		light.distance_fade_begin = reach_m
+		light.distance_fade_length = fade_m
+
+
 ## True while the tail lamps show the brake.
 func brake_lights_lit() -> bool:
 	return _braking
@@ -121,49 +160,50 @@ func brake_lights_lit() -> bool:
 
 
 func _build_body() -> void:
-	var shell := CarBody.Shell.new()
-	CarBody.add_to(shell, style, _car.spec)
-	var body_paint := StandardMaterial3D.new()
-	body_paint.albedo_color = paint
-	body_paint.metallic = 0.3
-	body_paint.roughness = 0.4
-	# A clear lacquer over the colour, sharp enough to mirror the street lamps: this is the wet look.
-	body_paint.clearcoat_enabled = true
-	body_paint.clearcoat = 1.0
-	body_paint.clearcoat_roughness = 0.04
+	var spec := _car.spec
+	var key := "%s %s %s %s %s" % [style, spec.length, spec.width, spec.height, spec.wheel_radius]
+	if not _body_meshes.has(key):
+		var shell := CarBody.Shell.new()
+		CarBody.add_to(shell, style, spec)
+		_body_meshes[key] = shell.mesh({
+			"paint": _paint_material(DEFAULT_PAINT),
+			"glass": _material("glass"),
+			"trim": _material("trim"),
+			"plate": _material("plate"),
+		})
 	var body := MeshInstance3D.new()
 	body.name = "Body"
-	body.mesh = shell.mesh({
-		"paint": body_paint,
-		"glass": _material("glass"),
-		"trim": _material("trim"),
-		"plate": _material("plate"),
-	})
+	body.mesh = _body_meshes[key]
+	# The mesh is shared and painted the default colour; this car's colour goes over it.
+	for surface in body.mesh.get_surface_count():
+		if body.mesh.surface_get_material(surface) == _paint_material(DEFAULT_PAINT):
+			body.set_surface_override_material(surface, _paint_material(paint))
 	add_child(body)
+
+
+static func _paint_material(colour: Color) -> StandardMaterial3D:
+	if not _paints.has(colour):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = colour
+		material.metallic = 0.3
+		material.roughness = 0.4
+		# A clear lacquer over the colour, sharp enough to mirror the street lamps: this is the wet look.
+		material.clearcoat_enabled = true
+		material.clearcoat = 1.0
+		material.clearcoat_roughness = 0.04
+		_paints[colour] = material
+	return _paints[colour]
 
 
 # A tyre, a rim and spokes under each wheel's Spin node. The spokes are what shows the wheel turning.
 func _build_wheels() -> void:
 	var radius := _car.spec.wheel_radius
 	var width := Car.TYRE_HALF_WIDTH * 2.0
-	var tyre := CylinderMesh.new()
-	tyre.top_radius = radius
-	tyre.bottom_radius = radius
-	tyre.height = width
-	tyre.radial_segments = 24
-	tyre.material = _material("rubber")
-	var rim := CylinderMesh.new()
-	rim.top_radius = radius * 0.64
-	rim.bottom_radius = radius * 0.64
-	rim.height = width + 0.006
-	rim.radial_segments = 20
-	rim.material = _material("trim")
-	var spokes := CarBody.Shell.new()
-	for i in _SPOKES:
-		var turn := Basis(Vector3.RIGHT, TAU * i / _SPOKES)
-		spokes.box("alloy", turn * Vector3(0.0, radius * 0.32, 0.0), Vector3(0.02, radius * 0.6, radius * 0.17), turn)
-	spokes.box("alloy", Vector3.ZERO, Vector3(0.03, radius * 0.3, radius * 0.3))
-	var spoke_mesh := spokes.mesh({"alloy": _material("alloy")})
+	if not _wheel_meshes.has(radius):
+		_wheel_meshes[radius] = _make_wheel_meshes(radius, width)
+	var tyre: Mesh = _wheel_meshes[radius][0]
+	var rim: Mesh = _wheel_meshes[radius][1]
+	var spoke_mesh: Mesh = _wheel_meshes[radius][2]
 	# A cylinder stands along Y; an axle runs along X.
 	var on_axle := Basis(Vector3.BACK, PI * 0.5)
 	for corner: String in ["FL", "FR", "RL", "RR"]:
@@ -185,6 +225,28 @@ func _build_wheels() -> void:
 		spin.add_child(face)
 
 
+# The tyre, the rim and the spokes of a wheel of this radius.
+static func _make_wheel_meshes(radius: float, width: float) -> Array[Mesh]:
+	var tyre := CylinderMesh.new()
+	tyre.top_radius = radius
+	tyre.bottom_radius = radius
+	tyre.height = width
+	tyre.radial_segments = 24
+	tyre.material = _material("rubber")
+	var rim := CylinderMesh.new()
+	rim.top_radius = radius * 0.64
+	rim.bottom_radius = radius * 0.64
+	rim.height = width + 0.006
+	rim.radial_segments = 20
+	rim.material = _material("trim")
+	var spokes := CarBody.Shell.new()
+	for i in _SPOKES:
+		var turn := Basis(Vector3.RIGHT, TAU * i / _SPOKES)
+		spokes.box("alloy", turn * Vector3(0.0, radius * 0.32, 0.0), Vector3(0.02, radius * 0.6, radius * 0.17), turn)
+	spokes.box("alloy", Vector3.ZERO, Vector3(0.03, radius * 0.3, radius * 0.3))
+	return [tyre, rim, spokes.mesh({"alloy": _material("alloy")})]
+
+
 func _build_lamps() -> void:
 	var spec := _car.spec
 	_head_lens = _lens(_HEAD_COLOR)
@@ -202,9 +264,9 @@ func _build_lamps() -> void:
 		lamp.light_energy = HEADLIGHT_ENERGY
 		lamp.spot_range = HEADLIGHT_RANGE_M
 		lamp.spot_angle = HEADLIGHT_ANGLE_DEG
-		lamp.spot_attenuation = 0.8
+		lamp.spot_attenuation = 0.75
 		lamp.spot_angle_attenuation = 0.6
-		lamp.light_volumetric_fog_energy = 0.5
+		lamp.light_volumetric_fog_energy = HEADLIGHT_FOG_ENERGY
 		lamp.shadow_bias = 0.05
 		lamp.distance_fade_enabled = true
 		lamp.distance_fade_begin = HEADLIGHT_FADE_BEGIN_M
@@ -311,8 +373,8 @@ func _show_lights() -> void:
 	if _tail_lens == null:
 		return
 	_head_lens.emission_energy_multiplier = 8.0 if headlights_on else 0.0
-	for lamp in headlights:
-		lamp.visible = headlights_on
+	for i in headlights.size():
+		headlights[i].visible = headlights_on and (i == 0 or not _one_beam)
 	var braking := _braking
 	_tail_lens.emission_energy_multiplier = BRAKE_EMISSION if braking else (TAIL_EMISSION if headlights_on else 0.0)
 	tail_glow.light_energy = BRAKE_GLOW_ENERGY if braking else TAIL_GLOW_ENERGY

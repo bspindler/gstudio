@@ -40,6 +40,7 @@ func before_each():
 	game = load("res://scenes/main.tscn").instantiate()
 	# The navigation mesh takes most of the build time and nobody here walks on it.
 	game.get_node("Harbor").bake_navmesh = false
+	game.save_path = ""
 	add_child_autofree(game)
 	# The test drives the car itself, so the keyboard is not read.
 	game.player.controls_enabled = false

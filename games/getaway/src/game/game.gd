@@ -5,13 +5,24 @@ extends Node3D
 ## hideout stands in the Harbor and opens on the interact key, cars get their breakable windows and tyre
 ## smoke, and the rain splashes where the camera is.
 ##
+## It also keeps the streets busy: a TrafficSpawner puts cars and people round the player, every traffic car
+## is dressed like the player's, and each shot fired by a weapon given to watch_weapon() is told to the traffic.
+##
 ## Its scene holds the parts as children: Harbor, Player, NightRain, Hideout and HUD/Prompt.
 
 ## The id of the slice's one district, as heat and saves know it.
 const DISTRICT := "harbor"
+## A traffic car's lamps light the road only this near the camera, fading out over the length after it.
+## Further off its lenses still glow, which is all that shows of a car at that distance in the mist.
+const TRAFFIC_LIGHT_REACH_M := 45.0
+const TRAFFIC_LIGHT_FADE_M := 15.0
 
-## The save file. With none, the game starts new each run and nothing is written.
+## The save file. With none, the game starts new each run and nothing is written. scenes/main.tscn sets it;
+## a test or a demo that builds that scene blanks it before adding it to the tree, so it never touches the
+## player's save.
 @export var save_path := ""
+## Turn off for a world with no traffic and nobody on the pavements.
+@export var traffic_enabled := true
 
 var clock := Clock.new()
 var settings: Settings
@@ -24,6 +35,10 @@ var debris: Breakable.Debris
 ## What every breakable in the district is set up with.
 var break_context: Breakable.Context
 var rain_splashes: RainSplashes
+## The game's dice: every random choice in the world is drawn from it.
+var rng: Rng
+## The ambient cars and pedestrians, or null when traffic_enabled is off.
+var traffic: TrafficSpawner
 
 @onready var harbor: Harbor = $Harbor
 @onready var player: PlayerController = $Player
@@ -60,9 +75,22 @@ func _ready() -> void:
 	if player.car != null:
 		_on_player_car_spawned(player.car)
 
+	rng = Rng.new(harbor.district_seed)
+	if traffic_enabled and harbor.district != null:
+		traffic = TrafficSpawner.new()
+		traffic.name = "Traffic"
+		add_child(traffic)
+		traffic.setup(harbor.district, clock, rng, night.preset)
+		traffic.car_spawned.connect(dress_car)
+		traffic.camera = player.camera_rig.camera
+		traffic.player = player.camera_rig.target
+
 
 func _physics_process(delta: float) -> void:
 	clock.advance(delta)
+	if traffic != null:
+		# The traffic is kept round whatever the player is: their car, or their body on foot.
+		traffic.player = player.camera_rig.target
 
 
 func _process(_delta: float) -> void:
@@ -80,19 +108,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Switches the game to a quality preset: the look, and the effects made from now on.
+## Switches the game to a quality preset: the look, the effects made from now on, and how much traffic
+## is kept on the streets. The traffic lights keep the glow they were built with.
 func set_preset(preset: String) -> void:
 	night.set_preset(preset)
 	settings.preset = night.preset
+	if traffic != null:
+		traffic.set_preset(night.preset)
 
 
-## Joins a car to the world: its windows break into the shared debris and raise heat, its head lamps follow
-## the quality preset, and its tyres smoke when they slide. Call it once for every car put in the world.
-func dress_car(car: Car) -> void:
+## Has `weapon`, fired from `muzzle`, seen and heard in the world: a muzzle flash on each shot, and the
+## traffic near the shot takes fright. Call it once for every weapon brought into the world.
+func watch_weapon(weapon: Weapon, muzzle: Node3D) -> void:
+	fx.watch_weapon(weapon, muzzle)
+	weapon.fired.connect(_on_weapon_fired.bind(muzzle))
+
+
+## Joins a car to the world: its windows break into the shared debris and raise heat, and its tyres smoke
+## when they slide. Call it for every car put in the world; a second call for the same car changes nothing.
+## Only the player's car (`lamps_cast_shadows`) has head lamps that cast shadows, and only on a preset that
+## allows it: forty cars' worth would cost far too much.
+func dress_car(car: Car, lamps_cast_shadows := false) -> void:
+	if car.has_node("TyreSmoke"):
+		return
 	var look := car.get_node_or_null("Look") as CarLook
 	if look != null:
 		look.setup_windows(break_context)
-		look.set_headlight_shadows(LookPresets.headlight_shadows(night.preset))
+		if lamps_cast_shadows:
+			look.set_headlight_shadows(LookPresets.headlight_shadows(night.preset))
+		else:
+			look.keep_headlights_unshadowed()
+			look.use_one_beam()
+			look.set_light_reach(TRAFFIC_LIGHT_REACH_M, TRAFFIC_LIGHT_FADE_M)
 	car.add_child(TyreSmoke.new(fx))
 
 
@@ -103,8 +150,14 @@ func _station_in_reach() -> StringName:
 	return hideout.station_near(player.state.location())
 
 
+# `muzzle` is untyped because it may have been freed since the weapon was watched.
+func _on_weapon_fired(muzzle: Variant) -> void:
+	if traffic != null and is_instance_valid(muzzle) and muzzle.is_inside_tree():
+		traffic.report_gunfire(muzzle.global_position)
+
+
 func _on_player_car_spawned(car: Car) -> void:
-	dress_car(car)
+	dress_car(car, true)
 	# The garage keeps the car's damage: crashes add to the record it repairs and saves.
 	var kept := hideout.garage.damage_of(Garage.START_CARS[0])
 	if kept != null:

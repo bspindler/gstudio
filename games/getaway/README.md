@@ -152,8 +152,28 @@ On the Low preset every emitter gets 40% of its particles (`Fx.LOW_AMOUNT_SCALE`
 the settings, the save, the heat, `fx`, and `debris` with the `break_context` every breakable is set up with. It
 opens the hideout on its lot in the Harbor, and the `interact` action uses the hideout station the player stands at.
 
-Every car put in the world goes through `game.dress_car(car)`: its windows break into the shared debris, its head
-lamps take the preset's shadows, and its tyres smoke. The player's car is dressed when it spawns.
+Every car put in the world goes through `game.dress_car(car)`: its windows break into the shared debris and its
+tyres smoke. Calling it twice for one car changes nothing. The player's car is dressed when it spawns, with head
+lamps that take the preset's shadows. Traffic cars are dressed as the spawner makes them, with one unshadowed beam
+that only lights the road within 45 m of the camera.
+
+The scene saves to `user://getaway_save.json` (`save_path` on the `Main` node). A test or a demo that builds
+`main.tscn` sets `save_path = ""` before adding it to the tree, so it never touches the player's save.
+
+`Game` adds a `TrafficSpawner` as `game.traffic` (turn it off with `traffic_enabled`). A weapon brought into the
+world goes through `game.watch_weapon(weapon, muzzle)`: each shot shows its muzzle flash and frightens the traffic
+near it (`TrafficSpawner.report_gunfire`).
+
+A traffic car more than 120 m from the player and out of their sight is put on rails (`TrafficCar.set_far`). It
+still drives its route, stops at reds and queues behind other cars, but with no suspension or tyre physics. It is
+never stopped, so the streets ahead are as busy as the ones behind.
+
+Rain on the ground is two things on purpose. `Rain` (`src/look/rain.gd`) draws the rings where drops land, as
+decals on the road. `RainSplashes` (`src/fx/rain_splashes.gd`) is the spray thrown up above them, as particles.
+Neither is a duplicate of the other.
+
+`tools/measure_game.gd` plays the game in a window, drives the player's car round the streets for 30 s, and prints
+frame times and physics tick times: `tools/godot.sh --path . -s tools/measure_game.gd -- traffic=on preset=High`.
 
 ## Cars
 
@@ -212,7 +232,8 @@ src/game/         the game scene's root: shared clock, save, heat, effects and d
 src/vehicle/      the car: physics, damage, spec, and its look (bodywork, wheels, lamps, windows)
 src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
-tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, gen_fx_textures.gd
+tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, gen_fx_textures.gd,
+                  measure_game.gd
 addons/gut/       the test framework (vendored)
 ```
 

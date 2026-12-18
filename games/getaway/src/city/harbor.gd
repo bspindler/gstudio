@@ -398,12 +398,11 @@ func _bake_navmesh() -> void:
 	# is the slow part (about 0.6 s), and is done on a thread of the navigation server's.
 	var source := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(mesh, source, self)
-	var build := _build_count
-	NavigationServer3D.bake_from_source_geometry_data_async(mesh, source, _on_navmesh_baked.bind(mesh, build))
+	NavigationServer3D.bake_from_source_geometry_data_async(mesh, source, _on_navmesh_baked.bind(mesh, _build_count))
 
 
-func _on_navmesh_baked(mesh: NavigationMesh, build: int) -> void:
-	if build != _build_count or not is_inside_tree():
+func _on_navmesh_baked(mesh: NavigationMesh, build_id: int) -> void:
+	if build_id != _build_count or not is_inside_tree():
 		return
 	navigation_region.navigation_mesh = mesh
 	navmesh_baked.emit()

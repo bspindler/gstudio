@@ -6,12 +6,18 @@ extends GutTest
 const ACTIONS: Array[StringName] = [&"interact", &"throttle", &"handbrake"]
 
 var game: Game
+var shipped_save_path := ""
 
 
 func before_all():
 	game = load("res://scenes/main.tscn").instantiate()
 	# The navigation mesh takes most of the build time and nothing here walks on it.
 	game.get_node("Harbor").bake_navmesh = false
+	# The scene's own save file is the player's: these tests play a new game and write nothing.
+	shipped_save_path = game.save_path
+	game.save_path = ""
+	# Traffic has its own tests below, in a game of its own; here the alley and street stay empty.
+	game.traffic_enabled = false
 	add_child(game)
 	await wait_physics_frames(60)
 
@@ -72,9 +78,10 @@ func test_the_game_clock_runs_with_the_physics():
 	assert_almost_eq(game.clock.now() - before, 0.5, 0.05)
 
 
-func test_there_is_no_traffic_in_the_scene():
+func test_with_traffic_off_the_streets_are_empty():
 	var cars := get_tree().get_nodes_in_group(PlayerController.DRIVABLE_GROUP)
-	assert_eq(cars, [game.player.car], "only the player's car: traffic is not this scene's to add")
+	assert_eq(cars, [game.player.car], "only the player's car can be got into")
+	assert_null(game.traffic, "and with traffic switched off there is none")
 
 
 func test_the_players_car_is_dressed():
@@ -171,8 +178,7 @@ func test_the_hideout_stands_on_its_lot_with_a_game_opened():
 	assert_almost_eq(game.hideout.global_position, Vector3(lot.rect.get_center().x, 0.0, lot.rect.get_center().y), Vector3.ONE * 0.01)
 	assert_same(game.hideout.save, game.save)
 	assert_same(game.hideout.clock, game.clock)
-	assert_eq(game.save_path, "", "the scene keeps no save file until the menu gives it one")
-	assert_eq(game.hideout.save_path, "")
+	assert_eq(shipped_save_path, "user://getaway_save.json", "the scene as shipped keeps a save file")
 	assert_gt(game.hideout.wallet.cash, 0, "a new game starts with its cash")
 
 
