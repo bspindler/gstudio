@@ -23,6 +23,7 @@ Everything runs through these scripts. None needs Godot installed.
 | `games/getaway/tools/godot.sh --path games/getaway` | Plays the game. |
 | `games/getaway/tools/godot.sh --path games/getaway --editor` | Opens the project in the Godot editor. |
 | `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures and sky into `assets_cache/`. |
+| `games/getaway/tools/record_demo.sh` | Records a scripted demo to `build/<demo-name>.mp4`. Needs ffmpeg. |
 
 `godot.sh` runs the Godot build pinned in `GODOT_VERSION`. On first use it downloads that build for your machine
 (macOS or Linux), checks its sha256 against the pin, and unpacks it into `~/.cache/getaway-godot`. That folder is
@@ -44,11 +45,45 @@ A download whose sha256 doesn't match its pin is thrown away, and the script exi
 again downloads only what is missing or no longer matches the lock. Zips are kept and unpacked beside themselves.
 
 The game runs without the downloads. `AssetLib.material(id)` (`src/core/asset_lib.gd`) returns the fetched PBR
-material, or a plain grey one with one warning for each missing id. `AssetLib.has(id)` says whether an asset has
-been fetched.
+material, or a plain grey one with one warning for each missing id. `AssetLib.texture(id, file_suffix)` returns one
+fetched texture file (the night sky), or null with one warning, and the night then draws a plain dark sky.
+`AssetLib.has(id)` says whether an asset has been fetched.
 
 `project.godot` turns off Godot's `.blend` import, because the ambientCG zips each carry a `.blend` file and Godot
 stops importing when it finds one and has no Blender to open it with.
+
+## The look
+
+The slice is one night of rain. `scenes/main.tscn` holds the Harbor, the night (`scenes/env_night_rain.tscn`) and a
+free camera: W A S D to fly, Q and E for down and up, Shift to go fast, and hold the right mouse button to look.
+
+- **Night.** The fetched night sky at low energy, fog, bloom, and a faint moon. The district's lamps are placed by
+  `src/city/streetlights.gd`: sodium streetlights, tunnel strip lamps, and floodlight masts on the quay and yard.
+- **Wet ground.** `src/look/wet_surface.gd` swaps the road, tarmac and concrete for a wet version of themselves:
+  glossier all over, and mirror-smooth with raindrop rings in the puddles of a rain mask.
+- **Rain.** `scenes/fx/rain.tscn` follows the camera. Drops stop at roofs, so the tunnel and the garage are dry,
+  and leave splash rings where they land.
+- **Quality presets.** `LookPresets.apply(env, viewport, preset)` (`src/look/look_presets.gd`) takes the preset
+  saved in Settings. **High** has volumetric fog, screen-space reflections, SDFGI and ambient occlusion, and
+  shadows the 64 streetlights nearest the camera. **Low** turns those four off, thickens the plain fog in their
+  place, shadows the nearest 16, and draws 0.3 of the rain.
+
+## Recording a demo
+
+```sh
+games/getaway/tools/record_demo.sh                          # the flythrough, High preset -> build/flythrough.mp4
+games/getaway/tools/record_demo.sh flythrough --preset Low
+games/getaway/tools/record_demo.sh flythrough --seconds 5   # only its first five seconds
+```
+
+The recorder plays `scenes/demo.tscn` in Godot's movie mode, which draws every frame however long it takes, then
+encodes the frames with ffmpeg: H.264 at 60 frames a second. `src/demo/demo_driver.gd` holds the demos, each a
+camera path and a list of timed inputs; add one there and name it on the command line. The video is 2560x1440,
+which is the movie window size under `[display]` in `project.godot`.
+
+It cannot run headless: movie mode needs a real graphics driver, so a window opens while it records. A 1440p
+frame takes most of a second to write, so the 39-second flythrough takes about half an hour and passes through
+about 9 GB of PNG frames in `build/frames/`, which are deleted once the video is encoded.
 
 ## Tests
 
@@ -84,9 +119,11 @@ ASSETS.md         every outside asset, with source and license
 game.yaml         studio metadata (engine: godot)
 scenes/           scenes, saved as text (.tscn)
 src/core/         code shared by the whole game (AssetLib)
-src/city/         the Harbor district: road graph, seeded generator, building kit, scene builder
+src/city/         the Harbor district: road graph, seeded generator, building kit, streetlights, scene builder
+src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
+src/demo/         the demo driver the recorder plays
 test/             GUT tests
-tools/            godot.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh
+tools/            godot.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh
 addons/gut/       the test framework (vendored)
 ```
 

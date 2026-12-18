@@ -1,0 +1,40 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/look/rain.gd" id="1_rain"]
+[ext_resource type="Shader" path="res://src/look/rain_streak.gdshader" id="2_streak"]
+
+[sub_resource type="ParticleProcessMaterial" id="process"]
+emission_shape = 3
+emission_box_extents = Vector3(22, 1, 22)
+particle_flag_align_y = true
+direction = Vector3(0.1, -1, 0.04)
+spread = 2.0
+initial_velocity_min = 21.0
+initial_velocity_max = 27.0
+gravity = Vector3(0, -5, 0)
+collision_mode = 2
+
+[sub_resource type="ShaderMaterial" id="streak"]
+shader = ExtResource("2_streak")
+
+[sub_resource type="QuadMesh" id="drop"]
+material = SubResource("streak")
+size = Vector2(0.016, 0.75)
+
+[node name="Rain" type="GPUParticles3D" groups=["look_rain"]]
+cast_shadow = 0
+amount = 14000
+lifetime = 1.1
+preprocess = 1.1
+collision_base_size = 1.6
+visibility_aabb = AABB(-26, -34, -26, 52, 37, 52)
+local_coords = false
+process_material = SubResource("process")
+draw_pass_1 = SubResource("drop")
+script = ExtResource("1_rain")
+
+[node name="Roofs" type="GPUParticlesCollisionHeightField3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -10, 0)
+size = Vector3(64, 48, 64)
+resolution = 2
+update_mode = 1
