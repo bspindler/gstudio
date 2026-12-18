@@ -156,6 +156,18 @@ A test file that fails to parse, or a run that matches no test, fails the run. G
 
 Tests that need fetched assets are reported as pending when `assets_cache/` is missing; everything else runs.
 
+`test/scenario/bot_escapes.gd` is a tuning tool, not a test, and the default run leaves it out by its file name.
+It runs seeded bot escapes from the dock office through the real district, with the police and traffic running,
+by four routes (tunnel, garage, narrow alley, blending into traffic), and writes one row for each to the
+git-ignored `build/tuning/escapes.csv`: whether and how fast the police were lost, whether the car was caught,
+how many units were out, and the heat.
+
+```sh
+games/getaway/tools/test.sh -gprefix=bot_                      # 20 runs a route; takes a good while
+ESCAPE_RUNS=3 games/getaway/tools/test.sh -gprefix=bot_        # a quick look
+ESCAPE_ONLY=tunnel ESCAPE_TRACE=1 ESCAPE_RUNS=1 games/getaway/tools/test.sh -gprefix=bot_   # watch one run
+```
+
 `games/getaway/tools/fetch_assets.test.sh` tests the fetch script itself. It uses small local files and needs no
 network.
 
