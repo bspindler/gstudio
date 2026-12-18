@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/combat/breakable.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/breakables/barrier_broken.tscn" id="2_broken"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(2, 1, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="material"]
+albedo_color = Color(0.9, 0.45, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="mesh"]
+material = SubResource("material")
+size = Vector3(2, 1, 0.3)
+
+[node name="Barrier" type="Node3D"]
+script = ExtResource("1_script")
+threshold = 60.0
+broken_scene = ExtResource("2_broken")
+
+[node name="Whole" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Whole"]
+shape = SubResource("shape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Whole"]
+mesh = SubResource("mesh")
