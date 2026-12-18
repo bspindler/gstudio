@@ -127,6 +127,8 @@ class Wheel:
 	var normal := Vector3.UP
 	## Force the road pushes this wheel up with.
 	var load := 0.0
+	## How fast the tyre is scrubbing across the road, in m/s: sideways when it rolls, any way when it is locked.
+	var slide := 0.0
 	## True while the nearly still tyre holds on to the spot `anchor` on the road.
 	var gripping := false
 	var anchor := Vector3.ZERO
@@ -197,6 +199,21 @@ func set_input(throttle: float, brake: float, steer: float, handbrake: bool) -> 
 
 func speed_kmh() -> float:
 	return linear_velocity.length() * 3.6
+
+
+## The throttle the driver last asked for, -1..1 (see set_input). The engine's sound follows it.
+func throttle() -> float:
+	return _throttle
+
+
+## How fast the hardest-sliding tyre on the road is scrubbing across it, in m/s: the sideways speed of a rolling
+## tyre, the whole speed of one locked by the handbrake. 0.0 with every wheel in the air. The tyres' squeal
+## follows it.
+func tyre_slide_speed() -> float:
+	var fastest := 0.0
+	for wheel in _wheels:
+		fastest = maxf(fastest, wheel.slide)
+	return fastest
 
 
 ## Mean spring length of the four wheels. It equals spec.suspension_rest when the car sits at rest.
@@ -384,6 +401,7 @@ func _read_suspension() -> void:
 			wheel.length = _free_length
 			wheel.load = 0.0
 			wheel.gripping = false
+			wheel.slide = 0.0
 			continue
 		wheel.contact = wheel.ray.get_collision_point()
 		wheel.normal = wheel.ray.get_collision_normal()
@@ -419,6 +437,7 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var stretch := _tread_stretch(wheel, slide.length())
 
 	if _handbrake and not wheel.front:
+		wheel.slide = slide.length()
 		var locked := -slide * stop_force + stretch * _tread_stiffness()
 		var locked_limit := limit * spec.handbrake_rear_grip_mult
 		if locked.length() > locked_limit:
@@ -433,6 +452,7 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var right := forward.cross(wheel.normal)
 	var forward_speed := velocity.dot(forward)
 	var side_speed := velocity.dot(right)
+	wheel.slide = absf(side_speed)
 
 	var slip_angle := atan(side_speed / maxf(absf(forward_speed), SLIP_ANGLE_MIN_SPEED))
 	var side_force := -limit * sin(TYRE_SHAPE_C * atan(TYRE_STIFFNESS_B * slip_angle))

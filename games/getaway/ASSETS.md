@@ -3,8 +3,9 @@
 Every asset Getaway uses that was not made in this repo, with its source and license. Getaway uses free assets
 only: CC0, or terms that clearly allow use in a commercial game.
 
-No asset file is committed. `tools/fetch_assets.sh` downloads each one into the git-ignored `assets_cache/` and
-checks it against the sha256 pinned in `assets.lock.json`. The game runs without them, with plain grey materials.
+No fetched asset file is committed. `tools/fetch_assets.sh` downloads each one into the git-ignored `assets_cache/` and
+checks it against the sha256 pinned in `assets.lock.json`. The game runs without them, with plain grey materials
+and without the recorded sounds.
 
 ## Adding an asset
 
@@ -15,6 +16,8 @@ checks it against the sha256 pinned in `assets.lock.json`. The game runs without
 3. Add a row below. `tools/fetch_assets.test.sh` fails if a pinned asset has no row here.
 
 ## Fetched assets
+
+### Textures and sky
 
 All of these come from [ambientCG](https://ambientcg.com), which publishes every asset under
 [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)
@@ -31,10 +34,27 @@ every file in the game can be traced to where it came from.
 | `tarmac_lines` | Tarmac road with a dashed centre line, 2K PBR set | [Road 007](https://ambientcg.com/view?id=Road007) | CC0-1.0 | https://ambientcg.com/get?file=Road007_2K-JPG.zip |
 | `night_sky` | Night sky with moon and stars, 2K HDRI (EXR) | [Night Sky HDRI 003](https://ambientcg.com/view?id=NightSkyHDRI003) | CC0-1.0 | https://ambientcg.com/get?file=NightSkyHDRI003_2K.zip |
 
+### Sounds
+
+These come from [OpenGameArt](https://opengameart.org). Each asset's own page gives its license; all four are
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). `Audio.SOUNDS` (`src/audio/audio.gd`)
+says which file of each is used for what.
+
+| id | What it is | OpenGameArt page | Author | License | Download |
+| --- | --- | --- | --- | --- | --- |
+| `sfx_bangs` | 25 designed bangs, shots and cannon booms (OGG). Used for each gun's shot and for the frag, flashbang and concussion blasts | [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | rubberduck | CC0-1.0 | https://opengameart.org/sites/default/files/25-CC0-bang-sfx.zip |
+| `sfx_suppressed_shot` | One film-style suppressed pistol shot (WAV) | [Hollywood-style pistol silencer sound effect](https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect) | bart | CC0-1.0 | https://opengameart.org/sites/default/files/silencer.wav |
+| `sfx_rain_loop` | 88 seconds of steady rain, made to loop (OGG) | [AMB Rain Loop 1](https://opengameart.org/content/amb-rain-loop-1) | Kresiek The Furry | CC0-1.0 | https://opengameart.org/sites/default/files/amb_rain_loop_1.ogg |
+| `sfx_guard_grunts` | Male yells and grunts (WAV). Only the six files named `3grunt*.wav` are used, for guards' wordless barks | [Male Grunt/Yelling sounds](https://opengameart.org/content/male-gruntyelling-sounds) | HaelDB | CC0-1.0 (the page offers OGA-BY 3.0 or CC0; Getaway takes it under CC0) | https://opengameart.org/sites/default/files/yelling%20sounds.zip |
+
+No sound is a recording of a real police radio or siren, and no voice sound has words in it: the sirens and the
+police radio are made in this repo (below), and the guards only grunt.
+
 ## In the repo
 
 | What | Where | License |
 | --- | --- | --- |
 | GUT 9.7.1, the test framework (not shipped in the game) | `addons/gut/` | MIT, see `addons/gut/LICENSE.md` |
 | Particle textures (smoke, fire, muzzle flash, splash ring, dot) | `assets/fx/` | Made in this repo: drawn from seeded noise by `tools/gen_fx_textures.gd`. No outside source. |
+| Engine idle and rev loops, tyre screech, siren wail, four police radio calls (beeps and static, no voice) | `assets/audio/` | Made in this repo: synthesised from oscillators and seeded noise by `tools/gen_audio.gd`. No outside source, no recording. |
 | The player's masked figure | `scenes/player.tscn` | Made in this repo from Godot's built-in shapes. No outside source. |

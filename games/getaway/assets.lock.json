@@ -54,5 +54,37 @@
     "license": "CC0-1.0",
     "source": "https://ambientcg.com/view?id=NightSkyHDRI003",
     "dest": "assets_cache/ambientcg/NightSkyHDRI003_2K.zip"
+  },
+  {
+    "id": "sfx_bangs",
+    "url": "https://opengameart.org/sites/default/files/25-CC0-bang-sfx.zip",
+    "sha256": "c0c9ecc11e2dc0d190f0cced755569858234b8528286bc83becb6314c663407f",
+    "license": "CC0-1.0",
+    "source": "https://opengameart.org/content/25-cc0-bang-firework-sfx",
+    "dest": "assets_cache/oga/25-CC0-bang-sfx.zip"
+  },
+  {
+    "id": "sfx_suppressed_shot",
+    "url": "https://opengameart.org/sites/default/files/silencer.wav",
+    "sha256": "e851d01faf5674f80d1f881ed9299edcdecfeff1cca512a014ff8e694349059c",
+    "license": "CC0-1.0",
+    "source": "https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect",
+    "dest": "assets_cache/oga/silencer.wav"
+  },
+  {
+    "id": "sfx_rain_loop",
+    "url": "https://opengameart.org/sites/default/files/amb_rain_loop_1.ogg",
+    "sha256": "ae578791d46218d180a0e3aebefb5d621dbdd3f1627899c25210379f57d480b0",
+    "license": "CC0-1.0",
+    "source": "https://opengameart.org/content/amb-rain-loop-1",
+    "dest": "assets_cache/oga/amb_rain_loop_1.ogg"
+  },
+  {
+    "id": "sfx_guard_grunts",
+    "url": "https://opengameart.org/sites/default/files/yelling%20sounds.zip",
+    "sha256": "e9100a4e3b9dcd146993089970dc6097dcf9935fa4683b196040012bad65d67a",
+    "license": "CC0-1.0",
+    "source": "https://opengameart.org/content/male-gruntyelling-sounds",
+    "dest": "assets_cache/oga/yelling-sounds.zip"
   }
 ]
