@@ -1,0 +1,72 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/vehicle/car.gd" id="1_car"]
+[ext_resource type="Resource" path="res://data/cars/van.tres" id="2_spec"]
+
+[sub_resource type="StandardMaterial3D" id="paint"]
+albedo_color = Color(0.72, 0.72, 0.7, 1)
+metallic = 0.6
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.03, 0.03, 0.035, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="body"]
+material = SubResource("paint")
+size = Vector3(2.05, 0.9, 5.4)
+
+[sub_resource type="BoxMesh" id="cabin"]
+material = SubResource("paint")
+size = Vector3(2.0, 1.18, 4.0)
+
+[sub_resource type="CylinderMesh" id="tyre"]
+material = SubResource("rubber")
+top_radius = 0.36
+bottom_radius = 0.36
+height = 0.24
+radial_segments = 20
+
+[node name="CarVan" type="RigidBody3D"]
+script = ExtResource("1_car")
+spec = ExtResource("2_spec")
+
+[node name="Blockout" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="Blockout"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.67, 0)
+mesh = SubResource("body")
+
+[node name="Cabin" type="MeshInstance3D" parent="Blockout"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.71, 0.6)
+mesh = SubResource("cabin")
+
+[node name="Wheels" type="Node3D" parent="."]
+
+[node name="FL" type="Node3D" parent="Wheels"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.905, 0.36, -1.62)
+
+[node name="Tyre" type="MeshInstance3D" parent="Wheels/FL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("tyre")
+
+[node name="FR" type="Node3D" parent="Wheels"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.905, 0.36, -1.62)
+
+[node name="Tyre" type="MeshInstance3D" parent="Wheels/FR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("tyre")
+
+[node name="RL" type="Node3D" parent="Wheels"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.905, 0.36, 1.62)
+
+[node name="Tyre" type="MeshInstance3D" parent="Wheels/RL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("tyre")
+
+[node name="RR" type="Node3D" parent="Wheels"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.905, 0.36, 1.62)
+
+[node name="Tyre" type="MeshInstance3D" parent="Wheels/RR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("tyre")
