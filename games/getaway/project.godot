@@ -22,6 +22,11 @@ enabled=PackedStringArray("res://addons/gut/plugin.cfg")
 
 import/blender/enabled=false
 
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="sight_blockers"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
