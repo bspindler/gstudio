@@ -10,6 +10,10 @@ extends Node3D
 ## - Walls: the camera never goes through the static world. It comes in front of whatever is in the way
 ##   at once, and eases back out when the way is clear.
 ##
+## - On foot (`on_foot`): the camera sits closer, a little to the right of the target, and stays where the
+##   player points it: the mouse always turns the view, and it never swings back. While `aiming` it comes in
+##   over the right shoulder with a narrower lens. view_direction() is the way a shot aimed with it goes.
+##
 ## The rig makes its camera the current one when it enters the tree. It moves the camera every drawn
 ## frame, reading the target's drawn (physics-interpolated) position, so it stays smooth on a display
 ## faster than the physics tick.
@@ -53,6 +57,19 @@ const MIN_DISTANCE := 0.6
 const UNBLOCK_RATE := 3.0
 ## How fast the view settles on a new target.
 const RETARGET_RATE := 6.0
+## On foot: the distance behind the target, how far the view is set to the right of it, and the lens; the
+## same while aiming. How fast the view moves between the two, and how far it may tilt up. FOOT_PITCH is the
+## angle it looks down by before the player tilts it: nearly level, so the middle of the view is on what is
+## ahead and not on the ground.
+const FOOT_PITCH := 0.06
+const FOOT_DISTANCE := 3.6
+const FOOT_SHOULDER := 0.35
+const FOOT_FOV := 60.0
+const AIM_DISTANCE := 1.7
+const AIM_SHOULDER := 0.6
+const AIM_FOV := 48.0
+const AIM_RATE := 10.0
+const FOOT_PITCH_UP := 1.0
 ## How many moving things the camera will look past to find the wall behind them.
 const MAX_BODIES_LOOKED_PAST := 4
 
@@ -71,6 +88,10 @@ var look_yaw := 0.0
 var look_pitch := 0.0
 ## While true the free look stays where it is and does not start back.
 var look_held := false
+## True while the target is a person on foot. PlayerFoot sets it.
+var on_foot := false
+## True while the person on foot is aiming: the view comes in over the shoulder.
+var aiming := false
 var camera: Camera3D
 
 ## The heading the camera looks along before free look, as a turn about the y axis. 0 looks along -Z.
@@ -81,6 +102,8 @@ var _clear_distance := DISTANCE_NEAR
 var _look_idle := 0.0
 var _retarget_offset := Vector3.ZERO
 var _capturing_mouse := false
+## How far the view is set to the right of the pivot now.
+var _shoulder := 0.0
 
 
 func _init() -> void:
@@ -117,7 +140,7 @@ func _exit_tree() -> void:
 ## Turns the free look by these angles, in radians, and restarts the wait before it returns.
 func add_look(yaw: float, pitch: float) -> void:
 	look_yaw = wrapf(look_yaw + yaw, -PI, PI)
-	look_pitch = clampf(look_pitch + pitch, -LOOK_PITCH_DOWN, LOOK_PITCH_UP)
+	look_pitch = clampf(look_pitch + pitch, -LOOK_PITCH_DOWN, FOOT_PITCH_UP if on_foot else LOOK_PITCH_UP)
 	_look_idle = 0.0
 
 
@@ -131,8 +154,9 @@ func snap() -> void:
 	_look_idle = 0.0
 	_retarget_offset = Vector3.ZERO
 	_yaw = _follow_yaw()
-	_distance = distance_for_speed(_speed())
+	_distance = _wanted_distance()
 	_clear_distance = _distance
+	_shoulder = _wanted_shoulder()
 	_place_camera(INF)
 	camera.reset_physics_interpolation()
 
@@ -141,7 +165,7 @@ func snap() -> void:
 func advance(delta: float) -> void:
 	if not _has_target():
 		return
-	if look_held:
+	if look_held or on_foot:
 		_look_idle = 0.0
 	else:
 		_look_idle += delta
@@ -149,10 +173,17 @@ func advance(delta: float) -> void:
 		var back := _ease(LOOK_RETURN_RATE, delta)
 		look_yaw = lerpf(look_yaw, 0.0, back)
 		look_pitch = lerpf(look_pitch, 0.0, back)
-	_yaw = lerp_angle(_yaw, _follow_yaw(), _ease(YAW_RATE, delta))
-	_distance = lerpf(_distance, distance_for_speed(_speed()), _ease(ZOOM_RATE, delta))
+	if not on_foot:
+		_yaw = lerp_angle(_yaw, _follow_yaw(), _ease(YAW_RATE, delta))
+	_distance = lerpf(_distance, _wanted_distance(), _ease(AIM_RATE if on_foot else ZOOM_RATE, delta))
+	_shoulder = lerpf(_shoulder, _wanted_shoulder(), _ease(AIM_RATE, delta))
 	_retarget_offset = _retarget_offset.lerp(Vector3.ZERO, _ease(RETARGET_RATE, delta))
 	_place_camera(delta)
+
+
+## The way the camera looks, as a unit vector. A shot aimed with the view goes this way from the camera.
+func view_direction() -> Vector3:
+	return -camera.global_basis.z
 
 
 ## How far back the camera sits for a target moving at `speed` m/s.
@@ -166,12 +197,25 @@ static func _ease(rate: float, delta: float) -> float:
 	return 1.0 - exp(-rate * delta)
 
 
+func _wanted_distance() -> float:
+	if on_foot:
+		return AIM_DISTANCE if aiming else FOOT_DISTANCE
+	return distance_for_speed(_speed())
+
+
+func _wanted_shoulder() -> float:
+	if on_foot:
+		return AIM_SHOULDER if aiming else FOOT_SHOULDER
+	return 0.0
+
+
 func _has_target() -> bool:
 	return is_instance_valid(target) and target.is_inside_tree()
 
 
 func _read_look_input(delta: float) -> void:
-	look_held = Input.is_action_pressed(&"look")
+	# On foot the mouse always turns the view, and the look input aims.
+	look_held = on_foot or Input.is_action_pressed(&"look")
 	_capture_mouse(look_held)
 	var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
 	if stick != Vector2.ZERO:
@@ -220,17 +264,22 @@ func _follow_yaw() -> float:
 
 
 func _place_camera(delta: float) -> void:
-	var pivot := _pivot_of(target) + _retarget_offset
 	var yaw := _yaw + look_yaw
-	var pitch := look_pitch - PITCH
+	var pitch := look_pitch - (FOOT_PITCH if on_foot else PITCH)
 	var view := Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+	var pivot := _pivot_of(target) + _retarget_offset + Vector3(cos(yaw), 0.0, -sin(yaw)) * _shoulder
 	var clear := _clear_distance_along(pivot, -view, _distance)
 	if clear < _clear_distance:
 		_clear_distance = clear
 	else:
 		_clear_distance = lerpf(_clear_distance, clear, _ease(UNBLOCK_RATE, delta))
 	camera.global_transform = Transform3D(Basis.looking_at(view, Vector3.UP), pivot - view * _clear_distance)
-	camera.fov = lerpf(FOV_NEAR, FOV_FAR, inverse_lerp(DISTANCE_NEAR, DISTANCE_FAR, _distance))
+	if on_foot:
+		camera.fov = lerpf(camera.fov, AIM_FOV if aiming else FOOT_FOV, _ease(AIM_RATE, delta))
+	else:
+		# Clamped, so the lens holds at FOV_NEAR while the camera, coming back from a view on foot, is still
+		# closer than it ever is to a car.
+		camera.fov = lerpf(FOV_NEAR, FOV_FAR, clampf(inverse_lerp(DISTANCE_NEAR, DISTANCE_FAR, _distance), 0.0, 1.0))
 
 
 ## How far from `pivot` toward `direction` the camera can sit, up to `wanted`, without passing through

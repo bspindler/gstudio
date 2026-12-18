@@ -8,13 +8,15 @@ extends CharacterBody3D
 ##   - traffic's look-ahead rays include the layer, so traffic brakes for a pedestrian in the road;
 ##   - a pedestrian that a moving car reaches is knocked down: it is thrown clear of the car, falls over,
 ##     lies there for DOWN_SECONDS, then gets up and walks back to its beat. The signal is `knocked_down`.
+##   - a bullet finds the layer too. A pedestrian that is shot falls the same way (hit_by_gunfire), and its
+##     body is tagged Ballistics.FLESH, which stops the round.
 ##
 ## Routes come from the navigation mesh when the world has one, so a run for cover goes round buildings.
 ## Without one it walks straight at where it is going. Either way its feet are put on the ground under it,
 ## because the navigation mesh floats above the ground. Only the static world counts as ground: a car is
 ## never something to stand on.
 
-## A car knocked the pedestrian down. `by` is the car.
+## The pedestrian was knocked down. `by` is the car that did it, or null when it was shot.
 signal knocked_down(by: Node3D)
 
 ## The physics layer pedestrians are on, numbered as in the editor, and the same layer as a mask bit.
@@ -45,6 +47,10 @@ const KNOCK_DOWN_SPEED := 1.5
 const KNOCK_SPEED_SHARE := 0.6
 const KNOCK_SIDE_SPEED := 2.5
 const SLIDE_DECEL := 12.0
+## A pedestrian that is shot is thrown this fast (m/s) along the bullet's way.
+const SHOT_THROW_SPEED := 2.0
+## A pedestrian that has taken this much gunfire damage, in all, does not get up again.
+const STAY_DOWN_DAMAGE := 40.0
 ## How long it lies there, and how long falling over and getting up each take.
 const DOWN_SECONDS := 4.0
 const FALL_SECONDS := 0.35
@@ -79,6 +85,8 @@ var _ticks_to_look := 0
 var _down_for := INF
 ## The speed it is still sliding at after being thrown.
 var _thrown := Vector3.ZERO
+## The gunfire damage it has taken.
+var _wounds := 0.0
 ## The capsule and the figure hang from this, which tips over when the pedestrian falls.
 var _frame: Node3D
 
@@ -96,6 +104,7 @@ func setup(corners: PackedVector3Array, next_corner: int, step: int, rng: Rng) -
 func _init() -> void:
 	collision_layer = PEOPLE_MASK
 	collision_mask = 0
+	set_meta(Ballistics.MATERIAL_META, Ballistics.FLESH)
 
 
 func _ready() -> void:
@@ -159,10 +168,6 @@ func scatter(threat: Vector3, threat_velocity := Vector3.ZERO) -> void:
 func knock_down(car_position: Vector3, car_velocity: Vector3, by: Node3D = null) -> void:
 	if is_down():
 		return
-	_down_for = 0.0
-	_scatter_left = 0.0
-	_path = PackedVector3Array()
-	_path_index = 0
 	var travel := Vector3(car_velocity.x, 0.0, car_velocity.z)
 	var aside := global_position - car_position
 	aside.y = 0.0
@@ -170,9 +175,36 @@ func knock_down(car_position: Vector3, car_velocity: Vector3, by: Node3D = null)
 		aside -= travel.normalized() * aside.dot(travel.normalized())
 	if aside.length() < 0.05:
 		aside = travel.cross(Vector3.UP)
-	_thrown = travel * KNOCK_SPEED_SHARE + aside.normalized() * KNOCK_SIDE_SPEED
-	# It falls the way it is thrown.
-	rotation.y = atan2(-_thrown.x, -_thrown.z)
+	_fall(travel * KNOCK_SPEED_SHARE + aside.normalized() * KNOCK_SIDE_SPEED, by)
+
+
+## A bullet travelling along `dir` hit the pedestrian with `amount` of damage. Gunfire calls this on the body
+## it hit. A pedestrian on its feet is knocked over; one that has taken STAY_DOWN_DAMAGE in all stays down.
+## True when this hit knocked it over, false when it was down already.
+func hit_by_gunfire(dir: Vector3, amount := 0.0) -> bool:
+	_wounds += maxf(amount, 0.0)
+	if is_down():
+		return false
+	var along := Vector3(dir.x, 0.0, dir.z)
+	_fall(along.normalized() * SHOT_THROW_SPEED if along.length() > 0.01 else Vector3.ZERO, null)
+	return true
+
+
+## True for a pedestrian that will not get up: it has taken STAY_DOWN_DAMAGE of gunfire.
+func stays_down() -> bool:
+	return _wounds >= STAY_DOWN_DAMAGE
+
+
+# Goes down, sliding off at `thrown`.
+func _fall(thrown: Vector3, by: Node3D) -> void:
+	_down_for = 0.0
+	_scatter_left = 0.0
+	_path = PackedVector3Array()
+	_path_index = 0
+	_thrown = thrown
+	if _thrown.length() > 0.01:
+		# It falls the way it is thrown.
+		rotation.y = atan2(-_thrown.x, -_thrown.z)
 	knocked_down.emit(by)
 
 
@@ -223,6 +255,9 @@ func _walk(delta: float) -> void:
 # Thrown, lying and getting up: slides to rest where it was thrown, tips over, waits, and stands again.
 func _lie_down(delta: float) -> void:
 	_down_for += delta
+	if stays_down():
+		# Held at lying flat, short of the moment it would start to rise.
+		_down_for = minf(_down_for, DOWN_SECONDS)
 	var at := global_position + _thrown * delta
 	_thrown = _thrown.move_toward(Vector3.ZERO, SLIDE_DECEL * delta)
 	at.y = _ground_under(at)

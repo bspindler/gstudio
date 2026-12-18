@@ -8,7 +8,7 @@ extends RefCounted
 ##     door_body.set_meta(Ballistics.MATERIAL_META, &"car_door")
 ##
 ## The value is a key of MATERIAL_LOSS. A collider with no entry, or with a name that isn't a key, counts as
-## concrete and stops the bullet. That covers people and anything else left untagged.
+## concrete and stops the bullet. People are tagged FLESH: it stops the bullet too, and throws no dust.
 
 ## Emitted by trace() with what the projectile hit, when it hit anything. Impact effects listen for it
 ## (Fx.watch_ballistics).
@@ -23,7 +23,11 @@ const MATERIAL_LOSS := {
 	&"thin_wall": 0.5,
 	&"concrete": 1.0,
 	&"glass": 0.1,
+	&"flesh": 1.0,
 }
+
+## The material of a person's body.
+const FLESH := &"flesh"
 
 const DEFAULT_MATERIAL := &"concrete"
 
@@ -60,8 +64,9 @@ static func material_of(collider: Object) -> StringName:
 
 
 ## One direction per pellet of a shot aimed along `aim`, each a unit vector scattered evenly over the weapon's
-## spread cone. Pass each to trace(). Empty when `aim` has no length.
-static func shot_directions(aim: Vector3, weapon: Weapon, rng: Rng) -> Array[Vector3]:
+## spread cone. Pass each to trace(). Empty when `aim` has no length. `spread_mult` widens the cone: blind fire
+## from cover passes Cover.spread_mult().
+static func shot_directions(aim: Vector3, weapon: Weapon, rng: Rng, spread_mult := 1.0) -> Array[Vector3]:
 	var dirs: Array[Vector3] = []
 	if aim.is_zero_approx():
 		return dirs
@@ -71,7 +76,7 @@ static func shot_directions(aim: Vector3, weapon: Weapon, rng: Rng) -> Array[Vec
 	if side.is_zero_approx():
 		side = forward.cross(Vector3.RIGHT)
 	side = side.normalized()
-	var spread := deg_to_rad(maxf(stats.spread_deg, 0.0))
+	var spread := deg_to_rad(maxf(stats.spread_deg, 0.0)) * maxf(spread_mult, 0.0)
 	for i in int(stats.pellets):
 		# The square root spreads the pellets evenly over the cone's disc and not bunched at its centre.
 		var off_axis := spread * sqrt(rng.randf())

@@ -7,6 +7,8 @@ extends RefCounted
 
 ## The player went from one mode to another.
 signal mode_changed(mode: Mode)
+## The car the player was driving was destroyed and threw them out. Emitted after mode_changed, with the wreck.
+signal ejected(from: Car)
 
 enum Mode { ON_FOOT, DRIVING, DOWN }
 
@@ -51,6 +53,8 @@ func enter_car(target: Variant) -> bool:
 	if is_wreck(wanted) or distance_to_car(wanted, position) > ENTER_RANGE:
 		return false
 	car = wanted
+	if not car.destroyed.is_connected(_on_car_destroyed):
+		car.destroyed.connect(_on_car_destroyed)
 	_set_mode(Mode.DRIVING)
 	return true
 
@@ -110,7 +114,19 @@ func _set_mode(new_mode: Mode) -> void:
 	mode_changed.emit(mode)
 
 
+# The car the player is in was destroyed: they are thrown out on foot beside it.
+func _on_car_destroyed() -> void:
+	if mode != Mode.DRIVING:
+		return
+	var wreck := car
+	_leave_car()
+	_set_mode(Mode.ON_FOOT)
+	ejected.emit(wreck)
+
+
 func _leave_car() -> void:
+	if is_instance_valid(car) and car.destroyed.is_connected(_on_car_destroyed):
+		car.destroyed.disconnect(_on_car_destroyed)
 	if is_instance_valid(car) and car.is_inside_tree():
 		position = _exit_spot(car)
 		# A car keeps its last input until it is given another. Without this it would drive off alone.

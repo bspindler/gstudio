@@ -1,0 +1,119 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://src/player/player_foot.gd" id="1_foot"]
+[ext_resource type="Script" path="res://src/player/player_arms.gd" id="2_arms"]
+
+[sub_resource type="CapsuleShape3D" id="shape"]
+radius = 0.35
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="jacket"]
+albedo_color = Color(0.09, 0.1, 0.12, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="trousers"]
+albedo_color = Color(0.05, 0.055, 0.07, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="balaclava"]
+albedo_color = Color(0.02, 0.02, 0.025, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="eyes"]
+albedo_color = Color(0.55, 0.42, 0.34, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="gunmetal"]
+albedo_color = Color(0.06, 0.06, 0.065, 1)
+metallic = 0.7
+roughness = 0.4
+
+[sub_resource type="CapsuleMesh" id="torso"]
+material = SubResource("jacket")
+radius = 0.2
+height = 0.7
+
+[sub_resource type="CapsuleMesh" id="limb"]
+material = SubResource("trousers")
+radius = 0.085
+height = 0.86
+
+[sub_resource type="CapsuleMesh" id="arm"]
+material = SubResource("jacket")
+radius = 0.065
+height = 0.62
+
+[sub_resource type="SphereMesh" id="head"]
+material = SubResource("balaclava")
+radius = 0.125
+height = 0.27
+
+[sub_resource type="BoxMesh" id="eye_slit"]
+material = SubResource("eyes")
+size = Vector3(0.15, 0.035, 0.02)
+
+[sub_resource type="BoxMesh" id="gun"]
+material = SubResource("gunmetal")
+size = Vector3(0.04, 0.12, 0.3)
+
+[node name="Player" type="CharacterBody3D"]
+top_level = true
+script = ExtResource("1_foot")
+
+[node name="Body" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("shape")
+
+[node name="Figure" type="Node3D" parent="."]
+
+[node name="LegLeft" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0.43, 0)
+mesh = SubResource("limb")
+
+[node name="LegRight" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.43, 0)
+mesh = SubResource("limb")
+
+[node name="Torso" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.17, 0)
+mesh = SubResource("torso")
+
+[node name="ArmLeft" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(0.94, 0.2, -0.28, 0, 0.81, 0.59, 0.34, -0.55, 0.76, -0.19, 1.27, -0.2)
+mesh = SubResource("arm")
+
+[node name="ArmRight" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(1, 0, 0, 0, 0.34, 0.94, 0, -0.94, 0.34, 0.24, 1.33, -0.2)
+mesh = SubResource("arm")
+
+[node name="Head" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.64, 0)
+mesh = SubResource("head")
+
+[node name="EyeSlit" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.665, -0.118)
+mesh = SubResource("eye_slit")
+
+[node name="Gun" type="MeshInstance3D" parent="Figure"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 1.37, -0.52)
+mesh = SubResource("gun")
+
+[node name="Arms" type="Node3D" parent="."]
+script = ExtResource("2_arms")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Crosshair" type="ColorRect" parent="Hud"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -2.0
+offset_top = -2.0
+offset_right = 2.0
+offset_bottom = 2.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 0.75)
