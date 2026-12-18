@@ -79,6 +79,75 @@ func test_camera_pulls_back_and_widens_as_the_target_speeds_up():
 	assert_almost_eq(_behind(), parked, 0.1, "and back in when the target stops")
 
 
+func test_lens_is_70_degrees_at_rest_and_85_at_200_kmh():
+	assert_almost_eq(_rig.camera.fov, 70.0, 0.01, "parked")
+	_target.linear_velocity = Vector3(0.0, 0.0, -100.0 / 3.6)
+	_run(5.0)
+	assert_between(_rig.camera.fov, 76.0, 79.0, "half way there at 100 km/h")
+	_target.linear_velocity = Vector3(0.0, 0.0, -200.0 / 3.6)
+	_run(5.0)
+	assert_almost_eq(_rig.camera.fov, 85.0, 0.1, "at 200 km/h")
+	_target.linear_velocity = Vector3(0.0, 0.0, -240.0 / 3.6)
+	_run(5.0)
+	assert_almost_eq(_rig.camera.fov, 85.0, 0.1, "and no wider above it")
+
+
+func test_camera_is_furthest_back_at_200_kmh():
+	assert_eq(CameraRig.distance_for_speed(200.0 / 3.6), CameraRig.DISTANCE_FAR)
+	assert_lt(CameraRig.distance_for_speed(150.0 / 3.6), CameraRig.DISTANCE_FAR, "still coming back at 150 km/h")
+	assert_between(CameraRig.DISTANCE_FAR - CameraRig.DISTANCE_NEAR, 2.0, 3.5, "it pulls back a little, not far")
+
+
+func test_lens_does_not_jump_when_the_player_gets_into_a_car():
+	_rig.on_foot = true
+	_run(2.0)
+	assert_almost_eq(_rig.camera.fov, CameraRig.FOOT_FOV, 0.1, "on foot")
+	_rig.on_foot = false
+	_rig.advance(FRAME)
+	assert_lt(_rig.camera.fov - CameraRig.FOOT_FOV, 1.5, "no jump in one frame")
+	_run(3.0)
+	assert_almost_eq(_rig.camera.fov, CameraRig.FOV_NEAR, 0.1, "and the car's lens soon after")
+
+
+func test_no_shake_at_150_kmh_or_below():
+	for i in 50:
+		assert_eq(CameraRig.shake_at(150.0 / 3.6, i * 0.037), Vector2.ZERO)
+	_target.linear_velocity = Vector3(0.0, 0.0, -140.0 / 3.6)
+	_run(8.0)
+	var before := _rig.camera.global_position
+	_run(0.5)
+	assert_almost_eq(_rig.camera.global_position, before, Vector3.ONE * 0.001, "the camera is steady at 140 km/h")
+
+
+func test_shake_above_150_kmh_is_slight_and_grows_with_speed():
+	var at_180 := 0.0
+	var at_240 := 0.0
+	for i in 600:
+		at_180 = maxf(at_180, CameraRig.shake_at(180.0 / 3.6, i / 60.0).length())
+		at_240 = maxf(at_240, CameraRig.shake_at(240.0 / 3.6, i / 60.0).length())
+	assert_gt(at_180, 0.001, "it trembles at 180 km/h")
+	assert_gt(at_240, at_180 * 2.0, "more at 240 km/h")
+	assert_lt(at_240, 0.05, "and never by more than 5 cm")
+	assert_eq(CameraRig.shake_at(300.0 / 3.6, 1.234), CameraRig.shake_at(240.0 / 3.6, 1.234), "no more above 240 km/h")
+
+
+func test_camera_trembles_at_220_kmh():
+	_target.linear_velocity = Vector3(0.0, 0.0, -220.0 / 3.6)
+	_run(8.0)
+	var lowest := INF
+	var highest := -INF
+	for i in 60:
+		_rig.advance(FRAME)
+		lowest = minf(lowest, _rig.camera.global_position.y)
+		highest = maxf(highest, _rig.camera.global_position.y)
+	assert_between(highest - lowest, 0.01, 0.08, "up and down by a few centimetres")
+	_target.linear_velocity = Vector3.ZERO
+	_run(8.0)
+	var before := _rig.camera.global_position
+	_run(0.5)
+	assert_almost_eq(_rig.camera.global_position, before, Vector3.ONE * 0.001, "and steady again once the car has stopped")
+
+
 func test_distance_changes_smoothly():
 	_target.linear_velocity = Vector3(0.0, 0.0, -CameraRig.FAR_SPEED)
 	var before := _behind()

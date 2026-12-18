@@ -578,6 +578,9 @@ func test_force_marks_the_target_wanted_when_a_unit_sees_it_crash():
 	# The player's car stands at the roadside ahead of a patrol car, then drives off the road into a wall.
 	var right := unit.global_basis.x
 	var ahead := unit.global_position - unit.global_basis.z * 70.0 + right * 5.0
+	# On the road, however the patrol car's nose is pitched as it pulls away: a car dropped from above
+	# lands hard enough to count as a crash.
+	ahead.y = 0.0
 	var car := _plain_car(ahead, right)
 	_wall(ahead + right * 20.0, Vector3(6.0, 3.0, 6.0))
 	force.set_target(car, {"model": "saloon"})

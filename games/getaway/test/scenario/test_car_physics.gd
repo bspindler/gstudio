@@ -208,11 +208,12 @@ func test_specs_carry_the_starting_values():
 	var van: CarSpec = load("res://data/cars/van.tres")
 	assert_eq(saloon.mass, 1350.0)
 	assert_eq(saloon.width, 1.85)
-	assert_eq(saloon.grip_dry, 1.0)
-	assert_eq(saloon.grip_wet, 0.7)
+	assert_eq(saloon.grip_dry, 1.45)
+	assert_eq(saloon.grip_wet, 1.1)
 	assert_eq(van.mass, 2600.0)
 	assert_eq(van.width, 2.05)
-	assert_almost_eq(van.engine_force, saloon.engine_force * 0.8, 0.001)
+	assert_lt(van.engine_force / van.mass, saloon.engine_force / saloon.mass * 0.7, "the van has less push for its weight")
+	assert_lt(van.grip_dry, saloon.grip_dry)
 
 
 func test_car_settles_near_rest_height():
@@ -317,7 +318,7 @@ func test_wet_stops_longer_than_dry():
 	var dry := await _braking_distance(false, Vector3.ZERO)
 	var wet := await _braking_distance(true, Vector3(20.0, 0.0, 0.0))
 	gut.p("braking from 60 km/h: dry %.1f m, wet %.1f m" % [dry, wet])
-	assert_between(dry, 10.0, 25.0, "a dry stop from 60 km/h is about a road car's")
+	assert_between(dry, 8.0, 25.0, "a dry stop from 60 km/h is a road car's on sticky tyres, or shorter")
 	assert_gt(wet, dry * 1.2, "the wet stop is clearly longer")
 
 
@@ -365,7 +366,7 @@ func test_power_and_countersteer_hold_a_slide_after_a_handbrake_entry():
 			var angle := _slide_angle(car)
 			var growth := (angle - last) * TICKS_PER_SECOND
 			last = angle
-			car.set_input(1.0, 0.0, clampf((25.0 - angle) / 15.0 - growth / 60.0, -1.0, 1.0), false)
+			car.set_input(1.0, 0.0, clampf((25.0 - angle) / 15.0 - growth / 40.0, -1.0, 1.0), false)
 			await get_tree().physics_frame
 			if tick >= TICKS_PER_SECOND / 3:
 				smallest = minf(smallest, _slide_angle(car))

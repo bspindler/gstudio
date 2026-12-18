@@ -99,6 +99,53 @@ func test_pull_away_presses_real_input_actions_and_keeps_the_games_camera():
 		assert_true(InputMap.has_action(input.action), input.action)
 
 
+func test_demo_with_a_length_lasts_at_least_that_long():
+	var demo := DemoDriver.Demo.new()
+	demo.inputs = INPUTS
+	demo.length = 30.0
+	assert_eq(demo.duration(), 30.0)
+	demo.length = 1.0
+	assert_gt(demo.duration(), 1.0, "its last input still counts")
+
+
+func test_fast_drive_starts_on_the_avenue_and_takes_two_handbrake_turns():
+	var demo := DemoDriver.build("fast_drive", district)
+	assert_true(demo.camera.is_empty(), "the chase camera films it")
+	assert_between(demo.duration(), 20.0, 30.0)
+	assert_eq(demo.pilot.turns.size(), 2)
+	var start: Transform3D = demo.car_start
+	var first := demo.pilot.turns[0]
+	var second := demo.pilot.turns[1]
+	assert_almost_eq(-start.basis.z.dot(first.way_in), 1.0, 0.001, "the car faces down the avenue")
+	assert_gt((first.centre - start.origin).dot(first.way_in), 500.0, "with room to reach 200 km/h and brake")
+	assert_almost_eq(first.way_out.dot(second.way_in), 1.0, 0.001, "the second turn is along the road out of the first")
+	assert_gt((second.centre - first.centre).dot(first.way_out), 50.0)
+	for turn in demo.pilot.turns:
+		assert_has(district.graph.nodes, turn.centre, "each turn is at a junction")
+		assert_almost_eq(turn.way_in.dot(turn.way_out), 0.0, 0.001, "and is a right angle")
+
+
+func test_pilot_moves_on_to_the_next_turn_once_out_of_the_first():
+	var pilot := DemoDriver.Pilot.new()
+	var first := HandbrakeTurn.new(Vector3.ZERO, Vector3.FORWARD, Vector3.RIGHT)
+	var second := HandbrakeTurn.new(Vector3(200.0, 0.0, 0.0), Vector3.RIGHT, Vector3.BACK)
+	pilot.turns = [first, second]
+	var car := Car.new()
+	car.spec = load("res://data/cars/saloon.tres")
+	add_child_autofree(car)
+	car.global_position = Vector3(10.0, 0.0, 0.0)
+	first.phase = HandbrakeTurn.Phase.OUT
+	pilot.drive(car, 1.0 / 60.0)
+	assert_eq(second.phase, HandbrakeTurn.Phase.APPROACH)
+	car.global_position = Vector3(DemoDriver.Pilot.NEXT_AFTER + 1.0, 0.0, 0.0)
+	pilot.drive(car, 1.0 / 60.0)
+	# The next call is the second turn's: its driver heads for the outside of the road into it.
+	second.outside = 3.0
+	car.global_position = Vector3(40.0, 0.0, 0.0)
+	car.global_basis = Basis.looking_at(Vector3.RIGHT)
+	assert_lt(pilot.drive(car, 1.0 / 60.0).steer, 0.0, "it steers left, to the outside of a right turn")
+
+
 func test_flythrough_is_the_length_of_a_demo_video():
 	var demo := DemoDriver.build("flythrough", district)
 	assert_between(demo.duration(), 30.0, 60.0)

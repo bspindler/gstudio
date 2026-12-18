@@ -2,7 +2,8 @@ class_name CameraRig
 extends Node3D
 ## The chase camera. It sits behind and above `target`, looking the way the target faces.
 ##
-## - Speed: it drops back and widens its lens as the target speeds up.
+## - Speed: it drops back and widens its lens as the target speeds up, and above SHAKE_FROM_SPEED it
+##   trembles a little, more the faster the target goes.
 ## - Slides: at speed it leans toward the way the target is travelling, so a drifting car is seen from
 ##   behind its line of travel and shows its side.
 ## - Free look: the mouse (while `look` is held) or the right stick turns the view round the target. Once
@@ -20,11 +21,20 @@ extends Node3D
 
 ## Distance from the pivot to the camera when the target is still, and at FAR_SPEED or more.
 const DISTANCE_NEAR := 6.2
-const DISTANCE_FAR := 8.6
-## The speed, in m/s, at which the camera is furthest back: 150 km/h.
-const FAR_SPEED := 150.0 / 3.6
-const FOV_NEAR := 60.0
-const FOV_FAR := 74.0
+const DISTANCE_FAR := 9.0
+## The speed, in m/s, at which the camera is furthest back and its lens widest: 200 km/h.
+const FAR_SPEED := 200.0 / 3.6
+## The lens, in degrees, when the target is still and at FAR_SPEED or more. A wide lens stretches the edges
+## of the view, so the road rushes past faster the faster the car goes.
+const FOV_NEAR := 70.0
+const FOV_FAR := 85.0
+## The camera trembles above the first speed, in m/s (150 km/h), and most at the second (240 km/h): up to
+## SHAKE_MAX metres up and down and half that from side to side.
+const SHAKE_FROM_SPEED := 150.0 / 3.6
+const SHAKE_FULL_SPEED := 240.0 / 3.6
+const SHAKE_MAX := 0.035
+## How fast the lens follows a change of who is followed: a person on foot to a car.
+const LENS_RATE := 6.0
 ## How fast the distance and the lens follow the speed: the share of the gap closed per second, as a rate.
 const ZOOM_RATE := 2.0
 ## The point the camera turns round and looks at, above the target's origin. A car's origin is on the road.
@@ -104,6 +114,8 @@ var _retarget_offset := Vector3.ZERO
 var _capturing_mouse := false
 ## How far the view is set to the right of the pivot now.
 var _shoulder := 0.0
+## Seconds of travel above SHAKE_FROM_SPEED: where the tremble is in its cycle.
+var _shake_time := 0.0
 
 
 func _init() -> void:
@@ -178,6 +190,8 @@ func advance(delta: float) -> void:
 	_distance = lerpf(_distance, _wanted_distance(), _ease(AIM_RATE if on_foot else ZOOM_RATE, delta))
 	_shoulder = lerpf(_shoulder, _wanted_shoulder(), _ease(AIM_RATE, delta))
 	_retarget_offset = _retarget_offset.lerp(Vector3.ZERO, _ease(RETARGET_RATE, delta))
+	if not on_foot and _speed() > SHAKE_FROM_SPEED:
+		_shake_time += delta
 	_place_camera(delta)
 
 
@@ -189,6 +203,22 @@ func view_direction() -> Vector3:
 ## How far back the camera sits for a target moving at `speed` m/s.
 static func distance_for_speed(speed: float) -> float:
 	return lerpf(DISTANCE_NEAR, DISTANCE_FAR, clampf(speed / FAR_SPEED, 0.0, 1.0))
+
+
+## The lens, in degrees, for a camera sitting `distance` behind a car.
+static func fov_for_distance(distance: float) -> float:
+	return lerpf(FOV_NEAR, FOV_FAR, clampf(inverse_lerp(DISTANCE_NEAR, DISTANCE_FAR, distance), 0.0, 1.0))
+
+
+## How far the camera is off its place at `time` seconds into the tremble, for a target going `speed` m/s:
+## x to the camera's right and y up, in metres. Zero at SHAKE_FROM_SPEED and below.
+static func shake_at(speed: float, time: float) -> Vector2:
+	var strength := SHAKE_MAX * smoothstep(SHAKE_FROM_SPEED, SHAKE_FULL_SPEED, speed)
+	# Two pairs of waves that never line up, so the tremble does not read as a wobble with a beat.
+	return Vector2(
+		0.5 * (sin(time * 47.0) * 0.6 + sin(time * 83.0 + 1.3) * 0.4),
+		sin(time * 59.0 + 0.7) * 0.6 + sin(time * 97.0) * 0.4,
+	) * strength
 
 
 ## The share of a gap that easing at `rate` closes in `delta` seconds. It gives the same motion at any
@@ -273,13 +303,16 @@ func _place_camera(delta: float) -> void:
 		_clear_distance = clear
 	else:
 		_clear_distance = lerpf(_clear_distance, clear, _ease(UNBLOCK_RATE, delta))
-	camera.global_transform = Transform3D(Basis.looking_at(view, Vector3.UP), pivot - view * _clear_distance)
+	var basis := Basis.looking_at(view, Vector3.UP)
+	var at := pivot - view * _clear_distance
 	if on_foot:
 		camera.fov = lerpf(camera.fov, AIM_FOV if aiming else FOOT_FOV, _ease(AIM_RATE, delta))
 	else:
-		# Clamped, so the lens holds at FOV_NEAR while the camera, coming back from a view on foot, is still
-		# closer than it ever is to a car.
-		camera.fov = lerpf(FOV_NEAR, FOV_FAR, clampf(inverse_lerp(DISTANCE_NEAR, DISTANCE_FAR, _distance), 0.0, 1.0))
+		var shake := shake_at(_speed(), _shake_time)
+		at += basis.x * shake.x + basis.y * shake.y
+		# Eased, so the lens does not jump when the player gets into a car from a view on foot.
+		camera.fov = lerpf(camera.fov, fov_for_distance(_distance), _ease(LENS_RATE, delta))
+	camera.global_transform = Transform3D(basis, at)
 
 
 ## How far from `pivot` toward `direction` the camera can sit, up to `wanted`, without passing through
