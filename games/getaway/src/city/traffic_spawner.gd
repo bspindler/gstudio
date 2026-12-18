@@ -71,6 +71,9 @@ const _PUT_AWAY_AT := Vector3(0.0, -500.0, 0.0)
 var player: Node3D
 ## What the player sees through. With none, they see from EYE_HEIGHT above `player`, the way it faces.
 var camera: Camera3D
+## Other cameras the world is being watched through at the same time: a demo's, filming the player from
+## the roadside. What any of them sees counts as in view.
+var also_watching: Array = []
 ## The rail crossing's timetable, for police routing and the map. Null in a district with no crossing.
 var crossing: CrossingTimer
 ## The traffic lights' signal heads.
@@ -154,12 +157,21 @@ func report_gunfire(at: Vector3, noise_m := LOUD_SHOT_NOISE_M) -> void:
 
 
 ## Whether the player could see something at `point`: it is within their field of view and nothing on the
-## sight-blocker layer is in the way.
+## sight-blocker layer is in the way. The same goes for each camera in `also_watching`.
 func in_view(point: Vector3) -> bool:
 	if not is_instance_valid(player):
 		return false
 	var eye := camera.global_position if is_instance_valid(camera) else player.global_position + Vector3.UP * EYE_HEIGHT
 	var facing := -(camera.global_basis.z if is_instance_valid(camera) else player.global_basis.z)
+	if _seen_from(eye, facing, point):
+		return true
+	for other: Variant in also_watching:
+		if is_instance_valid(other) and _seen_from(other.global_position, -other.global_basis.z, point):
+			return true
+	return false
+
+
+func _seen_from(eye: Vector3, facing: Vector3, point: Vector3) -> bool:
 	var to := Vector3(point.x - eye.x, 0.0, point.z - eye.z)
 	if to.length() > 1.0 and to.angle_to(Vector3(facing.x, 0.0, facing.z)) > VIEW_HALF_ANGLE:
 		return false
@@ -219,9 +231,10 @@ func _refresh_nearby(around: Vector3) -> void:
 
 
 # Something else may free a car or a pedestrian (a wreck cleared away, say). Stop keeping count of those.
+# The arguments are untyped: a freed object cannot be passed as a TrafficCar or a Pedestrian.
 func _forget_freed() -> void:
-	_cars = _cars.filter(func(car: TrafficCar) -> bool: return is_instance_valid(car))
-	_pedestrians = _pedestrians.filter(func(walker: Pedestrian) -> bool: return is_instance_valid(walker))
+	_cars = _cars.filter(func(car: Variant) -> bool: return is_instance_valid(car))
+	_pedestrians = _pedestrians.filter(func(walker: Variant) -> bool: return is_instance_valid(walker))
 
 
 # ---- cars ----

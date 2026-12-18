@@ -7,17 +7,26 @@ extends Node
 ##
 ##   <demo-name>          which demo to play; "flythrough" when none is given
 ##   --preset=High|Low    the quality preset to record with (High)
-##   --warmup-frames=N    hold the first shot for N frames before starting, so the lighting has settled.
-##                        The recorder cuts these frames off.
+##   --warmup-frames=N    hold the first shot for N frames (physics ticks: a recording has one to a frame)
+##                        before starting, so the lighting has settled. The recorder cuts these frames off.
+##   --trace              print where a pilot's car is and how fast, four times a second
 ##
 ## A recording is drawn at the size project.godot gives for movies (the `.movie` window size settings),
 ## whatever size the window on screen turns out to be.
+##
+## A demo that drives with a pilot prints what happened to the log: each crash as it happens, and at the
+## end the top speed and how long the tyres slid.
 ##
 ## To add a demo, write a function that returns its Demo and name it in names() and build().
 
 const MAIN_SCENE := "res://scenes/main.tscn"
 const DEFAULT_DEMO := "flythrough"
 const DEFAULT_FOV := 60.0
+## A cut takes away the traffic cars within this distance of the line it clears, or of where it puts the
+## player's car when it clears no line.
+const CUT_CLEAR_M := 12.0
+## The speed readout's text size, as a share of the picture's height.
+const SPEED_TEXT_SHARE := 0.04
 
 
 ## One demo: where the camera goes and what the player presses, by time in seconds from its start.
@@ -36,9 +45,27 @@ class Demo:
 	var pilot: Pilot = null
 	## The demo lasts at least this long, in seconds.
 	var length := 0.0
-	## Whether the streets have their traffic. A pilot does not look out for other cars, so a demo that
-	## drives flat out on one clears the streets.
+	## Whether the streets have their traffic. A plain Pilot does not look out for other cars, so a demo
+	## that drives flat out on one clears the streets; a StreetPilot does.
 	var traffic := true
+	## The demo's shots, in time order, when it is cut between cameras. Each is { t, kind } and what its
+	## kind needs, and lasts until the next:
+	##   chase   the game's own camera, behind the player's car
+	##   fixed   { position }: a camera standing there, turning to keep the car in the picture
+	##   ride    { from, to }: a camera carried along with the car, moving from one place to the other
+	##           over the shot. A place is given from the car's middle: x to its right, y up, z behind.
+	## A fixed or ride shot may give `fov` (and `fov_to`, to zoom over the shot) and `look`, the point on
+	## the car it is aimed at, placed the same way. Leave `shots` empty to film with `camera`, or with the
+	## game's own camera when that is empty too.
+	var shots: Array[Dictionary] = []
+	## Cuts to another place, in time order: each { t, car, kmh, pilot }. At `t` the player's car is put
+	## at the Transform3D `car` (on the road below it), already moving at `kmh`, and `pilot` takes over.
+	## A cut may give `clear`, a PackedVector3Array: the line the car is about to drive. The traffic cars
+	## standing or driving within CUT_CLEAR_M of it at that moment are taken away. Nothing has shown the
+	## place before the cut, so nobody sees them go.
+	var cuts: Array[Dictionary] = []
+	## Whether the car's speed is shown in a corner of the picture.
+	var speed_readout := false
 
 	## When the demo ends, in seconds: at its last key or input, and no sooner than `length`.
 	func duration() -> float:
@@ -47,6 +74,10 @@ class Demo:
 			end = maxf(end, camera[-1].t)
 		if not inputs.is_empty():
 			end = maxf(end, inputs[-1].t)
+		if not shots.is_empty():
+			end = maxf(end, shots[-1].t)
+		if not cuts.is_empty():
+			end = maxf(end, cuts[-1].t)
 		return end
 
 
@@ -74,15 +105,25 @@ class Pilot:
 var _demo: Demo
 var _camera: Camera3D
 var _player: PlayerController
+var _game: Game
+var _speed_label: Label
+var _shot_on := -1
+var _cut := 0
+var _top_kmh := 0.0
+var _slid_for := 0.0
+var _crashes := 0
+var _trace := false
 var _warmup_frames := 0
 var _time := 0.0
 var _started := false
+var _sent_up_to := -1.0
+var _demo_name := DEFAULT_DEMO
 var _unknown_actions: Dictionary[String, bool] = {}
 
 
 ## The demos that can be played.
 static func names() -> Array[String]:
-	return ["flythrough", "pull_away", "fast_drive"]
+	return ["flythrough", "pull_away", "fast_drive", "driving"]
 
 
 ## The named demo, laid out on a district, or null when there is no demo of that name.
@@ -94,17 +135,21 @@ static func build(demo_name: String, district: DistrictGen.District) -> Demo:
 			return _pull_away()
 		"fast_drive":
 			return _fast_drive(district)
+		"driving":
+			return _driving(district)
 	return null
 
 
-## What the command line asks for: { demo, preset, warmup_frames }.
+## What the command line asks for: { demo, preset, warmup_frames, trace }.
 static func parse_options(args: PackedStringArray) -> Dictionary:
-	var options := {"demo": DEFAULT_DEMO, "preset": Settings.DEFAULT_PRESET, "warmup_frames": 0}
+	var options := {"demo": DEFAULT_DEMO, "preset": Settings.DEFAULT_PRESET, "warmup_frames": 0, "trace": false}
 	for arg in args:
 		if arg.begins_with("--preset="):
 			options.preset = arg.trim_prefix("--preset=")
 		elif arg.begins_with("--warmup-frames="):
 			options.warmup_frames = maxi(int(arg.trim_prefix("--warmup-frames=")), 0)
+		elif arg == "--trace":
+			options.trace = true
 		elif not arg.begins_with("--"):
 			options.demo = arg
 	return options
@@ -141,6 +186,36 @@ static func sample_camera(keys: Array[Dictionary], time: float) -> Dictionary:
 	return shot
 
 
+## Which shot is on at a time: the last whose `t` has come, the first before then. -1 when there are none.
+static func shot_at(shots: Array[Dictionary], time: float) -> int:
+	var on := -1
+	for i in shots.size():
+		if i == 0 or time >= shots[i].t:
+			on = i
+	return on
+
+
+## Where a fixed or ride shot's camera is, `into` seconds into a shot that lasts `lasts`, filming a car at
+## `car` (its basis is used only for the way it faces along the ground): { position, target, fov }.
+static func frame_shot(shot: Dictionary, into: float, lasts: float, car: Transform3D) -> Dictionary:
+	var weight := clampf(into / lasts, 0.0, 1.0) if lasts > 0.0 else 0.0
+	var forward := -car.basis.z
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length() > 0.01 else Vector3.FORWARD
+	# The car's own frame laid flat: a camera carried with it does not roll or pitch as the body does.
+	var flat := Transform3D(Basis(forward.cross(Vector3.UP), Vector3.UP, -forward), car.origin)
+	var framed := {}
+	if shot.kind == "ride":
+		var from: Vector3 = shot.from
+		framed.position = flat * from.lerp(shot.get("to", from), weight)
+	else:
+		framed.position = shot.position
+	framed.target = flat * (shot.get("look", Vector3(0.0, 0.7, 0.0)) as Vector3)
+	var fov: float = shot.get("fov", DEFAULT_FOV)
+	framed.fov = lerpf(fov, shot.get("fov_to", fov), weight)
+	return framed
+
+
 ## The inputs that fall due after `after` and no later than `up_to`, in order.
 static func inputs_between(inputs: Array[Dictionary], after: float, up_to: float) -> Array[Dictionary]:
 	return inputs.filter(func(input: Dictionary) -> bool: return input.t > after and input.t <= up_to)
@@ -152,12 +227,15 @@ func _ready() -> void:
 	# A demo plays a new game and leaves the player's save alone.
 	main.save_path = ""
 	add_child(main)
+	_game = main
 	var harbor: Harbor = main.get_node("Harbor")
+	_demo_name = options.demo
 	_demo = build(options.demo, harbor.district)
 	if _demo == null:
 		push_error('DemoDriver: no demo "%s". The demos are: %s.' % [options.demo, ", ".join(names())])
 		get_tree().quit(1)
 		set_process(false)
+		set_physics_process(false)
 		return
 	main.set_preset(options.preset)
 	if OS.has_feature("movie"):
@@ -181,8 +259,15 @@ func _ready() -> void:
 	# not the released controls the player's own node read that frame.
 	process_physics_priority = -100
 	_warmup_frames = options.warmup_frames
-	# A demo with no camera keys is filmed by the game's own camera: the one that follows the player.
-	if not _demo.camera.is_empty():
+	_trace = options.trace
+	_take_the_wheel(_demo.pilot)
+	if _demo.pilot != null and is_instance_valid(_player.car):
+		_player.car.crashed.connect(_on_crashed)
+	if _demo.speed_readout:
+		_add_speed_readout()
+	# A demo with no camera keys and no shots is filmed by the game's own camera: the one that follows
+	# the player.
+	if not _demo.camera.is_empty() or not _demo.shots.is_empty():
 		_camera = Camera3D.new()
 		_camera.name = "DemoCamera"
 		_camera.far = 1500.0
@@ -193,36 +278,155 @@ func _ready() -> void:
 		_aim(0.0)
 
 
-func _process(delta: float) -> void:
-	if _warmup_frames > 0:
-		_warmup_frames -= 1
+func _process(_delta: float) -> void:
+	if not _started:
 		return
-	var before := _time
-	if _started:
-		_time += delta
-	else:
-		# The first frame sends whatever is due at the very start.
-		_started = true
-		before = -1.0
-	for input in inputs_between(_demo.inputs, before, _time):
+	for input in inputs_between(_demo.inputs, _sent_up_to, _time):
 		_send(input)
+	_sent_up_to = _time
 	_aim(_time)
+	if _speed_label != null and is_instance_valid(_player.car):
+		_speed_label.text = "%d km/h" % roundi(_player.car.speed_kmh())
 	if _time >= _demo.duration():
+		if _demo.pilot != null:
+			print("DemoDriver: \"%s\" ended after %.1f s: top speed %.0f km/h, tyres sliding for %.1f s, %d crash(es)" % [
+				_demo_name, _time, _top_kmh, _slid_for, _crashes,
+			])
 		get_tree().quit()
 
 
-# A pilot drives on the physics tick, as the tests drive: what it asks for is what the car does next.
+# The demo's clock runs on the physics tick, warm-up included, so that the same demo plays out the same way
+# however the drawn frames fall: recorded, in a window or with no window at all. A pilot drives on the tick
+# too, as the tests drive: what it asks for is what the car does next.
 func _physics_process(delta: float) -> void:
-	if _demo.pilot != null and _started and is_instance_valid(_player.car):
-		_demo.pilot.drive(_player.car, delta).apply_to(_player.car)
+	if _warmup_frames > 0:
+		_warmup_frames -= 1
+		return
+	if _started:
+		_time += delta
+	_started = true
+	if _demo.pilot == null or not is_instance_valid(_player.car):
+		return
+	var car := _player.car
+	# A cut is made on the tick, so the car is never drawn half way between two places.
+	while _cut < _demo.cuts.size() and _time >= _demo.cuts[_cut].t:
+		_cut_to(_demo.cuts[_cut])
+		_cut += 1
+	_demo.pilot.drive(car, delta).apply_to(car)
+	_top_kmh = maxf(_top_kmh, car.speed_kmh())
+	for wheel in car.wheel_count():
+		if car.is_wheel_sliding(wheel):
+			_slid_for += delta
+			break
+	if _trace and roundi(_time * 60.0) % 15 == 0:
+		print("DemoDriver: %6.2f s  at (%7.1f, %4.1f, %7.1f)  %5.1f km/h%s" % [
+			_time, car.global_position.x, car.global_position.y, car.global_position.z, car.speed_kmh(),
+			"  step %d" % (_demo.pilot as StreetPilot).step_index() if _demo.pilot is StreetPilot else "",
+		])
 
 
 func _aim(time: float) -> void:
 	if _camera == null:
 		return
-	var shot := sample_camera(_demo.camera, time)
-	_camera.fov = shot.fov
-	_camera.look_at_from_position(shot.position, shot.target)
+	if _demo.shots.is_empty():
+		var keyed := sample_camera(_demo.camera, time)
+		_camera.fov = keyed.fov
+		_camera.look_at_from_position(keyed.position, keyed.target)
+		return
+	var on := shot_at(_demo.shots, time)
+	var shot := _demo.shots[on]
+	var chase: bool = shot.kind == "chase" or not is_instance_valid(_player.car)
+	if on != _shot_on:
+		_shot_on = on
+		var through := _player.camera_rig.camera if chase else _camera
+		through.make_current()
+		# New cars are put on the road only where nobody can see it happen: neither the camera in use nor
+		# the driver, who has to be able to avoid them.
+		if _game.traffic != null:
+			_game.traffic.also_watching = [] if chase else [_camera]
+	if chase:
+		return
+	var ends: float = _demo.shots[on + 1].t if on + 1 < _demo.shots.size() else _demo.duration()
+	# Where the car is drawn this frame, which is between where the last two physics ticks put it.
+	var framed := frame_shot(shot, time - shot.t, ends - shot.t, _player.car.get_global_transform_interpolated())
+	_camera.fov = framed.fov
+	_camera.look_at_from_position(framed.position, framed.target)
+
+
+# Puts the player's car where a cut says, on the road, moving, with the cut's pilot at the wheel.
+func _cut_to(cut: Dictionary) -> void:
+	var car := _player.car
+	var place: Transform3D = cut.car
+	var down := PhysicsRayQueryParameters3D.create(place.origin + Vector3.UP * 3.0, place.origin + Vector3.DOWN * 3.0, 1)
+	down.exclude = [car.get_rid()]
+	var ground := car.get_world_3d().direct_space_state.intersect_ray(down)
+	if not ground.is_empty():
+		place.origin = ground.position
+	if _game.traffic != null:
+		var line: PackedVector3Array = cut.get("clear", PackedVector3Array([place.origin, place.origin]))
+		for other in _game.traffic.cars():
+			if _distance_to_line(other.global_position, line) < CUT_CLEAR_M:
+				other.free()
+	car.teleport(place)
+	car.linear_velocity = -place.basis.z * (cut.get("kmh", 0.0) as float) / 3.6
+	_demo.pilot = cut.pilot
+	_take_the_wheel(_demo.pilot)
+	_player.camera_rig.snap()
+	# The cut is to a new shot as well: have it placed afresh.
+	_shot_on = -1
+
+
+# How far `point` is from the nearest part of the path through `line`, measured along the ground.
+static func _distance_to_line(point: Vector3, line: PackedVector3Array) -> float:
+	var flat := Vector2(point.x, point.z)
+	var nearest := INF
+	for i in maxi(line.size() - 1, 1):
+		var a := Vector2(line[i].x, line[i].z)
+		var b := Vector2(line[mini(i + 1, line.size() - 1)].x, line[mini(i + 1, line.size() - 1)].z)
+		var closest := a if a.is_equal_approx(b) else Geometry2D.get_closest_point_to_segment(flat, a, b)
+		nearest = minf(nearest, flat.distance_to(closest))
+	return nearest
+
+
+# Shows a street pilot the traffic it has to look out for.
+func _take_the_wheel(pilot: Pilot) -> void:
+	if pilot is StreetPilot and _game.traffic != null:
+		(pilot as StreetPilot).traffic = _game.traffic
+
+
+func _on_crashed(impulse: float, other: Node) -> void:
+	_crashes += 1
+	var what := "something"
+	if other is Car:
+		var heading: Vector3 = -other.global_basis.z
+		what = "a car at (%.1f, %.1f) heading (%.1f, %.1f) at %.0f km/h" % [
+			other.global_position.x, other.global_position.z, heading.x, heading.z, other.speed_kmh(),
+		]
+	elif is_instance_valid(other):
+		what = str(other.get_path())
+	var at := _player.car.global_position
+	print("DemoDriver: crash at %.2f s at (%.1f, %.1f) into %s, impulse %.0f, at %.0f km/h" % [_time, at.x, at.z, what, impulse, _player.car.speed_kmh()])
+
+
+func _add_speed_readout() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "SpeedReadout"
+	add_child(layer)
+	_speed_label = Label.new()
+	_speed_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_speed_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_speed_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var height: int = get_window().content_scale_size.y if get_window().content_scale_size.y > 0 else get_window().size.y
+	var text_size := maxi(roundi(height * SPEED_TEXT_SHARE), 12)
+	_speed_label.offset_right = -text_size
+	_speed_label.offset_bottom = -text_size * 0.6
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_speed_label.add_theme_font_size_override(&"font_size", text_size)
+	_speed_label.add_theme_color_override(&"font_color", Color(1.0, 0.96, 0.88))
+	_speed_label.add_theme_color_override(&"font_shadow_color", Color(0.0, 0.0, 0.0, 0.7))
+	_speed_label.add_theme_constant_override(&"shadow_offset_x", maxi(text_size / 16, 1))
+	_speed_label.add_theme_constant_override(&"shadow_offset_y", maxi(text_size / 16, 1))
+	layer.add_child(_speed_label)
 
 
 func _send(input: Dictionary) -> void:
@@ -323,4 +527,130 @@ static func _fast_drive(district: DistrictGen.District) -> Demo:
 	demo.pilot = Pilot.new()
 	demo.pilot.turns = [off_avenue, off_street]
 	demo.length = 26.0
+	return demo
+
+
+# The checkpoint video: the player's car at speed through the Harbor with its traffic, in three takes.
+#   1  out of the hideout's alley onto the street, flat out along it, a handbrake turn onto the avenue, and
+#      down the avenue under the elevated road and through the tunnel;
+#   2  along the elevated road, joined already moving;
+#   3  along the street north of the narrow alley, joined already moving, a handbrake turn onto the avenue,
+#      and to a stop at the alley's mouth.
+# Each take is driven as it is seen, by a StreetPilot that keeps clear of the traffic; between takes the car
+# is put at the next place. The camera cuts between the game's own chase camera and cameras by the road or
+# carried with the car.
+static func _driving(district: DistrictGen.District) -> Demo:
+	var graph := district.graph
+	var hideout: Vector3 = district.features.hideout.position
+	var street: Vector3 = graph.nodes[PlayerController.way_to_open_road(graph, district.features.hideout.node)]
+	var tunnel: Dictionary = district.features.tunnel
+	var avenue_x: float = graph.nodes[tunnel.a].x
+	var alley_z: float = district.features.narrow_alley.position.z
+	# The west and east ends of the level deck of the elevated road, and the junction where the street
+	# north of the narrow alley meets the avenue.
+	var deck_west := Vector3.INF
+	var deck_east := -Vector3.INF
+	var before_alley := Vector3(avenue_x, 0.0, -INF)
+	for node in graph.nodes:
+		if node.y > 1.0:
+			deck_west = node if node.x < deck_west.x else deck_west
+			deck_east = node if node.x > deck_east.x else deck_east
+		elif is_equal_approx(node.x, avenue_x) and node.z < alley_z - 20.0 and node.z > before_alley.z:
+			before_alley = node
+	var street_half := DistrictGen.STREET_WIDTH * 0.5
+	var avenue_half := DistrictGen.AVENUE_WIDTH * 0.5
+	var lane := street_half * 0.5
+	var onto_avenue := Vector3(avenue_x, 0.0, street.z)
+
+	var demo := Demo.new()
+	demo.speed_readout = true
+
+	# Take 1. Down the alley, round to the left into the eastbound lane, and away.
+	var first := StreetPilot.new()
+	first.crawl(PackedVector3Array([
+		hideout,
+		Vector3(hideout.x, 0.0, street.z - street_half - 3.0),
+		Vector3(hideout.x + 1.6, 0.0, street.z - 3.4),
+		Vector3(hideout.x + 5.5, 0.0, street.z + 0.6),
+		Vector3(hideout.x + 11.0, 0.0, street.z + lane - 0.2),
+		Vector3(hideout.x + 15.0, 0.0, street.z + lane),
+	]), 26.0)
+	var first_turn := HandbrakeTurn.new(onto_avenue, Vector3.RIGHT, Vector3.BACK)
+	first_turn.entry_kmh = 70.0
+	first_turn.outside = street_half - 2.0
+	first_turn.turn_in_late = 1.0
+	first.turn(first_turn, street_half)
+	var tunnel_end: float = (tunnel.rect as Rect2).end.y
+	first.run(onto_avenue, Vector3.BACK, tunnel_end + 40.0 - onto_avenue.z, avenue_half * 0.25, avenue_half)
+	first.halt(onto_avenue, Vector3.BACK, tunnel_end + 95.0 - onto_avenue.z, avenue_half * 0.25, avenue_half)
+	demo.pilot = first
+
+	# Take 2. On the deck, eastbound.
+	var second := StreetPilot.new()
+	second.run(deck_west, Vector3.RIGHT, deck_east.x - deck_west.x - 30.0, lane, street_half)
+	second.halt(deck_west, Vector3.RIGHT, deck_east.x - deck_west.x + 90.0, lane, street_half)
+
+	# Take 3. Westbound to the avenue, round to the left onto its near side, and to a stop by the alley's
+	# mouth. A left turn is taken from the driver's own lane into their own side of the road out.
+	var third := StreetPilot.new()
+	var last_turn := HandbrakeTurn.new(before_alley, Vector3.LEFT, Vector3.BACK)
+	last_turn.entry_kmh = 70.0
+	last_turn.outside = street_half - 2.0
+	last_turn.turn_in_late = 1.0
+	third.turn(last_turn, street_half)
+	third.halt(before_alley, Vector3.BACK, alley_z - before_alley.z - 1.5, avenue_half * 0.7, avenue_half)
+
+	var on_deck := 31.9
+	var to_alley := on_deck + 8.0
+	demo.cuts = [
+		{
+			"t": on_deck, "kmh": 140.0, "pilot": second,
+			"car": Transform3D(Basis.looking_at(Vector3.RIGHT), deck_west + Vector3(10.0, 0.0, lane)),
+		},
+		{
+			"t": to_alley, "kmh": 110.0, "pilot": third,
+			"car": Transform3D(Basis.looking_at(Vector3.LEFT), before_alley + Vector3(95.0, 0.0, -lane)),
+			"clear": PackedVector3Array([
+				before_alley + Vector3(95.0, 0.0, -lane), before_alley, Vector3(avenue_x, 0.0, alley_z + 10.0),
+			]),
+		},
+	]
+
+	# Where the pavements are: a camera by the road stands on one.
+	var street_kerb := street_half + 1.2
+	var avenue_kerb := avenue_half + 1.8
+	var mouth: float = (tunnel.rect as Rect2).position.y
+	demo.shots = [
+		# Take 1. Across the street from the alley: the head lamps come down it and the car turns out.
+		{"t": 0.0, "kind": "fixed", "position": Vector3(hideout.x + 3.0, 0.9, street.z + street_kerb + 0.6), "fov": 52.0},
+		{"t": 3.8, "kind": "chase"},
+		# From the pavement as it goes by flat out.
+		{"t": 9.6, "kind": "fixed", "position": Vector3(avenue_x - 160.0, 0.6, street.z + street_kerb), "fov": 50.0},
+		{"t": 12.0, "kind": "chase"},
+		# From the corner over the avenue: the handbrake turn onto it.
+		{"t": 15.4, "kind": "fixed", "position": Vector3(avenue_x + avenue_kerb, 4.5, street.z + 24.0), "fov": 58.0, "fov_to": 50.0},
+		{"t": 19.4, "kind": "chase"},
+		# Carried ahead of the car, looking back at it.
+		{"t": 24.0, "kind": "ride", "from": Vector3(2.4, 0.7, -8.0), "to": Vector3(-1.6, 1.0, -6.5), "fov": 55.0},
+		{"t": 26.6, "kind": "chase"},
+		# Inside the tunnel's mouth as it comes in.
+		{"t": 29.3, "kind": "fixed", "position": Vector3(avenue_x - avenue_half + 1.2, 0.7, mouth + 12.0), "fov": 66.0},
+		{"t": 30.7, "kind": "chase"},
+		# Take 2. Carried above and behind, the city below the deck.
+		{
+			"t": on_deck, "kind": "ride", "from": Vector3(1.0, 3.0, 9.0), "to": Vector3(-3.4, 6.0, 4.0),
+			"look": Vector3(0.0, 0.5, -16.0), "fov": 62.0,
+		},
+		{"t": on_deck + 2.8, "kind": "chase"},
+		# From the deck's barrier as it goes by.
+		{"t": on_deck + 5.0, "kind": "fixed", "position": Vector3(deck_west.x + 362.0, deck_west.y + 1.2, deck_west.z - 4.5), "fov": 60.0},
+		{"t": on_deck + 6.5, "kind": "chase"},
+		# Take 3. The way in on the chase camera, the handbrake turn from the corner it comes out past.
+		{"t": to_alley, "kind": "chase"},
+		{"t": to_alley + 1.8, "kind": "fixed", "position": Vector3(avenue_x - avenue_kerb, 4.5, before_alley.z + 24.0), "fov": 58.0, "fov_to": 50.0},
+		{"t": to_alley + 4.6, "kind": "chase"},
+		# From across the avenue: the car stopped at the mouth of the narrow alley.
+		{"t": to_alley + 7.2, "kind": "fixed", "position": Vector3(avenue_x + 0.3, 1.3, alley_z - 9.0), "fov": 56.0, "fov_to": 44.0},
+	]
+	demo.length = to_alley + 10.6
 	return demo

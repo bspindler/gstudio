@@ -174,3 +174,166 @@ func test_flythrough_keeps_clear_of_the_district():
 			if at.y < top and not roof.has_point(plan):
 				bad.append("%.2fs: inside lot %d (%s)" % [time, lot.id, lot.kind])
 	assert_eq(bad, [] as Array[String])
+
+
+# --- shots and cuts ---
+
+
+func test_trace_is_off_unless_asked_for():
+	assert_false(DemoDriver.parse_options(PackedStringArray(["driving"])).trace)
+	assert_true(DemoDriver.parse_options(PackedStringArray(["driving", "--trace"])).trace)
+
+
+func test_the_shot_that_is_on_is_the_last_one_begun():
+	var shots: Array[Dictionary] = [{"t": 0.0, "kind": "chase"}, {"t": 4.0, "kind": "fixed"}, {"t": 9.0, "kind": "chase"}]
+	assert_eq(DemoDriver.shot_at(shots, 0.0), 0)
+	assert_eq(DemoDriver.shot_at(shots, 3.99), 0)
+	assert_eq(DemoDriver.shot_at(shots, 4.0), 1)
+	assert_eq(DemoDriver.shot_at(shots, 8.0), 1)
+	assert_eq(DemoDriver.shot_at(shots, 60.0), 2)
+	assert_eq(DemoDriver.shot_at(shots, -1.0), 0, "before the first shot begins it is the first")
+	assert_eq(DemoDriver.shot_at([] as Array[Dictionary], 1.0), -1)
+
+
+func test_a_fixed_shot_stands_still_and_turns_to_the_car():
+	var shot := {"t": 0.0, "kind": "fixed", "position": Vector3(10.0, 2.0, 0.0), "fov": 60.0, "fov_to": 40.0}
+	var car := Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(50.0, 0.0, -30.0))
+	var first := DemoDriver.frame_shot(shot, 0.0, 4.0, car)
+	var half := DemoDriver.frame_shot(shot, 2.0, 4.0, Transform3D(car.basis, Vector3(80.0, 0.0, -30.0)))
+	assert_eq(first.position, Vector3(10.0, 2.0, 0.0))
+	assert_eq(half.position, Vector3(10.0, 2.0, 0.0), "the camera does not move")
+	assert_almost_eq(first.target, Vector3(50.0, 0.7, -30.0), Vector3.ONE * 0.001, "aimed at the car's body")
+	assert_almost_eq(half.target, Vector3(80.0, 0.7, -30.0), Vector3.ONE * 0.001, "wherever the car has got to")
+	assert_eq(first.fov, 60.0)
+	assert_almost_eq(half.fov, 50.0, 0.001, "half way through the zoom")
+	assert_eq(DemoDriver.frame_shot(shot, 9.0, 4.0, car).fov, 40.0, "the zoom ends with the shot")
+
+
+func test_a_ride_shot_is_carried_with_the_car_the_way_it_faces():
+	var shot := {"t": 0.0, "kind": "ride", "from": Vector3(2.0, 1.0, 6.0), "to": Vector3(-2.0, 3.0, 6.0), "look": Vector3(0.0, 0.5, -10.0)}
+	# The car faces east: its right is south, behind it is west.
+	var car := Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(100.0, 0.0, 0.0))
+	var start := DemoDriver.frame_shot(shot, 0.0, 2.0, car)
+	assert_almost_eq(start.position, Vector3(94.0, 1.0, 2.0), Vector3.ONE * 0.001, "6 m behind, 2 m to its right, 1 m up")
+	assert_almost_eq(start.target, Vector3(110.0, 0.5, 0.0), Vector3.ONE * 0.001, "looking 10 m ahead of the car")
+	var end := DemoDriver.frame_shot(shot, 2.0, 2.0, car)
+	assert_almost_eq(end.position, Vector3(94.0, 3.0, -2.0), Vector3.ONE * 0.001, "it has moved across to the other side and up")
+	assert_eq(start.fov, DemoDriver.DEFAULT_FOV)
+
+
+func test_a_ride_shot_stays_level_when_the_car_rolls_and_pitches():
+	var shot := {"t": 0.0, "kind": "ride", "from": Vector3(0.0, 2.0, 8.0)}
+	var tilted := Basis.looking_at(Vector3.FORWARD).rotated(Vector3.FORWARD, 0.2).rotated(Vector3.RIGHT, 0.1)
+	var framed := DemoDriver.frame_shot(shot, 0.0, 1.0, Transform3D(tilted, Vector3.ZERO))
+	assert_almost_eq(framed.position, Vector3(0.0, 2.0, 8.0), Vector3.ONE * 0.001)
+
+
+func test_a_demo_lasts_until_its_last_shot_and_its_last_cut():
+	var demo := DemoDriver.Demo.new()
+	demo.shots = [{"t": 0.0, "kind": "chase"}, {"t": 12.0, "kind": "chase"}]
+	assert_eq(demo.duration(), 12.0)
+	demo.cuts = [{"t": 20.0}]
+	assert_eq(demo.duration(), 20.0)
+
+
+func test_distance_to_a_line_is_measured_along_the_ground():
+	var line := PackedVector3Array([Vector3(0.0, 0.0, 0.0), Vector3(100.0, 0.0, 0.0), Vector3(100.0, 0.0, 50.0)])
+	assert_almost_eq(DemoDriver._distance_to_line(Vector3(50.0, 7.0, 8.0), line), 8.0, 0.001, "beside the first leg, height ignored")
+	assert_almost_eq(DemoDriver._distance_to_line(Vector3(103.0, 0.0, 25.0), line), 3.0, 0.001, "beside the second")
+	assert_almost_eq(DemoDriver._distance_to_line(Vector3(-4.0, 0.0, 3.0), line), 5.0, 0.001, "past the end")
+	assert_almost_eq(DemoDriver._distance_to_line(Vector3(3.0, 0.0, 4.0), PackedVector3Array([Vector3.ZERO, Vector3.ZERO])), 5.0, 0.001, "a line that is one point")
+
+
+# --- the driving demo ---
+
+
+func test_driving_is_three_takes_with_traffic_and_a_speed_readout():
+	var demo := DemoDriver.build("driving", district)
+	assert_true(demo.traffic, "the streets keep their traffic")
+	assert_true(demo.speed_readout, "the speed is on screen")
+	assert_true(demo.pilot is StreetPilot, "driven by a pilot that looks out for traffic")
+	assert_between(demo.duration(), 40.0, 55.0, "about 45 seconds")
+	assert_eq(demo.cuts.size(), 2)
+	var last := 0.0
+	for cut in demo.cuts:
+		assert_gt(float(cut.t), last, "cuts are in time order")
+		last = cut.t
+		assert_true(cut.pilot is StreetPilot)
+		assert_gt(float(cut.kmh), 0.0, "each later take is joined already moving")
+
+
+func test_driving_goes_from_the_hideout_by_the_tunnel_the_elevated_road_and_the_narrow_alley():
+	var demo := DemoDriver.build("driving", district)
+	var graph := district.graph
+	var first := demo.pilot as StreetPilot
+	# Take 1 starts where the game puts the player's car: in the alley by the hideout.
+	assert_eq(first.steps[0].kind, StreetPilot.Kind.CRAWL)
+	assert_eq(first.steps[0].points[0], district.features.hideout.position)
+	assert_eq(first.steps[1].kind, StreetPilot.Kind.TURN)
+	assert_has(graph.nodes, first.steps[1].handbrake.centre, "the handbrake turn is at a junction")
+	# Its run is down the avenue and through the whole tunnel.
+	var run := first.steps[2]
+	assert_eq(run.kind, StreetPilot.Kind.RUN)
+	var tunnel: Rect2 = district.features.tunnel.rect
+	assert_almost_eq(run.from.x, tunnel.get_center().x, 0.01)
+	assert_gt(run.from.z + run.length, tunnel.end.y, "out of the far mouth")
+	# Take 2 is put on the level deck of the elevated road.
+	var deck: Vector3 = demo.cuts[0].car.origin
+	assert_almost_eq(deck.y, DistrictGen.DECK_HEIGHT, 0.01)
+	var deck_run := (demo.cuts[0].pilot as StreetPilot).steps[0]
+	assert_eq(deck_run.kind, StreetPilot.Kind.RUN)
+	assert_gt(deck_run.length, 400.0, "room to pass 200 km/h")
+	# Take 3 ends with a handbrake turn onto the avenue and a stop at the narrow alley's mouth.
+	var third := demo.cuts[1].pilot as StreetPilot
+	assert_eq(third.steps[0].kind, StreetPilot.Kind.TURN)
+	assert_has(graph.nodes, third.steps[0].handbrake.centre)
+	var halt := third.steps[1]
+	assert_eq(halt.kind, StreetPilot.Kind.HALT)
+	var stop := halt.from + halt.along * halt.length + halt.along.cross(Vector3.UP) * halt.side
+	var alley_mouth: Vector3 = graph.nodes[district.features.narrow_alley.b]
+	assert_lt(Vector2(stop.x - alley_mouth.x, stop.z - alley_mouth.z).length(), 6.0, "beside the alley's east mouth")
+	assert_lt(stop.x, alley_mouth.x, "on the alley's side of the avenue")
+	assert_true(demo.cuts[1].has("clear"), "the way to the last turn is cleared of traffic at the cut")
+
+
+func test_driving_cuts_between_the_chase_camera_and_cameras_of_its_own():
+	var demo := DemoDriver.build("driving", district)
+	assert_eq(float(demo.shots[0].t), 0.0)
+	var kinds := {}
+	var last := -1.0
+	for i in demo.shots.size():
+		var shot := demo.shots[i]
+		assert_gt(float(shot.t), last, "shots are in time order")
+		last = shot.t
+		assert_has(["chase", "fixed", "ride"], shot.kind)
+		kinds[shot.kind] = kinds.get(shot.kind, 0) + 1
+		if i > 0:
+			assert_true(shot.kind == "chase" or demo.shots[i - 1].kind == "chase", "chase and cinematic shots alternate")
+		var ends: float = demo.shots[i + 1].t if i + 1 < demo.shots.size() else demo.duration()
+		assert_gt(ends - float(shot.t), 1.0, "no shot is a flicker")
+	assert_gt(int(kinds.chase), 5)
+	assert_gt(int(kinds.fixed), 4)
+	assert_gt(int(kinds.ride), 1)
+	for cut in demo.cuts:
+		assert_true(demo.shots.any(func(shot: Dictionary) -> bool: return is_equal_approx(shot.t, cut.t)), "a new shot starts at each cut")
+
+
+# A camera by the road is above the ground, under the tunnel roof and outside every building.
+func test_driving_cameras_by_the_road_stand_clear_of_the_district():
+	var demo := DemoDriver.build("driving", district)
+	var roof: Rect2 = district.features.tunnel.rect
+	var bad: Array[String] = []
+	for shot in demo.shots:
+		if shot.kind != "fixed":
+			continue
+		var at: Vector3 = shot.position
+		var plan := Vector2(at.x, at.z)
+		if at.y < 0.5:
+			bad.append("%.1fs: %.2f m off the ground" % [shot.t, at.y])
+		if roof.has_point(plan) and at.y > Harbor.TUNNEL_CLEARANCE - 0.8:
+			bad.append("%.1fs: in the tunnel roof" % shot.t)
+		for lot in district.lots:
+			if lot.kind in DistrictGen.OPEN_LOT_KINDS or not lot.rect.has_point(plan) or roof.has_point(plan):
+				continue
+			bad.append("%.1fs: inside lot %d (%s)" % [shot.t, lot.id, lot.kind])
+	assert_eq(bad, [] as Array[String])

@@ -410,3 +410,10 @@ func test_a_panel_opened_on_foot_keeps_the_on_foot_view():
 	await _ticks(2)
 	assert_false(game.player.foot.controls_enabled)
 	assert_true(game.player.camera_rig.on_foot, "the camera does not pull out to the chase view behind a panel")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_false(game.player.camera_rig.look_held, "and the mouse is left free to work the panel")
+	game.hideout.close_panel()
+	await _ticks(2)
+	await get_tree().process_frame
+	assert_true(game.player.camera_rig.look_held, "with the panel closed the mouse turns the view again")

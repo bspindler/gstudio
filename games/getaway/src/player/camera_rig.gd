@@ -105,6 +105,8 @@ var look_held := false
 var on_foot := false
 ## True while the person on foot is aiming: the view comes in over the shoulder.
 var aiming := false
+## While true the mouse is the pointer's and does not turn the view: a panel is open. The view stays as it is.
+var pointer_free := false
 var camera: Camera3D
 
 ## The heading the camera looks along before free look, as a turn about the y axis. 0 looks along -Z.
@@ -248,10 +250,10 @@ func _has_target() -> bool:
 
 func _read_look_input(delta: float) -> void:
 	# On foot the mouse always turns the view, and the look input aims.
-	look_held = on_foot or Input.is_action_pressed(&"look")
+	look_held = not pointer_free and (on_foot or Input.is_action_pressed(&"look"))
 	_capture_mouse(look_held)
 	var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
-	if stick != Vector2.ZERO:
+	if stick != Vector2.ZERO and not pointer_free:
 		add_look(-stick.x * STICK_LOOK_SPEED * delta, -stick.y * STICK_LOOK_SPEED * delta)
 
 

@@ -25,6 +25,7 @@ Everything runs through these scripts. None needs Godot installed.
 | `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures, sky, character model and sounds into `assets_cache/`. |
 | `games/getaway/tools/import.sh` | Imports the project headless, as opening the editor would. `test.sh` and `record_demo.sh` run it first. |
 | `games/getaway/tools/record_demo.sh` | Records a scripted demo to `build/<demo-name>.mp4`. Needs ffmpeg. |
+| `games/getaway/tools/export.sh` | Builds the game for players: `build/macos/Getaway.app` and `build/windows/Getaway.exe`. |
 | `games/getaway/tools/godot.sh --headless --path games/getaway -s tools/gen_fx_textures.gd` | Redraws the particle textures in `assets/fx/` (only needed to change how they look). |
 | `games/getaway/tools/godot.sh --headless --path games/getaway -s tools/gen_audio.gd` | Makes the synthesised sounds in `assets/audio/` again (only needed to change how they sound). |
 
@@ -203,6 +204,9 @@ games/getaway/tools/record_demo.sh flythrough --preset Low
 games/getaway/tools/record_demo.sh flythrough --seconds 5   # only its first five seconds
 games/getaway/tools/record_demo.sh pull_away                # the player's car leaves the hideout and drives off (6 s), chase camera
 games/getaway/tools/record_demo.sh fast_drive               # 0 to 200 km/h down the avenue, then two handbrake turns
+games/getaway/tools/record_demo.sh driving                  # the checkpoint video: hideout, tunnel, elevated road, alley (51 s)
+games/getaway/tools/record_demo.sh driving --size 640x360   # the same, small: minutes to record, not most of an hour
+games/getaway/tools/record_demo.sh driving --trace          # with where the car is, four times a second, in the log
 ```
 
 The recorder plays `scenes/demo.tscn` in Godot's movie mode, which draws every frame however long it takes, then
@@ -213,7 +217,49 @@ which is the movie window size under `[display]` in `project.godot`.
 
 It cannot run headless: movie mode needs a real graphics driver, so a window opens while it records. A 1440p
 frame takes most of a second to write, so the 39-second flythrough takes about half an hour and passes through
-about 9 GB of PNG frames in `build/frames/`, which are deleted once the video is encoded.
+about 9 GB of PNG frames in `build/frames/`, which are deleted once the video is encoded. `--size` records at
+another size by writing an `override.cfg` beside `project.godot` for that run (git-ignored, removed afterwards).
+
+A demo can be cut together from shots (`Demo.shots`): the game's own chase camera, a camera standing by the
+road that turns to follow the car, or one carried along with the car. It can cut to another place
+(`Demo.cuts`), where the car is put on the road already moving and a new pilot takes over. `driving` is three
+such takes with the traffic on the streets, and shows the car's speed in a corner.
+
+Two pilots drive demos. `DemoDriver.Pilot` takes a list of handbrake turns (`HandbrakeTurn`) on empty streets.
+`StreetPilot` (`src/demo/street_pilot.gd`) drives among traffic, in steps: a crawl along a path, a handbrake
+turn, a flat-out run, a stop at a mark. Up the road it moves across to whichever line stays clear longest
+and brakes when none does; pulling out of an alley it gives way. The traffic waiting to cross the road ahead
+of it is asked to wait at its line (`TrafficCar.wave_back`), as a red light would make it: a car pulling out
+from a standstill cannot be seen coming. Where a cut puts the car down, the cars on that spot, or along a
+line the cut names, are taken off the road.
+
+A demo with a pilot ends its log (`build/<demo-name>.record.log`) with the top speed, how long the tyres slid
+and how many times the car hit something, and logs each crash as it happens. The demo's clock runs on physics
+ticks, so the same demo plays out the same way recorded, in a window, or headless:
+
+```sh
+games/getaway/tools/godot.sh --headless --fixed-fps 60 --path games/getaway res://scenes/demo.tscn -- driving --warmup-frames=120 --trace
+```
+
+## Exporting
+
+```sh
+games/getaway/tools/export.sh            # build/macos/Getaway.app and build/windows/Getaway.exe
+games/getaway/tools/export.sh macos      # only one of them
+```
+
+The presets are in `export_presets.cfg`. The first run downloads Godot's export templates for the pinned build
+(1.3 GB, checked against the sha256 in `GODOT_VERSION`) into `~/.cache/getaway-godot/export_templates/` and links
+them into Godot's own data folder, which is the only place Godot looks. Run `fetch_assets.sh` first: the build
+carries the fetched assets as they are on the machine that exports it.
+
+- The macOS app is a universal binary (Godot 4.7 ships no Apple-silicon-only template) with an ad-hoc
+  signature and no developer identity. The first time, macOS refuses a double-click: right-click the app,
+  choose Open, then Open again.
+- The Windows build is one file with the game data inside it, unsigned. It is not run by any test here.
+- An exported build opens a 2560x1440 window (`window/size/viewport_*.template` in `project.godot`).
+- Apple silicon needs ASTC textures in the export, so `project.godot` imports textures in both formats
+  (`rendering/textures/vram_compression/import_etc2_astc`).
 ## Effects
 
 Particle effects are scenes in `scenes/fx/`, each a `GPUParticles3D` (some with more emitters and a light under it):
@@ -255,7 +301,11 @@ The scene saves to `user://getaway_save.json` (`save_path` on the `Main` node). 
 
 `Game` adds a `TrafficSpawner` as `game.traffic` (turn it off with `traffic_enabled`). A weapon brought into the
 world goes through `game.watch_weapon(weapon, muzzle)`: each shot shows its muzzle flash and frightens the traffic
-near it (`TrafficSpawner.report_gunfire`).
+near it (`TrafficSpawner.report_gunfire(at, noise_m)`). A shot quieter than the service pistol's 60 m, a
+suppressed one say, frightens over that share of the usual distances.
+
+New cars are only put on the road where the player's camera cannot see it happen. A second camera watching
+the world at the same time, as a demo's roadside camera does, is added to `TrafficSpawner.also_watching`.
 
 A traffic car more than 120 m from the player and out of their sight is put on rails (`TrafficCar.set_far`). It
 still drives its route, stops at reds and queues behind other cars, but with no suspension or tyre physics. It is
@@ -367,6 +417,7 @@ The GUT editor plugin checks GitHub for a newer GUT about once a day while the e
 
 ```
 project.godot     Forward+ renderer, Jolt physics, main scene
+export_presets.cfg  the macOS and Windows export presets tools/export.sh uses
 GODOT_VERSION     the pinned Godot build: download URLs and sha256 values
 assets.lock.json  the pinned assets: URL, sha256, license, destination
 ASSETS.md         every outside asset, with source and license
@@ -380,15 +431,15 @@ src/combat/       guns, bullets, cover, health, throwables, what a hit does (Hit
                   police on foot (EnemyAI, with EnemyGun, CoverFinder and FootRoute)
 src/city/         the Harbor district: road graph, seeded generator, building kit, streetlights, scene builder
 src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
-src/demo/         the demo driver the recorder plays
+src/demo/         the demo driver the recorder plays, its handbrake-turn rule and the pilot that drives in traffic
 src/fx/           the particle effect spawner, tyre smoke, rain splashes
 src/audio/        the sound player and the engine sound
 src/game/         the game scene's root: shared clock, save, heat, effects and debris, and the hideout wiring
 src/vehicle/      the car: physics, damage, spec, and its look (bodywork, wheels, lamps, windows)
 src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
-tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, gen_fx_textures.gd,
-                  gen_audio.gd, measure_game.gd
+tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, export.sh,
+                  gen_fx_textures.gd, gen_audio.gd, measure_game.gd
 addons/gut/       the test framework (vendored)
 ```
 

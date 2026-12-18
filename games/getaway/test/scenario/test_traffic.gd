@@ -1241,3 +1241,79 @@ func test_a_car_the_spawner_did_not_make_is_never_put_on_rails_or_kept_as_a_spar
 	assert_false(car.freeze)
 	assert_true(car.is_physics_processing_internal())
 	assert_false(car.is_fit_to_reuse())
+
+
+func test_a_car_freed_by_something_else_is_forgotten_and_replaced():
+	var district := harbor_district
+	var player := _player_at(_a_city_street(district))
+	var spawner := _spawner(district, "Low", player)
+	await _seconds(4.0)
+	var cars := spawner.cars()
+	assert_eq(cars.size(), TrafficSpawner.CAR_COUNT.Low)
+	var walkers := spawner.pedestrians()
+	cars[0].free()
+	walkers[0].free()
+	assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT.Low - 1, "the freed car is no longer counted")
+	assert_eq(spawner.pedestrians().size(), walkers.size() - 1, "nor the freed pedestrian")
+	await _seconds(4.0)
+	assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT.Low, "and another takes its place")
+
+
+func test_what_a_second_camera_sees_is_in_view_too():
+	var player := _player_at(Vector3.ZERO)
+	var camera := _camera_on(player)
+	var spawner := TrafficSpawner.new()
+	spawner.player = player
+	spawner.camera = camera
+	add_child_autofree(spawner)
+	# A camera up the road looking back at the player, as a demo films them.
+	var second := Camera3D.new()
+	add_child_autofree(second)
+	second.global_transform = Transform3D(Basis.looking_at(Vector3.BACK), Vector3(0.0, 1.5, -80.0))
+	var behind := Vector3(0.0, 0.0, 50.0)
+	var ahead := Vector3(0.0, 0.0, -50.0)
+	var beyond_the_second := Vector3(0.0, 0.0, -120.0)
+	await _ticks(2)
+	assert_false(spawner.in_view(behind), "with one camera, what is behind the player is out of view")
+	assert_true(spawner.in_view(beyond_the_second), "and the road far ahead is in it")
+
+	spawner.also_watching = [second]
+	assert_true(spawner.in_view(behind), "the second camera looks back down the road past the player")
+	assert_true(spawner.in_view(ahead), "what either sees is in view")
+	assert_true(spawner.in_view(beyond_the_second), "the first camera still counts")
+	assert_false(spawner.in_view(Vector3(-200.0, 0.0, -80.0)), "what neither sees is not")
+
+	second.free()
+	assert_false(spawner.in_view(behind), "a second camera that is gone sees nothing")
+
+
+func test_a_car_waved_back_waits_at_the_end_of_its_lane_until_it_is_let_go():
+	# One street with a bend in the middle: no lights to stop for.
+	var points: Array[Vector3] = [Vector3(0.0, 0.0, 150.0), Vector3.ZERO, Vector3(0.0, 0.0, -150.0)]
+	var graph := _streets(points, [[0, 1], [1, 2]])
+	var car := _traffic_car(graph, 0, 1, 90.0)
+	car.drive(PackedInt32Array([0, 1, 2]))
+	assert_false(car.is_waved_back())
+	for tick in roundi(12.0 * TICKS_PER_SECOND):
+		car.wave_back(1.0)
+		await _ticks(1)
+	assert_true(car.is_waved_back())
+	assert_lt(car.linear_velocity.length(), 0.3, "it has stopped")
+	assert_between(car.global_position.z, 3.0, 20.0, "at the end of its lane, short of the junction")
+	await _seconds(12.0)
+	assert_false(car.is_waved_back(), "the wave lasts only as long as it was asked for")
+	assert_lt(car.global_position.z, -20.0, "let go, it drives on")
+
+
+func test_a_car_waved_back_too_late_to_stop_drives_on():
+	var points: Array[Vector3] = [Vector3(0.0, 0.0, 150.0), Vector3.ZERO, Vector3(0.0, 0.0, -150.0)]
+	var graph := _streets(points, [[0, 1], [1, 2]])
+	var car := _traffic_car(graph, 0, 1, 70.0)
+	car.drive(PackedInt32Array([0, 1, 2]))
+	while car.global_position.z > 12.0:
+		await _ticks(1)
+	assert_gt(car.linear_velocity.length(), 6.0, "it is at speed, a few metres from its line")
+	for tick in roundi(4.0 * TICKS_PER_SECOND):
+		car.wave_back(1.0)
+		await _ticks(1)
+	assert_lt(car.global_position.z, -5.0, "it went through, as it would a light that turned red too late")
