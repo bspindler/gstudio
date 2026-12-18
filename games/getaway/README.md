@@ -230,12 +230,26 @@ Two pilots drive demos. `DemoDriver.Pilot` takes a list of handbrake turns (`Han
 turn, a flat-out run, a stop at a mark. Up the road it moves across to whichever line stays clear longest
 and brakes when none does; pulling out of an alley it gives way. The traffic waiting to cross the road ahead
 of it is asked to wait at its line (`TrafficCar.wave_back`), as a red light would make it: a car pulling out
-from a standstill cannot be seen coming. Where a cut puts the car down, the cars on that spot, or along a
-line the cut names, are taken off the road.
+from a standstill cannot be seen coming. On the way to a turn every car driving up to that junction is asked
+to wait, oncoming ones too, and the pilot does not drive into the junction while another car is crossing it.
+
+A handbrake turn comes out wide, over the lanes where traffic waits to come the other way, and a pilot
+slowed to a crawl before one cuts the corner. So a demo can take the traffic off a stretch of road:
+`Demo.keep_clear` names roads the spawner puts no car on (`TrafficSpawner.keep_clear`), `Demo.clears` takes
+the cars off a road at a given moment (make it a change of shot), and a cut does the same along a line it
+names or where it puts the car down. `driving` keeps the roads through its two turns clear and leaves the
+rest of its route its traffic.
+
+While a pilot drives, the demo takes nothing from the keyboard, mouse or pad: a full-size recording covers
+the screen for most of an hour, and a stray click would fire the gun.
 
 A demo with a pilot ends its log (`build/<demo-name>.record.log`) with the top speed, how long the tyres slid
-and how many times the car hit something, and logs each crash as it happens. The demo's clock runs on physics
-ticks, so the same demo plays out the same way recorded, in a window, or headless:
+and how many times the car hit something, and logs each crash as it happens. Read that line after every
+recording: the player's car does the same thing each time, but the traffic round it does not always, so a
+clean run once is not a promise of a clean run next time.
+
+The demo's clock runs on physics ticks, so a demo can be tried with no window in a few seconds. Change
+`--warmup-frames` to meet the traffic at a different moment:
 
 ```sh
 games/getaway/tools/godot.sh --headless --fixed-fps 60 --path games/getaway res://scenes/demo.tscn -- driving --warmup-frames=120 --trace
@@ -306,6 +320,7 @@ suppressed one say, frightens over that share of the usual distances.
 
 New cars are only put on the road where the player's camera cannot see it happen. A second camera watching
 the world at the same time, as a demo's roadside camera does, is added to `TrafficSpawner.also_watching`.
+No car is put within 12 m of a path in `TrafficSpawner.keep_clear`.
 
 A traffic car more than 120 m from the player and out of their sight is put on rails (`TrafficCar.set_far`). It
 still drives its route, stops at reds and queues behind other cars, but with no suspension or tyre physics. It is

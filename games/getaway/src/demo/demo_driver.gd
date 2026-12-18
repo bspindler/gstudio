@@ -22,9 +22,6 @@ extends Node
 const MAIN_SCENE := "res://scenes/main.tscn"
 const DEFAULT_DEMO := "flythrough"
 const DEFAULT_FOV := 60.0
-## A cut takes away the traffic cars within this distance of the line it clears, or of where it puts the
-## player's car when it clears no line.
-const CUT_CLEAR_M := 12.0
 ## The speed readout's text size, as a share of the picture's height.
 const SPEED_TEXT_SHARE := 0.04
 
@@ -61,9 +58,16 @@ class Demo:
 	## Cuts to another place, in time order: each { t, car, kmh, pilot }. At `t` the player's car is put
 	## at the Transform3D `car` (on the road below it), already moving at `kmh`, and `pilot` takes over.
 	## A cut may give `clear`, a PackedVector3Array: the line the car is about to drive. The traffic cars
-	## standing or driving within CUT_CLEAR_M of it at that moment are taken away. Nothing has shown the
+	## standing or driving within TrafficSpawner.KEEP_CLEAR_M of it at that moment are taken away. Nothing has shown the
 	## place before the cut, so nobody sees them go.
 	var cuts: Array[Dictionary] = []
+	## Stretches of road cleared of traffic, in time order: each { t, line }. At `t` the traffic cars within
+	## TrafficSpawner.KEEP_CLEAR_M of the PackedVector3Array `line` are taken away. Give it the time of a change of shot to
+	## a camera that cannot see the stretch, so nobody sees them go.
+	var clears: Array[Dictionary] = []
+	## Roads the traffic spawner puts no car on for the whole demo (TrafficSpawner.keep_clear). A road that
+	## is cleared stays clear only if it is also kept clear: the spawner fills the streets near the player.
+	var keep_clear: Array[PackedVector3Array] = []
 	## Whether the car's speed is shown in a corner of the picture.
 	var speed_readout := false
 
@@ -109,6 +113,7 @@ var _game: Game
 var _speed_label: Label
 var _shot_on := -1
 var _cut := 0
+var _clear := 0
 var _top_kmh := 0.0
 var _slid_for := 0.0
 var _crashes := 0
@@ -251,6 +256,8 @@ func _ready() -> void:
 	if not _demo.traffic and main.traffic != null:
 		main.traffic.free()
 		main.traffic = null
+	if main.traffic != null:
+		main.traffic.keep_clear = _demo.keep_clear
 	_player = main.get_node("Player")
 	if _demo.car_start != null:
 		_player.car.teleport(_demo.car_start)
@@ -261,6 +268,13 @@ func _ready() -> void:
 	_warmup_frames = options.warmup_frames
 	_trace = options.trace
 	_take_the_wheel(_demo.pilot)
+	if _demo.pilot != null:
+		# A pilot's demo takes nothing from the keyboard, mouse or pad. A recording at full size covers the
+		# screen for most of an hour, and a stray click there would fire the gun, turn the view or open the
+		# car's door, and the traffic would answer it.
+		_player.controls_enabled = false
+		_player.foot.controls_enabled = false
+		_player.camera_rig.pointer_free = true
 	if _demo.pilot != null and is_instance_valid(_player.car):
 		_player.car.crashed.connect(_on_crashed)
 	if _demo.speed_readout:
@@ -312,6 +326,9 @@ func _physics_process(delta: float) -> void:
 	while _cut < _demo.cuts.size() and _time >= _demo.cuts[_cut].t:
 		_cut_to(_demo.cuts[_cut])
 		_cut += 1
+	while _clear < _demo.clears.size() and _time >= _demo.clears[_clear].t:
+		_clear_the_road(_demo.clears[_clear].line)
+		_clear += 1
 	_demo.pilot.drive(car, delta).apply_to(car)
 	_top_kmh = maxf(_top_kmh, car.speed_kmh())
 	for wheel in car.wheel_count():
@@ -362,11 +379,7 @@ func _cut_to(cut: Dictionary) -> void:
 	var ground := car.get_world_3d().direct_space_state.intersect_ray(down)
 	if not ground.is_empty():
 		place.origin = ground.position
-	if _game.traffic != null:
-		var line: PackedVector3Array = cut.get("clear", PackedVector3Array([place.origin, place.origin]))
-		for other in _game.traffic.cars():
-			if _distance_to_line(other.global_position, line) < CUT_CLEAR_M:
-				other.free()
+	_clear_the_road(cut.get("clear", PackedVector3Array([place.origin, place.origin])))
 	car.teleport(place)
 	car.linear_velocity = -place.basis.z * (cut.get("kmh", 0.0) as float) / 3.6
 	_demo.pilot = cut.pilot
@@ -376,16 +389,13 @@ func _cut_to(cut: Dictionary) -> void:
 	_shot_on = -1
 
 
-# How far `point` is from the nearest part of the path through `line`, measured along the ground.
-static func _distance_to_line(point: Vector3, line: PackedVector3Array) -> float:
-	var flat := Vector2(point.x, point.z)
-	var nearest := INF
-	for i in maxi(line.size() - 1, 1):
-		var a := Vector2(line[i].x, line[i].z)
-		var b := Vector2(line[mini(i + 1, line.size() - 1)].x, line[mini(i + 1, line.size() - 1)].z)
-		var closest := a if a.is_equal_approx(b) else Geometry2D.get_closest_point_to_segment(flat, a, b)
-		nearest = minf(nearest, flat.distance_to(closest))
-	return nearest
+# Takes away the traffic cars within TrafficSpawner.KEEP_CLEAR_M of the path through `line`.
+func _clear_the_road(line: PackedVector3Array) -> void:
+	if _game.traffic == null:
+		return
+	for other in _game.traffic.cars():
+		if TrafficSpawner.distance_to_line(other.global_position, line) < TrafficSpawner.KEEP_CLEAR_M:
+			other.free()
 
 
 # Shows a street pilot the traffic it has to look out for.
@@ -580,6 +590,14 @@ static func _driving(district: DistrictGen.District) -> Demo:
 	first_turn.outside = street_half - 2.0
 	first_turn.turn_in_late = 1.0
 	first.turn(first_turn, street_half)
+	# The slide comes out of this turn wide, over the lanes where traffic waits to come the other way. As
+	# the picture goes back to the chase camera, with the corner still hidden behind its buildings, the road
+	# through the turn is cleared: the last of the street, the junction, and the avenue for as far as a car
+	# could come back up it before the driver is through.
+	var through_first_turn := PackedVector3Array([
+		onto_avenue + Vector3(-110.0, 0.0, 0.0), onto_avenue, onto_avenue + Vector3(0.0, 0.0, 200.0),
+	])
+	demo.clears = [{"t": 12.0, "line": through_first_turn}]
 	var tunnel_end: float = (tunnel.rect as Rect2).end.y
 	first.run(onto_avenue, Vector3.BACK, tunnel_end + 40.0 - onto_avenue.z, avenue_half * 0.25, avenue_half)
 	first.halt(onto_avenue, Vector3.BACK, tunnel_end + 95.0 - onto_avenue.z, avenue_half * 0.25, avenue_half)
@@ -602,6 +620,16 @@ static func _driving(district: DistrictGen.District) -> Demo:
 
 	var on_deck := 31.9
 	var to_alley := on_deck + 8.0
+	# The street to the last junction, each way into it for as far as a car could come in the few seconds
+	# the driver takes to reach it, and the avenue to the alley and far enough past it that nothing coming up
+	# the avenue is at the junction when the driver is.
+	var through_last_turn := PackedVector3Array([
+		before_alley + Vector3(95.0, 0.0, -lane), before_alley,
+		before_alley + Vector3(-45.0, 0.0, 0.0), before_alley,
+		before_alley + Vector3(0.0, 0.0, -45.0), before_alley,
+		Vector3(avenue_x, 0.0, alley_z + 80.0),
+	])
+	demo.keep_clear = [through_first_turn, through_last_turn]
 	demo.cuts = [
 		{
 			"t": on_deck, "kmh": 140.0, "pilot": second,
@@ -610,9 +638,9 @@ static func _driving(district: DistrictGen.District) -> Demo:
 		{
 			"t": to_alley, "kmh": 110.0, "pilot": third,
 			"car": Transform3D(Basis.looking_at(Vector3.LEFT), before_alley + Vector3(95.0, 0.0, -lane)),
-			"clear": PackedVector3Array([
-				before_alley + Vector3(95.0, 0.0, -lane), before_alley, Vector3(avenue_x, 0.0, alley_z + 10.0),
-			]),
+			# The street to the junction, each way into the junction for as far as a car could come in the
+			# few seconds the driver takes to reach it, and the avenue down to the alley.
+			"clear": through_last_turn,
 		},
 	]
 

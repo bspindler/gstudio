@@ -359,3 +359,84 @@ func test_a_car_stood_across_the_road_takes_up_its_length_of_it():
 	assert_eq(found.clear_for, StreetPilot.LOOK_SECONDS)
 	beside.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT), beside.global_position)
 	assert_lt(_look().clear_for, StreetPilot.LOOK_SECONDS, "across the road its nose reaches the driver's line")
+
+
+# --- holding the junction a turn is made at ---
+
+
+func test_on_the_way_to_a_turn_the_traffic_coming_to_its_junction_is_waved_back_oncoming_too():
+	var turn := HandbrakeTurn.new(Vector3(0.0, 0.0, -100.0), ALONG, Vector3.LEFT)
+	pilot.turn(turn, HALF_WIDTH)
+	# Coming the other way, stood at its line on the far side of the junction: the turn cuts across its lane.
+	var oncoming := _traffic_car(Vector3(-LANE, 0.0, -112.0), -ALONG, 0.0)
+	# Gone through the junction already and driving away from it, toward the driver.
+	var leaving := _traffic_car(Vector3(-LANE, 0.0, -60.0), -ALONG, 10.0)
+	# Going the driver's own way, ahead of it: the driver brakes for that one itself.
+	var same_way := _traffic_car(Vector3(LANE, 0.0, -50.0), ALONG, 10.0)
+	# Waiting to cross the driver's road at a junction before the one the turn is at.
+	var before := _traffic_car(Vector3(-14.0, 0.0, -40.0), Vector3.RIGHT, 0.0)
+	pilot.drive(car, STEP)
+	assert_true(before.is_waved_back(), "a car waiting to cross the road on the way there waits too")
+	assert_true(oncoming.is_waved_back(), "the oncoming car at the junction waits")
+	assert_false(leaving.is_waved_back(), "one that has left the junction is let go on")
+	assert_false(same_way.is_waved_back(), "and so is one going the driver's way")
+
+
+func test_committed_to_a_turn_the_driver_brakes_for_a_car_still_in_the_junction():
+	var handbrake := _right_turn_ahead()
+	pilot.turn(handbrake, HALF_WIDTH)
+	car.global_position = Vector3(-2.5, 0.0, -300.0 + 35.0)
+	car.linear_velocity = ALONG * 19.0
+	var clear := pilot.drive(car, STEP)
+	assert_eq(clear.brake, handbrake.drive(car, STEP).brake, "with the junction empty it drives the turn as the turn asks")
+	# A car crossing the junction slowly, off the driver's own line: 23 m ahead of the driver's nose.
+	_traffic_car(Vector3(4.0, 0.0, -300.0), Vector3.LEFT, 3.0)
+	var held := pilot.drive(car, STEP)
+	assert_eq(held.throttle, 0.0)
+	assert_eq(held.brake, 1.0, "it does not drive into a junction another car is in")
+
+
+func test_a_car_close_ahead_at_the_drivers_own_speed_is_not_sat_behind():
+	# 14 m ahead, going just as fast: nothing closes, but one touch of its brakes and they meet.
+	_car(traffic, Vector3(LANE, 0.0, -14.0), ALONG, 30.0)
+	var found := _look()
+	assert_lt(found.side, LANE - StreetPilot.CLEAR_SIDE_M + 0.01, "the driver takes a line clear of it")
+	# With no line clear of it, the driver drops back.
+	_car(traffic, Vector3(-LANE, 0.0, -14.0), ALONG, 30.0)
+	assert_lt(_look().clear_for, StreetPilot.BRAKE_UNDER_S)
+
+
+func test_a_car_waiting_at_its_line_beside_the_junction_does_not_hold_the_driver_up():
+	var handbrake := _right_turn_ahead()
+	pilot.turn(handbrake, HALF_WIDTH)
+	car.global_position = Vector3(-2.5, 0.0, -300.0 + 35.0)
+	car.linear_velocity = ALONG * 19.0
+	var clear := pilot.drive(car, STEP)
+	# Stood at its line 10 m from the middle of the junction, as the driver asked it to.
+	_traffic_car(Vector3(10.0, 0.0, -300.0 - LANE), Vector3.LEFT, 0.0)
+	var held := pilot.drive(car, STEP)
+	assert_eq(held.brake, clear.brake, "the driver comes on as if the junction were empty")
+	assert_eq(held.throttle, clear.throttle)
+
+
+func test_closing_fast_on_a_car_the_brakes_go_on_while_it_is_still_far_off():
+	# The whole street is blocked 70 m ahead by two cars doing 5 m/s; the driver is doing 35.
+	car.linear_velocity = ALONG * 35.0
+	_car(traffic, Vector3(LANE, 0.0, -70.0), ALONG, 5.0)
+	_car(traffic, Vector3(-LANE, 0.0, -70.0), ALONG, 5.0)
+	# 65 m of room closing at 30 m/s is over two seconds off, but it takes 75 m to brake that speed away.
+	assert_lt(_look().clear_for, StreetPilot.BRAKE_UNDER_S, "already time to brake")
+	car.linear_velocity = ALONG * 12.0
+	assert_gt(_look().clear_for, StreetPilot.LIFT_UNDER_S, "at a walking pace of closing there is no hurry")
+
+
+func test_a_car_that_has_been_waved_back_is_taken_to_stop_short_of_the_road():
+	# Coming from the left at 10 m/s, 20 m off the road, 45 m ahead: as it goes, it reaches the road as the
+	# driver does.
+	var coming := _traffic_car(Vector3(-20.0, 0.0, -45.0), Vector3.RIGHT, 10.0)
+	assert_lt(_look().clear_for, StreetPilot.LOOK_SECONDS, "left to itself it is in the way")
+	coming.wave_back(1.0)
+	assert_eq(_look().clear_for, StreetPilot.LOOK_SECONDS, "told to wait, it will stop at its line")
+	# One that was too close to stop when it was told comes on all the same.
+	coming.global_position = Vector3(-7.0, 0.0, -45.0)
+	assert_lt(_look().clear_for, StreetPilot.LOOK_SECONDS, "one nearly on the road is still looked out for")

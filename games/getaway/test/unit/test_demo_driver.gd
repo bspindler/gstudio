@@ -236,14 +236,6 @@ func test_a_demo_lasts_until_its_last_shot_and_its_last_cut():
 	assert_eq(demo.duration(), 20.0)
 
 
-func test_distance_to_a_line_is_measured_along_the_ground():
-	var line := PackedVector3Array([Vector3(0.0, 0.0, 0.0), Vector3(100.0, 0.0, 0.0), Vector3(100.0, 0.0, 50.0)])
-	assert_almost_eq(DemoDriver._distance_to_line(Vector3(50.0, 7.0, 8.0), line), 8.0, 0.001, "beside the first leg, height ignored")
-	assert_almost_eq(DemoDriver._distance_to_line(Vector3(103.0, 0.0, 25.0), line), 3.0, 0.001, "beside the second")
-	assert_almost_eq(DemoDriver._distance_to_line(Vector3(-4.0, 0.0, 3.0), line), 5.0, 0.001, "past the end")
-	assert_almost_eq(DemoDriver._distance_to_line(Vector3(3.0, 0.0, 4.0), PackedVector3Array([Vector3.ZERO, Vector3.ZERO])), 5.0, 0.001, "a line that is one point")
-
-
 # --- the driving demo ---
 
 
@@ -337,3 +329,19 @@ func test_driving_cameras_by_the_road_stand_clear_of_the_district():
 				continue
 			bad.append("%.1fs: inside lot %d (%s)" % [shot.t, lot.id, lot.kind])
 	assert_eq(bad, [] as Array[String])
+
+
+func test_driving_clears_the_way_through_its_first_turn_at_a_change_of_shot():
+	var demo := DemoDriver.build("driving", district)
+	assert_eq(demo.clears.size(), 1)
+	var clear := demo.clears[0]
+	assert_true(demo.shots.any(func(shot: Dictionary) -> bool: return is_equal_approx(shot.t, clear.t)), "the cars go as the picture changes, so nobody sees them go")
+	var turn := (demo.pilot as StreetPilot).steps[1].handbrake
+	var line: PackedVector3Array = clear.line
+	assert_lt(TrafficSpawner.distance_to_line(turn.centre, line), 0.1, "through the junction of the turn")
+	assert_lt(TrafficSpawner.distance_to_line(turn.centre - turn.way_in * 60.0, line), 0.1, "the road up to it")
+	# The slide comes out wide, across the lanes of the traffic waiting to come the other way.
+	assert_lt(TrafficSpawner.distance_to_line(turn.centre + turn.way_out * 100.0, line), 0.1, "and the road out of it")
+	assert_gt(TrafficSpawner.distance_to_line(turn.centre + turn.way_out * 300.0, line), 50.0, "but not the whole avenue: the run meets its traffic")
+	assert_has(demo.keep_clear, line, "no car is put back on it afterwards")
+	assert_has(demo.keep_clear, demo.cuts[1].clear, "nor on the way through the last turn")

@@ -1317,3 +1317,33 @@ func test_a_car_waved_back_too_late_to_stop_drives_on():
 		car.wave_back(1.0)
 		await _ticks(1)
 	assert_lt(car.global_position.z, -5.0, "it went through, as it would a light that turned red too late")
+
+
+func test_no_car_is_put_on_a_road_that_is_kept_clear():
+	var district := harbor_district
+	var at := _a_city_street(district)
+	var player := _player_at(at)
+	var spawner := TrafficSpawner.new()
+	spawner.setup(district, clock, rng, "High")
+	spawner.player = player
+	# The avenue through the player's junction, end to end, and the street across it.
+	var avenue := PackedVector3Array([Vector3(at.x, 0.0, -450.0), Vector3(at.x, 0.0, 450.0)])
+	var street := PackedVector3Array([Vector3(-450.0, 0.0, at.z), Vector3(450.0, 0.0, at.z)])
+	spawner.keep_clear = [avenue, street]
+	var put_on_them: Array[Vector3] = []
+	spawner.car_spawned.connect(func(car: TrafficCar) -> void:
+		var where := car.global_position
+		if absf(where.x - at.x) < TrafficSpawner.KEEP_CLEAR_M or absf(where.z - at.z) < TrafficSpawner.KEEP_CLEAR_M:
+			put_on_them.append(where))
+	add_child_autofree(spawner)
+	await _seconds(6.0)
+	assert_gt(spawner.cars().size(), 20, "the other streets fill up as ever")
+	assert_eq(put_on_them, [] as Array[Vector3], "no car starts on a road kept clear")
+
+
+func test_distance_to_a_line_is_measured_along_the_ground():
+	var line := PackedVector3Array([Vector3(0.0, 0.0, 0.0), Vector3(100.0, 0.0, 0.0), Vector3(100.0, 0.0, 50.0)])
+	assert_almost_eq(TrafficSpawner.distance_to_line(Vector3(50.0, 7.0, 8.0), line), 8.0, 0.001, "beside the first leg, height ignored")
+	assert_almost_eq(TrafficSpawner.distance_to_line(Vector3(103.0, 0.0, 25.0), line), 3.0, 0.001, "beside the second")
+	assert_almost_eq(TrafficSpawner.distance_to_line(Vector3(-4.0, 0.0, 3.0), line), 5.0, 0.001, "past the end")
+	assert_almost_eq(TrafficSpawner.distance_to_line(Vector3(3.0, 0.0, 4.0), PackedVector3Array([Vector3.ZERO, Vector3.ZERO])), 5.0, 0.001, "a line that is one point")

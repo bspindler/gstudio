@@ -57,6 +57,18 @@ const WAVE_BACK_M := 200.0
 const WAVE_BACK_SECONDS := 1.0
 ## A car counts as across the road when its heading is further than this from the road's, as a cosine.
 const ACROSS_COSINE := 0.6
+## A car ahead that is not being closed on still counts as in the way when it is nearer than this many
+## seconds at the driver's speed, unless it is pulling away faster than PULLING_AWAY_MS.
+const FOLLOW_SECONDS := 0.6
+const PULLING_AWAY_MS := 2.0
+## A car that has been waved back and is at least this far from the middle of the driver's road is taken
+## to stop at its line and not come onto the road. Nearer than this it may be past stopping.
+const STOPS_SHORT_FROM_M := 9.0
+## A car standing this far or more from the middle of a junction is waiting at its line, not in it.
+const JUNCTION_MIDDLE_M := 6.0
+## On the way to a turn, a car this close to the middle of its junction is in the junction. The driver does
+## not drive in while a car that is not going its own way is there.
+const JUNCTION_BOX_M := 12.0
 
 enum Kind { CRAWL, TURN, RUN, HALT }
 
@@ -139,7 +151,11 @@ func drive(car: Car, delta: float) -> DriveInput.Command:
 			command = _crawl(car, step)
 			done = _crawl_left(car, step) < CRAWL_LOOK_M * 0.5
 		Kind.TURN:
-			_wave_back(car, step.handbrake.way_in if step.handbrake.phase == HandbrakeTurn.Phase.APPROACH else step.handbrake.way_out)
+			if step.handbrake.phase == HandbrakeTurn.Phase.APPROACH:
+				_wave_back(car, step.handbrake.way_in)
+				_hold_the_junction(car, step.handbrake)
+			else:
+				_wave_back(car, step.handbrake.way_out)
 			command = _turn(car, step, delta)
 			done = step.handbrake.phase == HandbrakeTurn.Phase.OUT and step.handbrake.gone_out(car) >= NEXT_AFTER
 		Kind.RUN:
@@ -203,17 +219,29 @@ func _cars_ahead(car: Car, origin: Vector3, along: Vector3, reach_m: float) -> A
 		if gap < -BEHIND_M or gap > reach_m:
 			continue
 		var closing := my_speed - other.linear_velocity.dot(along)
-		if closing <= 0.5:
-			continue
-		var reach := maxf(gap - CAR_LENGTH_M, 0.0) / closing
+		var room := maxf(gap - CAR_LENGTH_M, 0.0)
+		var reach := LOOK_SECONDS
+		if closing > 0.5:
+			reach = room / closing
+		elif gap > 0.0 and closing > -PULLING_AWAY_MS and room < FOLLOW_SECONDS * my_speed:
+			# Nothing closes, but it is too near to sit behind: one touch of its brakes and they meet.
+			reach = room / my_speed
 		if reach >= LOOK_SECONDS:
 			continue
 		var now_side := at.dot(right)
 		var then_side := now_side + other.linear_velocity.dot(right) * (reach + PASS_SECONDS)
+		var waved := other as TrafficCar
+		if waved != null and waved.is_waved_back() and absf(now_side) > STOPS_SHORT_FROM_M:
+			# It has been asked to wait at its line, and is far enough back to do it.
+			then_side = now_side
 		# A car pointing across the road takes up its length of it, not its width.
 		var heading := -other.global_basis.z
 		var reaches := absf(heading.dot(right)) * (other.spec.length - other.spec.width) * 0.5
-		ahead.append(Vector3(reach, minf(now_side, then_side) - reaches, maxf(now_side, then_side) + reaches))
+		# How long the line counts as clear: the time to reach the car, less what it takes to brake the
+		# closing speed off beyond what BRAKE_UNDER_S already allows. Closing at 100 km/h, the brakes have
+		# to go on a good deal sooner.
+		var clear := maxf(reach - maxf(closing / (2.0 * HALT_DECEL) - BRAKE_UNDER_S * 0.5, 0.0), 0.0)
+		ahead.append(Vector3(clear, minf(now_side, then_side) - reaches, maxf(now_side, then_side) + reaches))
 	return ahead
 
 
@@ -237,6 +265,39 @@ func _wave_back(car: Car, along: Vector3) -> void:
 			continue
 		if absf(waiting.global_basis.z.dot(along)) < ACROSS_COSINE:
 			waiting.wave_back(WAVE_BACK_SECONDS)
+
+
+# On the way to a turn: asks every car driving up to its junction to wait at its line, but for those going
+# the driver's own way. The turn swings wide and comes out across the other lanes, so oncoming cars count.
+func _hold_the_junction(car: Car, handbrake: HandbrakeTurn) -> void:
+	for other in _others(car):
+		var waiting := other as TrafficCar
+		if waiting == null or absf(waiting.global_position.y - car.global_position.y) > SAME_LEVEL_M:
+			continue
+		var heading := -waiting.global_basis.z
+		var to_junction := handbrake.centre - waiting.global_position
+		to_junction.y = 0.0
+		if to_junction.length() > WAVE_BACK_M or to_junction.dot(heading) <= 0.0:
+			continue
+		if heading.dot(handbrake.way_in) < ACROSS_COSINE:
+			waiting.wave_back(WAVE_BACK_SECONDS)
+
+
+# Seconds until the driver reaches the junction of the turn ahead if a car not going its way is in it,
+# LOOK_SECONDS if none is.
+func _junction_clear_for(car: Car, handbrake: HandbrakeTurn, to_centre: float) -> float:
+	for other in _others(car):
+		if absf(other.global_position.y - car.global_position.y) > SAME_LEVEL_M:
+			continue
+		var from_centre := other.global_position - handbrake.centre
+		from_centre.y = 0.0
+		if from_centre.length() > JUNCTION_BOX_M or (-other.global_basis.z).dot(handbrake.way_in) >= ACROSS_COSINE:
+			continue
+		if from_centre.length() > JUNCTION_MIDDLE_M and other.linear_velocity.length() < 1.0:
+			continue
+		var speed := maxf(car.linear_velocity.dot(handbrake.way_in), 1.0)
+		return maxf(to_centre - JUNCTION_BOX_M - CAR_LENGTH_M * 0.5, 0.0) / speed
+	return LOOK_SECONDS
 
 
 func _line_step(kind: Kind, from: Vector3, along: Vector3, length: float, side: float, half_width: float) -> Step:
@@ -357,7 +418,7 @@ func _turn(car: Car, step: Step, delta: float) -> DriveInput.Command:
 			# Committed to the turn's own line. What is on it this side of the junction can still be braked for.
 			handbrake.outside = step.line
 			var ahead := _cars_ahead(car, handbrake.centre, handbrake.way_in, to_centre + BEHIND_M)
-			_clear_for = _clear_on(ahead, step.line * outward)
+			_clear_for = minf(_clear_on(ahead, step.line * outward), _junction_clear_for(car, handbrake, to_centre))
 	var command := handbrake.drive(car, delta)
 	if on_the_way_in:
 		_mind_the_traffic(command)
