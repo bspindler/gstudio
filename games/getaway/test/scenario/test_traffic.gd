@@ -584,10 +584,61 @@ func test_cars_left_far_behind_stay_while_the_player_can_see_them():
 	# They turn their back on it.
 	player.rotation.y = PI
 	await _seconds(1.0)
+	# Taken off the road: put away for another time, or freed.
+	var on_the_road := spawner.cars()
 	var left := 0
 	for car in cars:
-		left += int(is_instance_valid(car))
+		left += int(car in on_the_road)
 	assert_eq(left, 0, "cars still there once nobody is looking")
+	for car in cars:
+		if is_instance_valid(car):
+			assert_false(car.visible, "a car put away is not drawn")
+			assert_eq(car.process_mode, Node.PROCESS_MODE_DISABLED, "nor ticking, nor in the physics")
+
+
+func test_a_car_put_away_comes_back_as_a_fresh_car():
+	var district := harbor_district
+	var player := _player_at(_a_city_street(district))
+	var spawner := _spawner(district, "Low", player)
+	await _seconds(3.0)
+	var first := spawner.cars()
+	# Everything is left two kilometres behind and out of sight, then the player is back.
+	var home := player.global_position
+	player.global_position = Vector3(0.0, 0.0, 2000.0)
+	player.rotation.y = PI
+	await _seconds(1.0)
+	assert_eq(spawner.cars().size(), 0)
+	player.global_position = home
+	player.rotation.y = 0.0
+	watch_signals(spawner)
+	await _seconds(3.0)
+	var again := spawner.cars()
+	assert_eq(again.size(), TrafficSpawner.CAR_COUNT.Low)
+	var reused := again.filter(func(car: TrafficCar) -> bool: return car in first)
+	assert_gt(reused.size(), 0, "the same cars are brought out again, not made anew")
+	assert_signal_emit_count(spawner, "car_spawned", again.size(), "each is announced, new or not")
+	for car: TrafficCar in reused:
+		assert_true(car.visible)
+		assert_eq(car.process_mode, Node.PROCESS_MODE_INHERIT)
+		assert_eq(car.freeze, car.is_far(), "on its wheels, unless it has since gone on rails")
+		assert_lt(car.seconds_stuck(), 1.0)
+		assert_gt(car.global_position.y, -1.0, "on the road, not where it was put away")
+	await _seconds(4.0)
+	var moving := reused.filter(func(car: TrafficCar) -> bool: return car.linear_velocity.length() > 1.0 or car.is_far())
+	assert_gt(moving.size(), 0, "and they drive")
+
+
+func test_a_damaged_car_is_not_kept_for_reuse():
+	var graph := _streets([Vector3(0.0, 0.0, 300.0), Vector3(0.0, 0.0, -300.0)] as Array[Vector3], [[0, 1]])
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	await _ticks(2)
+	assert_true(car.is_fit_to_reuse())
+	car.damage.apply_impact(Vector3.FORWARD, car.spec.mass * 12.0)
+	assert_false(car.is_fit_to_reuse(), "dented")
+	var frightened := _traffic_car(graph, 0, 1, 40.0)
+	await _ticks(2)
+	frightened.panic(frightened.global_position + Vector3.RIGHT * 5.0)
+	assert_false(frightened.is_fit_to_reuse(), "its driver has had a fright")
 
 
 func test_spawner_does_nothing_without_a_player():
@@ -891,6 +942,9 @@ func _what_is_at(district: DistrictGen.District, point: Vector3, kerb_margin := 
 func test_pedestrians_keep_to_the_pavement_and_run_round_buildings():
 	var harbor: Harbor = load("res://scenes/harbor.tscn").instantiate()
 	add_child_autofree(harbor)
+	# The navigation mesh is baked on another thread; a run for cover goes round buildings once it is in.
+	await wait_for_signal(harbor.navmesh_baked, 30.0)
+	assert_true(harbor.is_navmesh_baked())
 	var district := harbor.district
 	var player := _player_at(_a_city_street(district) + Vector3(0.0, 0.2, 0.0))
 	var spawner := _spawner(district, "Low", player)
@@ -958,3 +1012,226 @@ func test_traffic_drives_the_built_harbor():
 	assert_eq(misplaced, 0, "signal poles standing in a road or a building")
 	assert_not_null(spawner.crossing, "the spawner runs the crossing")
 	assert_eq(spawner.crossing.edge, district.features.crossing.edge)
+
+
+# --- cars on rails: far from the player and out of sight ---
+
+
+func test_a_far_car_drives_its_route_on_rails():
+	# The same route as test_traffic_follows_its_path_within_1m_of_lane: north, then right and east.
+	var corner := Vector3(0.0, 0.0, -100.0)
+	var points: Array[Vector3] = [Vector3.ZERO, corner, Vector3(100.0, 0.0, -100.0)]
+	var graph := _streets(points, [[0, 1], [1, 2]])
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	car.drive(PackedInt32Array([0, 1, 2]))
+	await _ticks(2)
+	car.set_far(true)
+	assert_true(car.is_far())
+	assert_true(car.freeze, "moved by hand, not by the physics")
+	assert_false(car.is_physics_processing_internal(), "no suspension or tyres are run")
+
+	var turn_at := Vector3(LANE_OFFSET, 0.0, corner.z + LANE_OFFSET)
+	var worst := 0.0
+	var top_speed := 0.0
+	var before := car.global_position
+	for i in 28 * TICKS_PER_SECOND:
+		await _ticks(1)
+		var at := car.global_position
+		top_speed = maxf(top_speed, _flat_distance(at, before) / STEP)
+		before = at
+		if _flat_distance(at, turn_at) < 10.0:
+			continue
+		var off_first := absf(at.x - LANE_OFFSET) if at.z > turn_at.z else INF
+		var off_second := absf(at.z - turn_at.z) if at.x > turn_at.x else INF
+		worst = maxf(worst, minf(off_first, off_second))
+	assert_lt(worst, 0.5, "metres off the lane's middle, away from the corner")
+	assert_gt(top_speed, 8.0, "it drives at street speed, and is not left standing")
+	assert_lt(top_speed, 14.0, "and no faster")
+	assert_lt(_flat_distance(car.global_position, Vector3(100.0, 0.0, turn_at.z)), 12.0, "it reaches the end of its route")
+	assert_gt((-car.global_basis.z).dot(Vector3.RIGHT), 0.95, "facing along the second street")
+	assert_almost_eq(car.global_position.y, 0.0, 0.05, "on the road")
+
+
+func test_a_far_car_stops_at_red_and_goes_on_green():
+	var graph := _crossroads()
+	var car := _traffic_car(graph, 1, 0, 60.0)
+	car.drive(PackedInt32Array([1, 0, 2]))
+	clock.advance(_time_when_red_for(graph, 0, 1, 14.0))
+	await _ticks(2)
+	car.set_far(true)
+	await _seconds(13.0)
+	var stopped_at := car.global_position
+	assert_gt(stopped_at.z, TrafficCar.JUNCTION_SETBACK, "short of the junction")
+	assert_lt(stopped_at.z, 25.0, "and up at the line, not left where it was")
+	await _seconds(0.5)
+	assert_almost_eq(car.global_position, stopped_at, Vector3.ONE * 0.05, "standing at the red")
+	await _seconds(40.0)
+	assert_lt(car.global_position.z, -20.0, "through the junction once its green came")
+
+
+func test_a_far_car_stops_behind_a_stopped_car():
+	var points: Array[Vector3] = [Vector3(0.0, 0.0, 300.0), Vector3(0.0, 0.0, -300.0)]
+	var graph := _streets(points, [[0, 1]])
+	var parked := _plain_car(TrafficCar.lane_point(graph, 0, 1, 0, 90.0), Vector3.FORWARD)
+	parked.set_input(0.0, 1.0, 0.0, true)
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	car.drive(PackedInt32Array([0, 1]))
+	await _ticks(2)
+	car.set_far(true)
+	await _seconds(14.0)
+	var gap := car.global_position.z - parked.global_position.z - car.spec.length
+	assert_between(gap, 0.5, 8.0, "a few metres behind, not through it")
+	assert_lt(absf(parked.global_position.z - 210.0), 0.5, "the parked car was not shunted")
+	assert_lt(car.seconds_stuck(), 3.0, "waiting behind a car is not being stuck, as for a car on its wheels")
+
+
+func test_a_far_car_queued_at_a_red_is_not_counted_as_stuck():
+	var graph := _crossroads()
+	var first := _traffic_car(graph, 1, 0, 125.0)
+	first.drive(PackedInt32Array([1, 0, 2]))
+	var second := _traffic_car(graph, 1, 0, 112.0)
+	second.drive(PackedInt32Array([1, 0, 2]))
+	var red_at := _time_when_red_for(graph, 0, 1, 26.0)
+	clock.advance(red_at)
+	await _ticks(2)
+	first.set_far(true)
+	second.set_far(true)
+	var longest_stuck := 0.0
+	var stood_for := 0.0
+	for tick in roundi(30.0 * TICKS_PER_SECOND):
+		var was := second.global_position
+		await _ticks(1)
+		longest_stuck = maxf(longest_stuck, second.seconds_stuck())
+		if second.global_position.distance_to(was) < 0.001:
+			stood_for += STEP
+	assert_gt(stood_for, 15.0, "it waited in the queue for most of the red")
+	assert_gt(second.global_position.z, first.global_position.z + first.spec.length, "behind the first car")
+	assert_lt(longest_stuck, 3.0, "a spawner that takes stuck cars away leaves the queue alone")
+	assert_lt(longest_stuck, TrafficSpawner.STUCK_SECONDS)
+
+
+func test_a_far_car_comes_back_onto_its_wheels_at_speed():
+	var points: Array[Vector3] = [Vector3(0.0, 0.0, 300.0), Vector3(0.0, 0.0, -300.0)]
+	var graph := _streets(points, [[0, 1]])
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	car.drive(PackedInt32Array([0, 1]))
+	await _ticks(2)
+	car.set_far(true)
+	await _seconds(8.0)
+	var speed_on_rails: float = car._far_speed
+	assert_gt(speed_on_rails, 8.0)
+	car.set_far(false)
+	assert_false(car.is_far())
+	assert_false(car.freeze)
+	assert_true(car.is_physics_processing_internal())
+	assert_almost_eq(car.linear_velocity.dot(Vector3.FORWARD), speed_on_rails, 0.01, "it keeps the speed it had")
+	watch_signals(car)
+	await _seconds(4.0)
+	assert_gt(car.linear_velocity.dot(Vector3.FORWARD), 8.0, "and drives on")
+	assert_lt(absf(car.global_position.x - LANE_OFFSET), 0.5, "in its lane")
+	assert_gt(car.global_basis.y.y, 0.99, "upright")
+	assert_signal_not_emitted(car, "crashed")
+
+
+func test_a_frightened_car_is_never_on_rails():
+	var points: Array[Vector3] = [Vector3(0.0, 0.0, 300.0), Vector3(0.0, 0.0, -300.0)]
+	var graph := _streets(points, [[0, 1]])
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	car.drive(PackedInt32Array([0, 1]))
+	await _ticks(2)
+	car.set_far(true)
+	car.panic(car.global_position + Vector3(3.0, 0.0, 0.0))
+	assert_false(car.is_far(), "a shot brings it back onto its wheels to swerve and stop")
+	assert_true(car.is_panicking())
+	car.set_far(true)
+	assert_false(car.is_far(), "and it stays there until it has calmed down")
+
+
+func test_the_spawner_puts_far_cars_out_of_sight_on_rails_and_keeps_them_moving():
+	var district := harbor_district
+	var player := _player_at(_a_city_street(district))
+	var spawner := _spawner(district, "High", player)
+	await _seconds(4.0)
+	var cars := spawner.cars()
+	assert_eq(cars.size(), TrafficSpawner.CAR_COUNT.High)
+	var far := 0
+	var were_at := {}
+	for car in cars:
+		var distance := _flat_distance(car.global_position, player.global_position)
+		var seen := spawner.in_view(car.global_position)
+		were_at[car] = car.global_position
+		if car.is_far():
+			far += 1
+			assert_gt(distance, TrafficSpawner.FAR_DISTANCE - TrafficSpawner.FAR_MARGIN - 5.0, "no car near the player is on rails")
+		elif distance > TrafficSpawner.FAR_DISTANCE + 5.0:
+			assert_true(seen or car.is_panicking(), "a car left on its wheels far off is one the player can see")
+		if is_failing():
+			return
+	assert_gt(far, cars.size() / 4, "a good share of the traffic is far off and on rails")
+
+	# Half a minute on, the far cars have gone somewhere: none was left standing where it was.
+	await _seconds(30.0)
+	var moved := 0
+	var counted := 0
+	for car: Variant in cars:
+		if is_instance_valid(car) and car.is_far():
+			counted += 1
+			moved += int(_flat_distance(car.global_position, were_at[car]) > 20.0)
+	assert_gt(counted, 3)
+	assert_gt(float(moved) / counted, 0.8, "of the cars on rails, the share that drove on (the rest wait at lights)")
+
+
+func test_a_far_car_comes_off_the_rails_when_the_player_looks_at_it():
+	var district := harbor_district
+	var player := _player_at(_a_city_street(district))
+	var spawner := _spawner(district, "High", player)
+	await _seconds(4.0)
+	var far_cars := spawner.cars().filter(func(car: TrafficCar) -> bool: return car.is_far())
+	assert_gt(far_cars.size(), 0)
+	if far_cars.is_empty():
+		return
+	# The player is suddenly beside one of them.
+	var car: TrafficCar = far_cars[0]
+	player.global_position = car.global_position + Vector3(6.0, 0.0, 0.0)
+	await _ticks(12)
+	assert_false(car.is_far(), "within a fifth of a second it is a real car again")
+
+
+func test_the_spawner_takes_a_new_presets_counts():
+	var district := harbor_district
+	var player := _player_at(_a_city_street(district))
+	var spawner := _spawner(district, "Low", player)
+	await _seconds(3.0)
+	assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT.Low)
+	spawner.set_preset("High")
+	await _seconds(3.0)
+	assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT.High)
+	assert_eq(spawner.pedestrians().size(), TrafficSpawner.PEDESTRIAN_COUNT.High)
+	spawner.set_preset("Low")
+	await _seconds(1.0)
+	assert_gt(spawner.cars().size(), TrafficSpawner.CAR_COUNT.High - 5, "the cars already out stay until they are left behind")
+	spawner.set_preset("Ultra")
+	assert_eq(spawner._car_target, TrafficSpawner.CAR_COUNT[Settings.DEFAULT_PRESET])
+
+
+func test_signal_heads_cast_no_shadows():
+	var signals := TrafficSignals.new()
+	signals.setup(harbor_district.graph, clock, "High")
+	add_child_autofree(signals)
+	for part: String in ["Poles", "Lamps"]:
+		var drawn: GeometryInstance3D = signals.get_node(part)
+		assert_eq(drawn.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, part)
+
+
+func test_a_car_the_spawner_did_not_make_is_never_put_on_rails_or_kept_as_a_spare():
+	# A police unit is a TrafficCar with a tick of its own: rails and reuse are for the spawner's cars only.
+	var graph := _streets([Vector3(0.0, 0.0, 300.0), Vector3(0.0, 0.0, -300.0)] as Array[Vector3], [[0, 1]])
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	car.spawner_owned = false
+	car.drive(PackedInt32Array([0, 1]))
+	await _ticks(2)
+	car.set_far(true)
+	assert_false(car.is_far())
+	assert_false(car.freeze)
+	assert_true(car.is_physics_processing_internal())
+	assert_false(car.is_fit_to_reuse())

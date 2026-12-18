@@ -114,7 +114,9 @@ static func inputs_between(inputs: Array[Dictionary], after: float, up_to: float
 
 func _ready() -> void:
 	var options := parse_options(OS.get_cmdline_user_args())
-	var main: Node = load(MAIN_SCENE).instantiate()
+	var main: Game = load(MAIN_SCENE).instantiate()
+	# A demo plays a new game and leaves the player's save alone.
+	main.save_path = ""
 	add_child(main)
 	var harbor: Harbor = main.get_node("Harbor")
 	_demo = build(options.demo, harbor.district)
@@ -123,7 +125,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		set_process(false)
 		return
-	main.get_node("NightRain").set_preset(options.preset)
+	main.set_preset(options.preset)
 	if OS.has_feature("movie"):
 		# Draw at the movie's size and scale that to the window, which a small screen may have made smaller:
 		# the recording is of the drawing, not of the window.
@@ -225,11 +227,17 @@ static func _flythrough(district: DistrictGen.District) -> Demo:
 	return demo
 
 
-# The player's car pulls away from the hideout, filmed by the game's own chase camera.
+# The player's car pulls out of the hideout, turns right onto the street and drives off along it, filmed by
+# the game's own chase camera. Six seconds.
 static func _pull_away() -> Demo:
 	var demo := Demo.new()
 	demo.inputs = [
 		{"t": 0.5, "action": "throttle", "pressed": true},
-		{"t": 3.0, "action": "throttle", "pressed": false},
+		# Out of the door at a walk, then round to the right and away.
+		{"t": 1.7, "action": "throttle", "pressed": false},
+		{"t": 2.4, "action": "steer_right", "pressed": true},
+		{"t": 3.0, "action": "throttle", "pressed": true},
+		{"t": 4.6, "action": "steer_right", "pressed": false},
+		{"t": 6.0, "action": "throttle", "pressed": false},
 	]
 	return demo

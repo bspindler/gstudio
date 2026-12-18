@@ -1,7 +1,9 @@
 class_name Harbor
 extends Node3D
 ## The Harbor district as a scene: runs the generator, then builds the ground, roads, buildings and collision
-## from the District it returns, and bakes the navigation mesh people on foot walk on.
+## from the District it returns, and bakes the navigation mesh people on foot walk on. The mesh is baked on
+## another thread, so the game does not wait for it: it is there when `navmesh_baked` is emitted, about half a
+## second after the district is built. Until then `navigation_region` has no mesh and nobody can be routed.
 ##
 ## What is built, under the "District" child:
 ##   Ground   the road surface, kerb-high pavements, lane paint and water. Solid on the world layer only.
@@ -11,6 +13,9 @@ extends Node3D
 ##   Boundary unseen walls round the district's edge.
 ## Roads and Lots are solid on the world layer and on Sight's sight-blocker layer, so walls, roofs, the tunnel
 ## and the elevated deck all hide what is behind them.
+
+## The navigation mesh is in place: people on foot can be routed.
+signal navmesh_baked
 
 ## The seed of the slice's one district.
 const HARBOR_SEED := 51723
@@ -61,7 +66,7 @@ const _OPEN_GROUND := {"parking": "tarmac_lines", "garage": "concrete", "freight
 
 ## The seed the district is generated from on _ready.
 @export var district_seed := HARBOR_SEED
-## Turn off to skip the navigation mesh, which takes most of the build time.
+## Turn off to skip the navigation mesh.
 @export var bake_navmesh := true
 
 ## The district this scene shows.
@@ -70,6 +75,8 @@ var district: DistrictGen.District
 var navigation_region: NavigationRegion3D
 
 var _root: Node3D
+# Counts the builds, so a bake that finishes after the district was built again is thrown away.
+var _build_count := 0
 var _lot_nodes: Dictionary[int, Node3D] = {}
 
 
@@ -88,6 +95,10 @@ func build(new_district: DistrictGen.District) -> void:
 		remove_child(_root)
 		_root.queue_free()
 	district = new_district
+	_build_count += 1
+	# The old district's mesh goes with it.
+	if navigation_region != null:
+		navigation_region.navigation_mesh = null
 	_lot_nodes.clear()
 	_root = Node3D.new()
 	_root.name = "District"
@@ -383,5 +394,20 @@ func _bake_navmesh() -> void:
 	mesh.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_EXPLICIT
 	mesh.geometry_source_group_name = NAV_SOURCE_GROUP
 	mesh.filter_baking_aabb = AABB(Vector3(-half, -1.0, -half), Vector3(district.size_m, NAV_CEILING + 1.0, district.water_z + half))
+	# Reading the colliders has to happen here, on the main thread, and is quick. Turning them into a mesh
+	# is the slow part (about 0.6 s), and is done on a thread of the navigation server's.
+	var source := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(mesh, source, self)
+	NavigationServer3D.bake_from_source_geometry_data_async(mesh, source, _on_navmesh_baked.bind(mesh, _build_count))
+
+
+func _on_navmesh_baked(mesh: NavigationMesh, build_id: int) -> void:
+	if build_id != _build_count or not is_inside_tree():
+		return
 	navigation_region.navigation_mesh = mesh
-	navigation_region.bake_navigation_mesh(false)
+	navmesh_baked.emit()
+
+
+## True once the navigation mesh for the district now built is in place.
+func is_navmesh_baked() -> bool:
+	return navigation_region != null and navigation_region.navigation_mesh != null

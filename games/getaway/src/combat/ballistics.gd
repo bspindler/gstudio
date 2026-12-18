@@ -1,7 +1,7 @@
 class_name Ballistics
 extends RefCounted
 ## Hitscan bullets that go through cover. A round loses damage through car doors, thin walls and glass, and is
-## stopped by concrete.
+## stopped by concrete and by a body.
 ##
 ## What a collider is made of comes from a metadata entry on the collider node (the physics body the ray hits):
 ##

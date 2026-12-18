@@ -117,6 +117,8 @@ class Gate:
 			var bar := MeshInstance3D.new()
 			bar.mesh = mesh
 			bar.position = Vector3(length * 0.5, 0.0, 0.0)
+			# The arm swings, so it is left out of the scene the global illumination is worked out from.
+			bar.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 			arm.add_child(bar)
 			add_child(arm)
 			arm.rotate_object_local(Vector3.BACK, RAISED_ANGLE)

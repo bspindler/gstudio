@@ -1,0 +1,241 @@
+class_name Game
+extends Node3D
+## The running game: the root of scenes/main.tscn. It owns the things every part of the world shares (the
+## game clock, the settings, the save, the heat, the effects and the debris) and joins the parts up: the
+## hideout stands in the Harbor and opens on the interact key, cars get their breakable windows and tyre
+## smoke, and the rain splashes where the camera is.
+##
+## It also keeps the streets busy: a TrafficSpawner puts cars and people round the player, every traffic car
+## is dressed like the player's, and each shot fired by a weapon given to watch_weapon() is told to the traffic.
+##
+## Sound is one Audio node: the rain, each gun's shot, and the engine of whichever car the player drives.
+## The player's guns are the dealer's, on the game's clock and dice; their shots show, are heard, raise
+## heat and frighten the traffic.
+##
+## Its scene holds the parts as children: Harbor, Player, NightRain, Hideout and HUD/Prompt.
+
+## The id of the slice's one district, as heat and saves know it.
+const DISTRICT := "harbor"
+## A traffic car's lamps light the road only this near the camera, fading out over the length after it.
+## Further off its lenses still glow, which is all that shows of a car at that distance in the mist.
+const TRAFFIC_LIGHT_REACH_M := 45.0
+const TRAFFIC_LIGHT_FADE_M := 15.0
+
+## The save file. With none, the game starts new each run and nothing is written. scenes/main.tscn sets it;
+## a test or a demo that builds that scene blanks it before adding it to the tree, so it never touches the
+## player's save.
+@export var save_path := ""
+## Turn off for a world with no traffic and nobody on the pavements.
+@export var traffic_enabled := true
+
+var clock := Clock.new()
+var settings: Settings
+var save: SaveGame
+var heat: HeatState
+## The world's particle effects. Bursts are spawned on it; cars and the rain carry its continuous ones.
+var fx: Fx
+## Where the pieces of broken things go, and what tidies them away.
+var debris: Breakable.Debris
+## What every breakable in the district is set up with.
+var break_context: Breakable.Context
+var rain_splashes: RainSplashes
+## The game's dice: every random choice in the world is drawn from it.
+var rng: Rng
+## The ambient cars and pedestrians, or null when traffic_enabled is off.
+var traffic: TrafficSpawner
+## The world's sound.
+var audio: Audio
+
+# The engine sound of each car the player has driven, by the car's instance id.
+var _engines := {}
+# The guns whose shots the Audio already plays, by instance id.
+var _heard_guns := {}
+
+@onready var harbor: Harbor = $Harbor
+@onready var player: PlayerController = $Player
+@onready var night: NightRain = $NightRain
+@onready var hideout: Hideout = $Hideout
+@onready var _prompt: Label = $HUD/Prompt
+
+
+func _ready() -> void:
+	settings = Settings.load_from()
+	save = SaveGame.new() if save_path.is_empty() else SaveGame.load_from(save_path)
+
+	hideout.save_path = save_path
+	hideout.open(save, clock)
+	hideout.move_into(harbor)
+	hideout.panel_opened.connect(_on_panel_opened)
+	hideout.panel_closed.connect(_on_panel_closed)
+	hideout.garage.car_repaired.connect(_on_car_repaired)
+	heat = hideout.heat
+
+	fx = Fx.new()
+	fx.name = "Fx"
+	fx.settings = settings
+	fx.clock = clock
+	add_child(fx)
+	debris = Breakable.Debris.new(clock)
+	debris.name = "Debris"
+	add_child(debris)
+	break_context = Breakable.Context.new(debris, heat, DISTRICT)
+	rain_splashes = RainSplashes.new(fx)
+	night.get_node("Rain").add_child(rain_splashes)
+
+	audio = Audio.new()
+	audio.name = "Audio"
+	audio.settings = settings
+	add_child(audio)
+	audio.set_rain(true)
+
+	player.car_spawned.connect(_on_player_car_spawned)
+	if player.car != null:
+		_on_player_car_spawned(player.car)
+	player.state.mode_changed.connect(_on_player_mode_changed)
+	_on_player_mode_changed(player.state.mode)
+
+	rng = Rng.new(harbor.district_seed)
+	player.arms.setup(clock, rng, hideout.dealer)
+	player.arms.fx = fx
+	player.arms.heat = heat
+	player.arms.district = DISTRICT
+	_hear_the_players_guns()
+	if traffic_enabled and harbor.district != null:
+		traffic = TrafficSpawner.new()
+		traffic.name = "Traffic"
+		add_child(traffic)
+		traffic.setup(harbor.district, clock, rng, night.preset)
+		traffic.car_spawned.connect(dress_car)
+		traffic.camera = player.camera_rig.camera
+		traffic.player = player.camera_rig.target
+		player.arms.gunfire.connect(traffic.report_gunfire.unbind(1))
+
+
+func _physics_process(delta: float) -> void:
+	clock.advance(delta)
+	if traffic != null:
+		# The traffic is kept round whatever the player is: their car, or their body on foot.
+		traffic.player = player.camera_rig.target
+
+
+func _process(_delta: float) -> void:
+	var station := _station_in_reach()
+	_prompt.visible = station != &""
+	if _prompt.visible:
+		_prompt.text = "E   %s" % hideout.station_title(station)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"interact"):
+		return
+	var station := _station_in_reach()
+	if station != &"" and hideout.use_station(station):
+		get_viewport().set_input_as_handled()
+
+
+## Switches the game to a quality preset: the look, the effects made from now on, and how much traffic
+## is kept on the streets. The traffic lights keep the glow they were built with.
+func set_preset(preset: String) -> void:
+	night.set_preset(preset)
+	settings.preset = night.preset
+	if traffic != null:
+		traffic.set_preset(night.preset)
+
+
+## Sets the render scale (Settings.render_scale) and keeps it for the next run. Settings.RENDER_SCALE_AUTO
+## goes back to the preset's own.
+func set_render_scale(scale: float, settings_path := Settings.PATH) -> void:
+	settings.render_scale = scale
+	night.set_render_scale(settings.render_scale)
+	if not settings_path.is_empty():
+		settings.save_to(settings_path)
+
+
+## Has `weapon`, fired from `muzzle`, seen and heard in the world: a muzzle flash and the gun's sound on
+## each shot, and the traffic near the shot takes fright. Call it once for every weapon brought into the
+## world. The player's own guns need no call: PlayerArms is joined up when the game starts.
+func watch_weapon(weapon: Weapon, muzzle: Node3D) -> void:
+	fx.watch_weapon(weapon, muzzle)
+	audio.watch_weapon(weapon, muzzle)
+	weapon.fired.connect(_on_weapon_fired.bind(muzzle))
+
+
+## Joins a car to the world: its windows break into the shared debris and raise heat, and its tyres smoke
+## when they slide. Call it for every car put in the world; a second call for the same car changes nothing.
+## Only the player's car (`lamps_cast_shadows`) has head lamps that cast shadows, and only on a preset that
+## allows it: forty cars' worth would cost far too much.
+func dress_car(car: Car, lamps_cast_shadows := false) -> void:
+	if car.has_node("TyreSmoke"):
+		return
+	var look := car.get_node_or_null("Look") as CarLook
+	if look != null:
+		look.setup_windows(break_context)
+		if lamps_cast_shadows:
+			look.set_headlight_shadows(LookPresets.headlight_shadows(night.preset))
+		else:
+			look.keep_headlights_unshadowed()
+			look.use_one_beam()
+			look.set_light_reach(TRAFFIC_LIGHT_REACH_M, TRAFFIC_LIGHT_FADE_M)
+	car.add_child(TyreSmoke.new(fx))
+
+
+# The station the player could use now, or &"": none while a panel is open or the player is down.
+func _station_in_reach() -> StringName:
+	if hideout.open_station() != &"" or player.state.mode == PlayerState.Mode.DOWN:
+		return &""
+	return hideout.station_near(player.state.location())
+
+
+# `muzzle` is untyped because it may have been freed since the weapon was watched.
+func _on_weapon_fired(muzzle: Variant) -> void:
+	if traffic != null and is_instance_valid(muzzle) and muzzle.is_inside_tree():
+		traffic.report_gunfire(muzzle.global_position)
+
+
+func _on_player_car_spawned(car: Car) -> void:
+	dress_car(car, true)
+	# The garage keeps the car's damage: crashes add to the record it repairs and saves.
+	var kept := hideout.garage.damage_of(Garage.START_CARS[0])
+	if kept != null:
+		car.damage = kept
+
+
+func _on_car_repaired(car_id: String) -> void:
+	# A repair gives the garage's car a new record; the car in the world takes it up.
+	if car_id == Garage.START_CARS[0] and is_instance_valid(player.car):
+		player.car.damage = hideout.garage.damage_of(car_id)
+
+
+func _on_panel_opened(_station: StringName) -> void:
+	player.controls_enabled = false
+	# On foot too: no walking or shooting from behind a panel.
+	player.foot.controls_enabled = false
+
+
+func _on_panel_closed() -> void:
+	player.controls_enabled = true
+	player.foot.controls_enabled = true
+	# A gun may have been bought.
+	_hear_the_players_guns()
+
+
+# Has the Audio play the shot of every gun the player carries that it does not play already.
+func _hear_the_players_guns() -> void:
+	var muzzle: Node3D = player.arms.get_node("Muzzle")
+	for weapon in player.arms.weapons:
+		if not _heard_guns.has(weapon.get_instance_id()):
+			_heard_guns[weapon.get_instance_id()] = true
+			audio.watch_weapon(weapon, muzzle)
+
+
+# The engine of the car the player is driving runs; the one they have left stops.
+func _on_player_mode_changed(mode: PlayerState.Mode) -> void:
+	var driven: Car = player.state.car if mode == PlayerState.Mode.DRIVING else null
+	if is_instance_valid(driven) and not _engines.has(driven.get_instance_id()):
+		_engines[driven.get_instance_id()] = audio.attach_car(driven)
+	for id: int in _engines.keys():
+		var engine: Variant = _engines[id]
+		if not is_instance_valid(engine):
+			_engines.erase(id)
+		else:
+			engine.running = is_instance_valid(driven) and id == driven.get_instance_id()

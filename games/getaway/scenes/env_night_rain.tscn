@@ -30,6 +30,7 @@ ssr_depth_tolerance = 0.6
 ssao_radius = 1.5
 ssao_intensity = 2.0
 sdfgi_use_occlusion = true
+sdfgi_cascades = 3
 sdfgi_min_cell_size = 0.4
 sdfgi_energy = 1.0
 glow_enabled = true

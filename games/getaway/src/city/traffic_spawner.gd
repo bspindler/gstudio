@@ -12,12 +12,17 @@ extends Node3D
 ##     block. Only blocks with pavement on all four sides are used.
 ## The counts come from the quality preset. Tell it about each gunshot with report_gunfire().
 
+## A car has been put on the road: a new one, or a spare one brought out again.
 signal car_spawned(car: TrafficCar)
 
 const CAR_COUNT := {"High": 40, "Low": 15}
 const PEDESTRIAN_COUNT := {"High": 20, "Low": 8}
 ## Cars are kept within this distance of the player.
 const RADIUS := 250.0
+## A car further than this from the player, and out of their sight, is put on rails (TrafficCar.set_far):
+## it drives on, at a fraction of the cost. It comes off them FAR_MARGIN nearer, or as soon as it is in view.
+const FAR_DISTANCE := 120.0
+const FAR_MARGIN := 10.0
 const MIN_SPAWN_DISTANCE := 20.0
 ## Pedestrians appear between these distances of the player, and are taken away, once out of view, beyond
 ## PEDESTRIAN_RADIUS and this margin.
@@ -55,8 +60,9 @@ const _PAINTS: Array[Color] = [
 	Color(0.75, 0.74, 0.7), Color(0.1, 0.25, 0.17), Color(0.55, 0.42, 0.2),
 ]
 const _LAYER_WORLD_MASK := 1
-
-static var _paint_materials: Array[StandardMaterial3D] = []
+## At most this many spare cars of each kind, and this many spare pedestrians, are kept.
+const SPARES_KEPT := 12
+const _PUT_AWAY_AT := Vector3(0.0, -500.0, 0.0)
 
 ## Who the traffic is kept around. With no player the spawner does nothing.
 var player: Node3D
@@ -75,6 +81,10 @@ var _car_target := 0
 var _pedestrian_target := 0
 var _cars: Array[TrafficCar] = []
 var _pedestrians: Array[Pedestrian] = []
+## Cars and pedestrians put away for the next time one is wanted: hidden, out of the physics, not ticking.
+## The cars are kept by the scene they were made from.
+var _spare_cars := {}
+var _spare_pedestrians: Array[Pedestrian] = []
 ## For each city block with pavement all the way round it, the four corners of the line down the middle
 ## of that pavement.
 var _beats: Array[PackedVector3Array] = []
@@ -94,8 +104,7 @@ func setup(district: DistrictGen.District, game_clock: Clock, game_rng: Rng, pre
 	_rng = game_rng
 	if not CAR_COUNT.has(preset):
 		preset = Settings.DEFAULT_PRESET
-	_car_target = CAR_COUNT[preset]
-	_pedestrian_target = PEDESTRIAN_COUNT[preset]
+	set_preset(preset)
 	_spawn_box = BoxShape3D.new()
 	_spawn_box.size = Vector3(2.4, 1.2, 5.6)
 	_find_beats()
@@ -107,6 +116,15 @@ func setup(district: DistrictGen.District, game_clock: Clock, game_rng: Rng, pre
 		var gate := CrossingTimer.Gate.new()
 		gate.setup(crossing, _graph, district.features.crossing)
 		add_child(gate)
+
+
+## Changes how many cars and pedestrians are kept, to the new quality preset's counts. Those already out
+## stay until the player leaves them behind.
+func set_preset(preset: String) -> void:
+	if not CAR_COUNT.has(preset):
+		preset = Settings.DEFAULT_PRESET
+	_car_target = CAR_COUNT[preset]
+	_pedestrian_target = PEDESTRIAN_COUNT[preset]
 
 
 func cars() -> Array[TrafficCar]:
@@ -151,6 +169,7 @@ static func make_car(scene_path: String) -> TrafficCar:
 	var spec := car.spec
 	car.set_script(TrafficCar)
 	car.spec = spec
+	car.spawner_owned = true
 	return car as TrafficCar
 
 
@@ -240,53 +259,92 @@ func _try_spawn_car(around: Vector3) -> bool:
 	if not space.intersect_shape(room, 1).is_empty():
 		return false
 
-	var car := make_car(_rng.pick(CAR_SCENES))
-	car.graph = _graph
-	car.clock = _clock
-	car.rng = _rng
-	car.crossing = crossing
-	car.lane = lane
-	_paint(car)
-	car.transform = place
-	add_child(car)
+	var scene: String = _rng.pick(CAR_SCENES)
+	var car := _take_spare_car(scene)
+	if car == null:
+		car = make_car(scene)
+		car.graph = _graph
+		car.clock = _clock
+		car.rng = _rng
+		car.crossing = crossing
+		car.lane = lane
+		_paint(car)
+		car.transform = place
+		add_child(car)
+	else:
+		car.lane = lane
+		_paint(car)
+		car.teleport(place)
 	car.drive(PackedInt32Array([from, to]))
 	_cars.append(car)
 	car_spawned.emit(car)
 	return true
 
 
-# Gives the car's blockout body one of the traffic colours.
+# Gives the car one of the traffic colours: a new car before it enters the tree, which is when its bodywork
+# is built, and a spare one as it is brought out again.
 func _paint(car: TrafficCar) -> void:
-	if _paint_materials.is_empty():
-		for colour in _PAINTS:
-			var material := StandardMaterial3D.new()
-			material.albedo_color = colour
-			material.metallic = 0.6
-			material.roughness = 0.35
-			_paint_materials.append(material)
-	var material: StandardMaterial3D = _rng.pick(_paint_materials)
-	var blockout := car.get_node_or_null("Blockout")
-	if blockout == null:
+	var look := car.get_node_or_null("Look") as CarLook
+	if look != null:
+		look.repaint(_rng.pick(_PAINTS))
+
+
+# Takes a car off the road. One as good as new is put away to be brought out again, since making a car and
+# freeing one are both slow enough to show as a dropped frame; a damaged one is freed.
+func _retire_car(car: TrafficCar) -> void:
+	var spares: Array = _spare_cars.get_or_add(car.scene_file_path, [])
+	if not car.is_fit_to_reuse() or spares.size() >= SPARES_KEPT:
+		car.queue_free()
 		return
-	for part in blockout.get_children():
-		if part is MeshInstance3D:
-			part.material_override = material
+	car.reset_for_reuse()
+	_put_away(car)
+	spares.append(car)
 
 
-# Looks at a few cars each tick and takes away the ones left behind, stuck or overturned.
+# A spare car made from `scene`, back in the world and ready to be placed, or null when there is none.
+func _take_spare_car(scene: String) -> TrafficCar:
+	var spares: Array = _spare_cars.get(scene, [])
+	while not spares.is_empty():
+		var car: TrafficCar = spares.pop_back()
+		if is_instance_valid(car):
+			_bring_out(car)
+			return car
+	return null
+
+
+# Hidden, out of the physics and not ticking, far under the district.
+func _put_away(body: Node3D) -> void:
+	body.visible = false
+	body.process_mode = Node.PROCESS_MODE_DISABLED
+	body.global_position = _PUT_AWAY_AT
+
+
+func _bring_out(body: Node3D) -> void:
+	body.process_mode = Node.PROCESS_MODE_INHERIT
+	body.visible = true
+
+
+# Looks at a few cars each tick: takes away the ones left behind, stuck or overturned, and puts the ones
+# far off and out of sight on rails.
 func _check_cars(around: Vector3) -> void:
 	for i in mini(CHECKS_PER_TICK, _cars.size()):
 		_next_check = (_next_check + 1) % _cars.size()
 		var car := _cars[_next_check]
 		var distance := _flat_distance(car.global_position, around)
 		var broken := car.seconds_stuck() > STUCK_SECONDS or car.global_basis.y.y < Car.OFF_WHEELS_UP_DOT
-		if (distance > RADIUS or broken) and not in_view(car.global_position):
+		var seen := in_view(car.global_position)
+		if (distance > RADIUS or broken) and not seen:
 			_cars.remove_at(_next_check)
-			car.queue_free()
+			_retire_car(car)
 			if _cars.is_empty():
 				return
 			# The car after it has moved into its place: look at that one next.
 			_next_check -= 1
+		elif car.is_far():
+			if seen or distance < FAR_DISTANCE - FAR_MARGIN:
+				car.set_far(false)
+		elif not seen and distance > FAR_DISTANCE:
+			car.set_far(true)
 
 
 # ---- pedestrians ----
@@ -303,12 +361,24 @@ func _try_spawn_pedestrian(around: Vector3) -> bool:
 	var distance := _flat_distance(point, around)
 	if distance < PEDESTRIAN_MIN_DISTANCE or distance > PEDESTRIAN_RADIUS or in_view(point):
 		return false
-	var walker := Pedestrian.new()
-	walker.setup(beat, next, step, _rng)
-	walker.position = point
-	walker.rotation.y = _rng.randf() * TAU
-	walker.knocked_down.connect(_on_pedestrian_knocked_down.bind(walker))
-	add_child(walker)
+	var walker: Pedestrian = null
+	while walker == null and not _spare_pedestrians.is_empty():
+		var spare: Pedestrian = _spare_pedestrians.pop_back()
+		if is_instance_valid(spare):
+			walker = spare
+	if walker == null:
+		walker = Pedestrian.new()
+		walker.setup(beat, next, step, _rng)
+		walker.position = point
+		walker.rotation.y = _rng.randf() * TAU
+		walker.knocked_down.connect(_on_pedestrian_knocked_down.bind(walker))
+		add_child(walker)
+	else:
+		_bring_out(walker)
+		walker.start_again(beat, next, step, _rng)
+		walker.global_position = point
+		walker.rotation.y = _rng.randf() * TAU
+		walker.reset_physics_interpolation()
 	_pedestrians.append(walker)
 	return true
 
@@ -363,7 +433,11 @@ func _check_pedestrians(around: Vector3) -> void:
 		var distance := _flat_distance(walker.global_position, around)
 		if distance > PEDESTRIAN_RADIUS + PEDESTRIAN_MARGIN and not in_view(walker.global_position):
 			_pedestrians.remove_at(i)
-			walker.queue_free()
+			if walker.is_down() or _spare_pedestrians.size() >= SPARES_KEPT:
+				walker.queue_free()
+			else:
+				_put_away(walker)
+				_spare_pedestrians.append(walker)
 
 
 func _flat_distance(a: Vector3, b: Vector3) -> float:

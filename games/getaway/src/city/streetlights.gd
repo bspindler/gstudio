@@ -3,8 +3,10 @@ extends RefCounted
 ## The district's lamps: sodium streetlights down both pavements of every street and along the elevated road,
 ## lamps strung over the alleys, strip lamps under the tunnel roof, and floodlight masts on the quay and round the rail yard.
 ##
-## plan() says where each lamp goes and build() makes them: one mesh of posts, the glowing heads, and an
-## OmniLight3D for each lamp in the GROUP group. The lights are built without shadows; the look (see
+## plan() says where each lamp goes and build() makes them: one mesh of posts with one body that makes them
+## solid, the glowing heads, and an OmniLight3D for each lamp in the GROUP group. A post stops a car, but it
+## is too thin to hide anything: its body is on the world layer only, not Sight's sight-blocker layer, and the
+## chase camera looks past it. The lights are built without shadows; the look (see
 ## src/look/night_rain.gd) shadows the nearest ones, up to the quality preset's limit.
 
 ## Every lamp's OmniLight3D is in this group.
@@ -73,7 +75,8 @@ static func plan(district: DistrictGen.District) -> Array[Dictionary]:
 	return lamps
 
 
-## The lamps as a node: "Posts" (their mesh), a "Heads_<kind>" for each kind of glowing head, and the lights.
+## The lamps as a node: "Posts" (their mesh), "PostsBody" (what makes them solid), a "Heads_<kind>" for each
+## kind of glowing head, and the lights.
 static func build(district: DistrictGen.District) -> Node3D:
 	var lamps := plan(district)
 	var root := Node3D.new()
@@ -87,7 +90,7 @@ static func build(district: DistrictGen.District) -> Node3D:
 		var head: Vector3 = lamp.lamp
 		var basis := _basis_facing(head - foot, lamp.along)
 		if kind.height > 0.0:
-			posts.add_box("painted_metal", foot + Vector3(0.0, kind.height * 0.5, 0.0), Vector3(_POST, kind.height, _POST), BuildingKit.FACE_SIDES)
+			posts.add_solid("painted_metal", foot + Vector3(0.0, kind.height * 0.5, 0.0), Vector3(_POST, kind.height, _POST), BuildingKit.FACE_SIDES)
 			if kind.arm > 0.0:
 				var reach := Vector3(head.x - foot.x, 0.0, head.z - foot.z)
 				posts.add_box("painted_metal", foot + reach * 0.5 + Vector3(0.0, kind.height + 0.1, 0.0), Vector3(reach.length(), 0.12, 0.12), BuildingKit.FACE_ALL, basis)
@@ -103,6 +106,9 @@ static func build(district: DistrictGen.District) -> Node3D:
 		light.omni_attenuation = 1.4
 		light.light_volumetric_fog_energy = 3.0
 		light.shadow_bias = 0.08
+		# Two shadow pictures for each lamp and not a cube's six: a third of the drawing whenever a car
+		# passes under it.
+		light.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 		light.add_to_group(GROUP)
 		root.add_child(light)
 
@@ -112,6 +118,11 @@ static func build(district: DistrictGen.District) -> Node3D:
 		instance.name = "Posts"
 		instance.mesh = post_mesh
 		root.add_child(instance)
+	var post_body := posts.build_body(1 << (Harbor.LAYER_WORLD - 1))
+	if post_body != null:
+		post_body.name = "PostsBody"
+		post_body.add_to_group(CameraRig.SEES_PAST_GROUP)
+		root.add_child(post_body)
 	for kind_name: String in heads:
 		root.add_child(_heads(kind_name, heads[kind_name]))
 	return root
