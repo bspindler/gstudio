@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/combat/weapon_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = &"kr_rifle"
+display_name = "KR Carbine"
+damage = 32.0
+rpm = 620.0
+mag = 30
+reload_s = 2.4
+spread_deg = 1.2
+recoil_pattern = PackedVector2Array(0, 1.3, 0.2, 1.1, 0.4, 1, -0.3, 0.9, -0.5, 0.9, 0.3, 0.8)
+penetration = 0.6
+noise_m = 120.0
+pellets = 1
+price = 6000
+rep_required = 25
+buyable = true
