@@ -25,12 +25,38 @@ Everything runs through these scripts. None needs Godot installed.
 | `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures and sky into `assets_cache/`. |
 | `games/getaway/tools/import.sh` | Imports the project headless, as opening the editor would. `test.sh` and `record_demo.sh` run it first. |
 | `games/getaway/tools/record_demo.sh` | Records a scripted demo to `build/<demo-name>.mp4`. Needs ffmpeg. |
+| `games/getaway/tools/godot.sh --headless --path games/getaway -s tools/gen_fx_textures.gd` | Redraws the particle textures in `assets/fx/` (only needed to change how they look). |
 
 `godot.sh` runs the Godot build pinned in `GODOT_VERSION`. On first use it downloads that build for your machine
 (macOS or Linux), checks its sha256 against the pin, and unpacks it into `~/.cache/getaway-godot`. That folder is
 outside the repo, so every checkout and git worktree shares one download. Set `GODOT_CACHE_DIR` to keep it elsewhere.
 
 To change the Godot version, edit every value in `GODOT_VERSION` and run the tests.
+
+## Controls
+
+| Action | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Throttle | W or Up | Right trigger |
+| Brake, and reverse from a stop | S or Down | Left trigger |
+| Steer | A and D, or Left and Right | Left stick |
+| Handbrake | Space | A (Cross) |
+| Get in or out of a car | F | Y (Triangle) |
+| Put a stuck car back on the road (hold 3 s) | Backspace | Back (Share) |
+| Look around | hold the right mouse button and move the mouse | Right stick |
+| Keep the view where it is | hold the right mouse button | hold the right stick in |
+
+The view swings back behind the car 1.5 s after you stop looking around.
+
+The actions are in `project.godot`: `throttle`, `brake`, `steer_left`, `steer_right`, `handbrake`, `enter_exit`,
+`reset_car`, `look`, and `look_left`, `look_right`, `look_up`, `look_down` for the right stick.
+
+The player can get into any car in the node group `drivable_cars` (`PlayerController.DRIVABLE_GROUP`).
+
+Physics interpolation is on (`physics/common/physics_interpolation` in `project.godot`), so cars move smoothly on a
+display faster than the 60 Hz physics tick. A node that is moved on drawn frames (in `_process`), such as a camera,
+must set `physics_interpolation_mode` to off, and should read what it follows with
+`get_global_transform_interpolated()`. Call `reset_physics_interpolation()` on a node after jumping it to a new place.
 
 ## Assets
 
@@ -61,8 +87,9 @@ stops importing when it finds one and has no Blender to open it with.
 
 ## The look
 
-The slice is one night of rain. `scenes/main.tscn` holds the Harbor, the night (`scenes/env_night_rain.tscn`) and a
-free camera: W A S D to fly, Q and E for down and up, Shift to go fast, and hold the right mouse button to look.
+The slice is one night of rain. `scenes/main.tscn` holds the Harbor, the player, the night
+(`scenes/env_night_rain.tscn`) and a free camera. F3 switches the free camera on and off: I J K L to fly, U and O
+for down and up, Shift to go fast, and hold the right mouse button to look.
 
 - **Night.** The fetched night sky at low energy, fog, bloom, and a faint moon. The district's lamps are placed by
   `src/city/streetlights.gd`: sodium streetlights, tunnel strip lamps, and floodlight masts on the quay and yard.
@@ -81,16 +108,38 @@ free camera: W A S D to fly, Q and E for down and up, Shift to go fast, and hold
 games/getaway/tools/record_demo.sh                          # the flythrough, High preset -> build/flythrough.mp4
 games/getaway/tools/record_demo.sh flythrough --preset Low
 games/getaway/tools/record_demo.sh flythrough --seconds 5   # only its first five seconds
+games/getaway/tools/record_demo.sh pull_away                # the player's car leaves the hideout, chase camera
 ```
 
 The recorder plays `scenes/demo.tscn` in Godot's movie mode, which draws every frame however long it takes, then
 encodes the frames with ffmpeg: H.264 at 60 frames a second. `src/demo/demo_driver.gd` holds the demos, each a
-camera path and a list of timed inputs; add one there and name it on the command line. The video is 2560x1440,
+camera path and a list of timed inputs (one with no camera path is filmed by the game's own camera); add one there
+and name it on the command line. The video is 2560x1440,
 which is the movie window size under `[display]` in `project.godot`.
 
 It cannot run headless: movie mode needs a real graphics driver, so a window opens while it records. A 1440p
 frame takes most of a second to write, so the 39-second flythrough takes about half an hour and passes through
 about 9 GB of PNG frames in `build/frames/`, which are deleted once the video is encoded.
+## Effects
+
+Particle effects are scenes in `scenes/fx/`, each a `GPUParticles3D` (some with more emitters and a light under it):
+muzzle flash, impact sparks, impact dust, smoke cloud, explosion, tyre smoke and rain splash. `Fx` (`src/fx/fx.gd`)
+puts them in the world. The world scene holds one `Fx` node and hooks gameplay to it by signal:
+
+```gdscript
+fx.watch_weapon(weapon, muzzle_node)   # muzzle flash on Weapon.fired
+fx.watch_ballistics(ballistics)        # sparks off car doors, dust off everything else, on Ballistics.traced
+fx.watch_throwable(throwable)          # explosion for a frag, smoke cloud for a smoke grenade, on detonated
+```
+
+Tyre smoke and rain splashes run until switched off. Whoever owns one fixes it in place once with
+`fx.attach(&"tyre_smoke", wheel)` and switches it with `Fx.set_emitting(effect, on)`.
+
+On the Low preset every emitter gets 40% of its particles (`Fx.LOW_AMOUNT_SCALE`). `Fx.settings` is where the preset
+is read from.
+
+The textures in `assets/fx/` are drawn by `tools/gen_fx_textures.gd` from seeded noise and committed, so effects
+need no download.
 
 ## Tests
 
@@ -125,12 +174,15 @@ assets.lock.json  the pinned assets: URL, sha256, license, destination
 ASSETS.md         every outside asset, with source and license
 game.yaml         studio metadata (engine: godot)
 scenes/           scenes, saved as text (.tscn)
+assets/fx/        particle textures, drawn by tools/gen_fx_textures.gd
 src/core/         code shared by the whole game (AssetLib)
 src/city/         the Harbor district: road graph, seeded generator, building kit, streetlights, scene builder
 src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
 src/demo/         the demo driver the recorder plays
+src/fx/           the particle effect spawner
+src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
-tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh
+tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, gen_fx_textures.gd
 addons/gut/       the test framework (vendored)
 ```
 

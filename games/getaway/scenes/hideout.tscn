@@ -1,0 +1,55 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/economy/hideout.gd" id="1_hideout"]
+[ext_resource type="PackedScene" path="res://scenes/ui/dealer.tscn" id="2_dealer"]
+[ext_resource type="PackedScene" path="res://scenes/ui/workbench.tscn" id="3_workbench"]
+[ext_resource type="PackedScene" path="res://scenes/ui/garage.tscn" id="4_garage"]
+[ext_resource type="PackedScene" path="res://scenes/ui/map.tscn" id="5_map"]
+
+[node name="Hideout" type="Node3D"]
+script = ExtResource("1_hideout")
+
+[node name="Stations" type="Node3D" parent="."]
+
+[node name="Dealer" type="Marker3D" parent="Stations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.5, 0.15, -7.5)
+
+[node name="Workbench" type="Marker3D" parent="Stations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.5, 0.15, 7.5)
+
+[node name="Garage" type="Marker3D" parent="Stations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.15, 0)
+
+[node name="Map" type="Marker3D" parent="Stations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.5, 0.15, 0)
+
+[node name="Bed" type="Marker3D" parent="Stations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.15, -8.5)
+
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+light_color = Color(1, 0.9, 0.75, 1)
+light_energy = 2.0
+omni_range = 22.0
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Dealer" parent="UI" instance=ExtResource("2_dealer")]
+
+[node name="Workbench" parent="UI" instance=ExtResource("3_workbench")]
+
+[node name="Garage" parent="UI" instance=ExtResource("4_garage")]
+
+[node name="Map" parent="UI" instance=ExtResource("5_map")]
+
+[node name="Status" type="Label" parent="UI"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -64.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+horizontal_alignment = 1
+autowrap_mode = 3

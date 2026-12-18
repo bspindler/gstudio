@@ -1,0 +1,122 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="material"]
+albedo_color = Color(0.55, 0.4, 0.22, 1)
+
+[sub_resource type="BoxShape3D" id="shape_1"]
+size = Vector3(0.45, 0.6, 0.5)
+
+[sub_resource type="BoxMesh" id="mesh_1"]
+material = SubResource("material")
+size = Vector3(0.45, 0.6, 0.5)
+
+[sub_resource type="BoxShape3D" id="shape_2"]
+size = Vector3(0.45, 0.4, 0.5)
+
+[sub_resource type="BoxMesh" id="mesh_2"]
+material = SubResource("material")
+size = Vector3(0.45, 0.4, 0.5)
+
+[sub_resource type="BoxShape3D" id="shape_3"]
+size = Vector3(0.55, 0.6, 0.5)
+
+[sub_resource type="BoxMesh" id="mesh_3"]
+material = SubResource("material")
+size = Vector3(0.55, 0.6, 0.5)
+
+[sub_resource type="BoxShape3D" id="shape_4"]
+size = Vector3(0.55, 0.4, 0.5)
+
+[sub_resource type="BoxMesh" id="mesh_4"]
+material = SubResource("material")
+size = Vector3(0.55, 0.4, 0.5)
+
+[node name="CrateBroken" type="Node3D"]
+
+[node name="Piece1" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.275, 0.3, -0.25)
+mass = 2.7
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece1"]
+shape = SubResource("shape_1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece1"]
+mesh = SubResource("mesh_1")
+
+[node name="Piece2" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.275, 0.3, 0.25)
+mass = 2.7
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece2"]
+shape = SubResource("shape_1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece2"]
+mesh = SubResource("mesh_1")
+
+[node name="Piece3" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.275, 0.8, -0.25)
+mass = 1.8
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece3"]
+shape = SubResource("shape_2")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece3"]
+mesh = SubResource("mesh_2")
+
+[node name="Piece4" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.275, 0.8, 0.25)
+mass = 1.8
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece4"]
+shape = SubResource("shape_2")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece4"]
+mesh = SubResource("mesh_2")
+
+[node name="Piece5" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.225, 0.3, -0.25)
+mass = 3.3
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece5"]
+shape = SubResource("shape_3")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece5"]
+mesh = SubResource("mesh_3")
+
+[node name="Piece6" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.225, 0.3, 0.25)
+mass = 3.3
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece6"]
+shape = SubResource("shape_3")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece6"]
+mesh = SubResource("mesh_3")
+
+[node name="Piece7" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.225, 0.8, -0.25)
+mass = 2.2
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece7"]
+shape = SubResource("shape_4")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece7"]
+mesh = SubResource("mesh_4")
+
+[node name="Piece8" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.225, 0.8, 0.25)
+mass = 2.2
+metadata/ballistic_material = &"thin_wall"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Piece8"]
+shape = SubResource("shape_4")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Piece8"]
+mesh = SubResource("mesh_4")

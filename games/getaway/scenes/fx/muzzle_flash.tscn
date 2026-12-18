@@ -1,0 +1,130 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/fx/muzzle_flash.png" id="1_c76n8"]
+[ext_resource type="Texture2D" path="res://assets/fx/smoke_puff.png" id="2_dtn8i"]
+[ext_resource type="Script" path="res://src/fx/flash_light.gd" id="3_wm274"]
+
+[sub_resource type="Gradient" id="Gradient_o3cn3"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 0.8, 0.5, 0.9, 1, 0.45, 0.1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_htgmf"]
+gradient = SubResource("Gradient_o3cn3")
+width = 64
+
+[sub_resource type="Curve" id="Curve_ef235"]
+_data = [Vector2(0, 0.6), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.7), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_wjcnh"]
+width = 64
+curve = SubResource("Curve_ef235")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_w84of"]
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0, 0, -1)
+spread = 6.0
+initial_velocity_min = 0.5
+initial_velocity_max = 2.0
+gravity = Vector3(0, 0, 0)
+scale_min = 0.7
+scale_max = 1.2
+scale_curve = SubResource("CurveTexture_wjcnh")
+color_ramp = SubResource("GradientTexture1D_htgmf")
+anim_offset_max = 1.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_e7g2y"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_c76n8")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 2
+particles_anim_v_frames = 2
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_u6wxh"]
+material = SubResource("StandardMaterial3D_e7g2y")
+size = Vector2(0.4, 0.4)
+
+[sub_resource type="Gradient" id="Gradient_fksju"]
+offsets = PackedFloat32Array(0, 0.15, 1)
+colors = PackedColorArray(0.75, 0.75, 0.75, 0, 0.7, 0.7, 0.7, 0.3, 0.6, 0.6, 0.6, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_7rc8o"]
+gradient = SubResource("Gradient_fksju")
+width = 64
+
+[sub_resource type="Curve" id="Curve_ap7fj"]
+_data = [Vector2(0, 0.25), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_7lot5"]
+width = 64
+curve = SubResource("Curve_ap7fj")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_6vied"]
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0, 0, -1)
+spread = 14.0
+initial_velocity_min = 0.8
+initial_velocity_max = 2.2
+gravity = Vector3(0, 0.4, 0)
+damping_min = 2.0
+damping_max = 3.0
+scale_min = 0.6
+scale_curve = SubResource("CurveTexture_7lot5")
+color_ramp = SubResource("GradientTexture1D_7rc8o")
+anim_speed_min = 1.0
+anim_speed_max = 1.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_kfgpw"]
+transparency = 1
+specular_mode = 2
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("2_dtn8i")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 4
+particles_anim_v_frames = 4
+particles_anim_loop = false
+proximity_fade_enabled = true
+proximity_fade_distance = 0.1
+
+[sub_resource type="QuadMesh" id="QuadMesh_613ds"]
+material = SubResource("StandardMaterial3D_kfgpw")
+size = Vector2(0.5, 0.5)
+
+[node name="MuzzleFlash" type="GPUParticles3D" unique_id=1500334909]
+cast_shadow = 0
+emitting = false
+amount = 4
+lifetime = 0.06
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-2, -2, -2, 4, 4, 4)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_w84of")
+draw_pass_1 = SubResource("QuadMesh_u6wxh")
+
+[node name="Smoke" type="GPUParticles3D" parent="." unique_id=1994174503]
+cast_shadow = 0
+emitting = false
+amount = 3
+lifetime = 0.5
+one_shot = true
+explosiveness = 0.9
+visibility_aabb = AABB(-2, -2, -2, 4, 4, 4)
+process_material = SubResource("ParticleProcessMaterial_6vied")
+draw_pass_1 = SubResource("QuadMesh_613ds")
+
+[node name="Light" type="OmniLight3D" parent="." unique_id=400058561]
+light_color = Color(1, 0.78, 0.5, 1)
+light_energy = 5.0
+omni_range = 6.0
+script = ExtResource("3_wm274")
+fade_s = 0.06

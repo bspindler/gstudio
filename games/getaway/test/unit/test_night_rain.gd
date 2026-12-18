@@ -224,15 +224,42 @@ func test_splashes_land_on_what_is_under_them_near_the_camera():
 			assert_almost_eq(at.y, hit.position.y, 0.01, "the splash is on top of it")
 
 
-func test_main_scene_holds_the_harbor_the_night_and_a_free_camera():
+func test_main_scene_holds_the_harbor_the_player_the_night_and_a_free_camera():
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	autofree(main)
-	assert_true(main.get_node_or_null("Harbor") is Harbor)
+	var harbor_node := main.get_node_or_null("Harbor")
+	assert_true(harbor_node is Harbor)
+	var player := main.get_node_or_null("Player")
+	assert_true(player is PlayerController)
+	if harbor_node != null and player != null:
+		assert_gt(player.get_index(), harbor_node.get_index(), "the player comes after the harbor it starts in")
 	var night := main.get_node_or_null("NightRain") as NightRain
 	assert_not_null(night)
 	if night != null:
-		assert_same(night.get_node_or_null(night.wet_root), main.get_node("Harbor"), "the night wets the harbor")
+		assert_same(night.get_node_or_null(night.wet_root), harbor_node, "the night wets the harbor")
 	var camera := main.get_node_or_null("FreeCamera") as FreeCamera
 	assert_not_null(camera)
 	if camera != null:
-		assert_true(camera.current)
+		assert_false(camera.current, "the free camera leaves the view to the player's camera")
+
+
+func test_free_camera_takes_the_view_and_gives_it_back():
+	var players := Camera3D.new()
+	add_child_autofree(players)
+	players.global_position = Vector3(3.0, 4.0, 5.0)
+	players.make_current()
+	var free := FreeCamera.new()
+	add_child_autofree(free)
+	assert_false(free.current, "it is off until asked for")
+	assert_eq(free.physics_interpolation_mode, Node.PHYSICS_INTERPOLATION_MODE_OFF)
+	free.toggle()
+	assert_true(free.current)
+	assert_eq(free.global_position, players.global_position, "it starts from where the view was")
+	free.toggle()
+	assert_true(players.current, "the view goes back")
+
+
+func test_rain_is_not_interpolated_between_physics_ticks():
+	var rain: Rain = load(RAIN_SCENE).instantiate()
+	add_child_autofree(rain)
+	assert_eq(rain.physics_interpolation_mode, Node.PHYSICS_INTERPOLATION_MODE_OFF)

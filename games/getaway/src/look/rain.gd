@@ -34,6 +34,9 @@ var _rng := Rng.new(_SPLASH_SEED)
 func _ready() -> void:
 	# The rain is placed in the world each frame, whatever it is parented to.
 	top_level = true
+	# It and its splashes are moved on drawn frames, so they must not be interpolated between physics ticks
+	# as well. The splashes take this from the rain.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var ring := _ring_texture(false)
 	var ring_normal := _ring_texture(true)
 	for i in SPLASHES:

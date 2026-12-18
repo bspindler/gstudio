@@ -86,6 +86,19 @@ func test_unknown_demo_is_null():
 	assert_has(DemoDriver.names(), "flythrough")
 
 
+func test_every_named_demo_can_be_built():
+	for demo_name in DemoDriver.names():
+		assert_not_null(DemoDriver.build(demo_name, district), demo_name)
+
+
+func test_pull_away_presses_real_input_actions_and_keeps_the_games_camera():
+	var demo := DemoDriver.build("pull_away", district)
+	assert_true(demo.camera.is_empty(), "the chase camera films it")
+	assert_gt(demo.duration(), 0.0)
+	for input in demo.inputs:
+		assert_true(InputMap.has_action(input.action), input.action)
+
+
 func test_flythrough_is_the_length_of_a_demo_video():
 	var demo := DemoDriver.build("flythrough", district)
 	assert_between(demo.duration(), 30.0, 60.0)

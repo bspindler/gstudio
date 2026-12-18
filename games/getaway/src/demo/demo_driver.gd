@@ -50,7 +50,7 @@ var _unknown_actions: Dictionary[String, bool] = {}
 
 ## The demos that can be played.
 static func names() -> Array[String]:
-	return ["flythrough"]
+	return ["flythrough", "pull_away"]
 
 
 ## The named demo, laid out on a district, or null when there is no demo of that name.
@@ -58,6 +58,8 @@ static func build(demo_name: String, district: DistrictGen.District) -> Demo:
 	match demo_name:
 		"flythrough":
 			return _flythrough(district)
+		"pull_away":
+			return _pull_away()
 	return null
 
 
@@ -138,6 +140,8 @@ func _ready() -> void:
 		_camera = Camera3D.new()
 		_camera.name = "DemoCamera"
 		_camera.far = 1500.0
+		# It is moved on drawn frames, so it must not be interpolated between physics ticks as well.
+		_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(_camera)
 		_camera.make_current()
 		_aim(0.0)
@@ -217,5 +221,15 @@ static func _flythrough(district: DistrictGen.District) -> Demo:
 		_key(33.0, Vector3(x - 0.5, 3.0, quay_street - 26.0), Vector3(x - 30.0, 5.0, quay_street + 20.0), 58.0),
 		_key(35.5, Vector3(x - 4.0, 4.5, quay_street - 1.0), Vector3(office.x * 0.5, 6.0, office.z + 26.0), 56.0),
 		_key(39.0, Vector3(x - 30.0, 6.5, quay_street + 2.0), Vector3(office.x, 6.0, office.z + 30.0), 55.0),
+	]
+	return demo
+
+
+# The player's car pulls away from the hideout, filmed by the game's own chase camera.
+static func _pull_away() -> Demo:
+	var demo := Demo.new()
+	demo.inputs = [
+		{"t": 0.5, "action": "throttle", "pressed": true},
+		{"t": 3.0, "action": "throttle", "pressed": false},
 	]
 	return demo
