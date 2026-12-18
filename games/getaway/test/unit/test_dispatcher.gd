@@ -250,23 +250,172 @@ func test_level1_has_no_roadblocks():
 	_run(dispatcher, 20.0)
 	assert_eq(dispatcher.level(), 1)
 	assert_eq(dispatcher.roadblock_edges(), [])
+	assert_eq(dispatcher.spike_edges(), [])
+
+
+func test_response_starting_at_level2_says_so():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	watch_signals(dispatcher)
+	dispatcher.report_sighting(HERE, CAR)
+	assert_eq(dispatcher.level(), 2)
+	assert_signal_emitted_with_parameters(dispatcher, "escalated", [2])
+	assert_eq(dispatcher.assignments().size(), 6, "level 2 sends six units")
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, 10.0)
+	assert_signal_emit_count(dispatcher, "escalated", 1, "once, not on every sighting or tick")
+
+
+func test_response_starting_at_level1_does_not_escalate():
+	var dispatcher := _dispatcher()
+	watch_signals(dispatcher)
+	dispatcher.report_sighting(HERE, CAR)
+	assert_signal_not_emitted(dispatcher, "escalated")
+
+
+func test_level2_pursuit_has_no_roadblocks_before_a_search():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	for step in 20:
+		dispatcher.report_sighting(Vector3(step * 10.0, 0.0, 0.0), CAR)
+		dispatcher.tick(0.25)
+		assert_eq(dispatcher.roadblock_edges(), [], "roadblocks cordon a search, not a live chase")
 
 
 func test_level2_places_roadblocks_on_exits_from_search_area():
 	_heat_to_level_2()
 	var dispatcher := _dispatcher()
 	dispatcher.report_sighting(HERE, CAR)
-	assert_eq(dispatcher.level(), 2)
-	assert_eq(dispatcher.assignments().size(), 6, "level 2 sends six units")
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME)
+	assert_eq(dispatcher.state(), &"search")
 	var blocked := dispatcher.roadblock_edges()
 	assert_eq(blocked.size(), 4, "the four streets out of the junction the car was seen at")
 	assert_eq(blocked, graph.exits_from(HERE, 60.0))
+	assert_eq(dispatcher.spike_edges(), blocked, "level 2 lays spikes at every roadblock")
 
-	_run(dispatcher, 30.0)
+
+func test_roadblocks_hold_still_between_placements():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME)
+	var blocked := dispatcher.roadblock_edges()
+	# 14.75 s of searching: the area grows from 60 m to 119 m, past the next junctions' streets.
+	for step in 59:
+		dispatcher.tick(0.25)
+		assert_eq(dispatcher.roadblock_edges(), blocked, "unchanged at %.2f s" % ((step + 1) * 0.25))
+	assert_ne(graph.exits_from(HERE, 60.0), graph.exits_from(HERE, 110.0), "the area's own exits did change meanwhile")
+
+
+func test_roadblocks_move_out_to_the_grown_area_every_retask():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME)
+	var first := dispatcher.roadblock_edges()
+	_run(dispatcher, Dispatcher.SEARCH_RETASK_TIME)
+	var second := dispatcher.roadblock_edges()
+	assert_eq(dispatcher.search_area().radius, 120.0)
+	assert_eq(second, graph.exits_from(HERE, 120.0))
+	assert_ne(second, first)
+	_run(dispatcher, Dispatcher.SEARCH_RETASK_TIME - 0.25)
+	assert_eq(dispatcher.roadblock_edges(), second, "and hold there until the next one")
+	dispatcher.tick(0.25)
+	assert_eq(dispatcher.roadblock_edges(), graph.exits_from(HERE, 180.0))
+
+
+func test_roadblocks_stay_through_sightings_inside_them():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME + Dispatcher.SEARCH_RETASK_TIME)
+	var blocked := dispatcher.roadblock_edges()
+	assert_false(blocked.is_empty())
+	# Seen again, driving east inside the 120 m ring of roadblocks.
+	for step in 40:
+		dispatcher.report_sighting(Vector3(step * 2.0, 0.0, 0.0), CAR)
+		dispatcher.tick(0.25)
+		assert_eq(dispatcher.state(), &"pursuit")
+		assert_eq(dispatcher.roadblock_edges(), blocked, "unchanged with the car at x = %d" % (step * 2))
+	# Lost again 20 m from the middle: the 60 m area is still inside the ring, so nothing moves yet.
+	dispatcher.report_sighting(Vector3(20.0, 0.0, 0.0), CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME + 5.0)
+	assert_eq(dispatcher.state(), &"search")
+	assert_eq(dispatcher.roadblock_edges(), blocked)
+
+
+func test_roadblocks_are_replaced_when_a_new_search_reaches_past_them():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME + Dispatcher.SEARCH_RETASK_TIME)
+	var blocked := dispatcher.roadblock_edges()
+	# Seen and lost again near the edge of the 120 m ring: the new 60 m area sticks out of it.
+	var near_edge := Vector3(100.0, 0.0, 0.0)
+	dispatcher.report_sighting(near_edge, CAR)
+	assert_eq(dispatcher.roadblock_edges(), blocked, "still inside the ring when seen")
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME)
+	assert_eq(dispatcher.roadblock_edges(), graph.exits_from(near_edge, 60.0))
+
+
+func test_roadblocks_are_lifted_when_the_car_is_seen_outside_them():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME + 5.0)
+	assert_false(dispatcher.roadblock_edges().is_empty())
+	dispatcher.report_sighting(Vector3(200.0, 0.0, 0.0), CAR)
+	assert_eq(dispatcher.roadblock_edges(), [], "it got past them")
+	assert_eq(dispatcher.spike_edges(), [])
+
+
+func test_escalating_during_a_search_puts_roadblocks_out_at_once():
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, 10.0)
+	assert_eq(dispatcher.roadblock_edges(), [])
+	dispatcher.escalate_to(2)
 	var area := dispatcher.search_area()
-	assert_gt(area.radius, 100.0)
-	assert_eq(dispatcher.roadblock_edges(), graph.exits_from(area.center, area.radius), "the roadblocks move out with the area")
-	assert_ne(dispatcher.roadblock_edges(), blocked)
+	assert_eq(dispatcher.roadblock_edges(), graph.exits_from(area.center, area.radius))
+	assert_false(dispatcher.roadblock_edges().is_empty())
+
+
+func test_level_with_roadblocks_but_no_spikes_lays_no_spikes():
+	var escalation := Escalation.new()
+	escalation.levels[1].spikes = false
+	_heat_to_level_2()
+	var dispatcher := _dispatcher(escalation)
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME)
+	assert_false(dispatcher.roadblock_edges().is_empty())
+	assert_eq(dispatcher.spike_edges(), [])
+
+
+func test_queries_hand_out_copies():
+	_heat_to_level_2()
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME)
+	dispatcher.assignments().clear()
+	dispatcher.roadblock_edges().clear()
+	dispatcher.spike_edges().clear()
+	assert_eq(dispatcher.assignments().size(), 6)
+	assert_eq(dispatcher.roadblock_edges().size(), 4)
+	assert_eq(dispatcher.spike_edges().size(), 4)
+
+
+func test_level_with_no_units_sends_nobody():
+	var escalation := Escalation.new()
+	escalation.add_level({"roadblocks": true})
+	habits.record(HARBOR, &"escape_route", "tunnel", 0)
+	habits.record(HARBOR, &"escape_route", "tunnel", 0)
+	var dispatcher := _dispatcher(escalation)
+	dispatcher.report_sighting(HERE, CAR)
+	dispatcher.escalate_to(3)
+	assert_eq(dispatcher.assignments(), {})
+	_run(dispatcher, 20.0)
+	assert_eq(dispatcher.state(), &"search")
+	assert_eq(dispatcher.assignments(), {})
 
 
 func test_heat_rising_during_a_response_escalates_it():
@@ -281,7 +430,6 @@ func test_heat_rising_during_a_response_escalates_it():
 	assert_signal_emitted_with_parameters(dispatcher, "escalated", [2])
 	assert_eq(dispatcher.level(), 2)
 	assert_eq(dispatcher.assignments().size(), 6)
-	assert_false(dispatcher.roadblock_edges().is_empty())
 
 
 func test_level_never_drops_during_a_response():

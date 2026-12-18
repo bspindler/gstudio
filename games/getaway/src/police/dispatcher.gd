@@ -16,8 +16,8 @@ extends RefCounted
 
 ## Emitted with the new state each time state() changes.
 signal state_changed(state: StringName)
-## Emitted with the new level each time the level rises during a response. A response that starts at a high
-## level emits nothing: read level() after state_changed.
+## Emitted with the new level each time the level rises during a response, and once when a response starts
+## above level 1 (after its state_changed).
 signal escalated(level: int)
 
 ## Seconds with no sighting before a pursuit becomes a search. Sight is often broken for a moment by a lamp
@@ -27,7 +27,8 @@ const LOST_SIGHT_TIME := 2.0
 ## sighting, so the LOST_SIGHT_TIME spent in pursuit is part of it.
 const LOSE_TIME_L1 := 45.0
 const LOSE_TIME_L2 := 75.0
-## Seconds between fresh orders for the searching units, so they keep up with the growing area.
+## Seconds between fresh orders for the searching units, so they keep up with the growing area. The roadblocks
+## are moved out to the area's new edge on the same beat.
 const SEARCH_RETASK_TIME := 15.0
 
 ## The response ladder. Add levels to it before a response starts.
@@ -54,6 +55,10 @@ var _watch_posts: Array[Vector3] = []
 ## Where the searching units were last sent.
 var _search_points: Array[Vector3] = []
 var _assignments: Dictionary[int, Vector3] = {}
+## The cordon: the roads blocked now, and the circle they are the ways out of. The circle is the search area
+## as it stood when the roadblocks were last placed; null when no roadblocks are out.
+var _roadblock_edges: Array[int] = []
+var _cordon: SearchArea
 
 
 ## `district` is the id HeatState and HabitMemory know the district by. `feature_positions` maps a feature id,
@@ -91,12 +96,18 @@ func report_sighting(pos: Vector3, car_desc: Dictionary) -> void:
 	else:
 		_area.center = pos
 		_area.radius = SearchArea.START_RADIUS_M
+	# Seen outside the cordon: the car got past the roadblocks, so they are lifted. Seen inside it, they stay.
+	if _cordon != null and not _cordon.contains(pos):
+		_lift_roadblocks()
 	_state = &"pursuit"
-	if was == &"idle" or was == &"gave_up":
+	var fresh := was == &"idle" or was == &"gave_up"
+	if fresh:
 		_start_response()
 	_assign()
 	if was != &"pursuit":
 		state_changed.emit(_state)
+	if fresh and _level > 1:
+		escalated.emit(_level)
 	_raise_level(_heat.level(_district))
 
 
@@ -116,6 +127,9 @@ func tick(dt: float) -> void:
 		_state = &"search"
 		_since_retask = 0.0
 		_send_searchers()
+		# Roadblocks still out from before this sighting stay while they still ring the new area.
+		if _cordon == null or not _cordon_holds_area():
+			_place_roadblocks()
 		state_changed.emit(_state)
 
 	_area.grow(searched)
@@ -126,6 +140,7 @@ func tick(dt: float) -> void:
 	if _since_retask >= SEARCH_RETASK_TIME:
 		_since_retask = 0.0
 		_send_searchers()
+		_place_roadblocks()
 
 
 ## One of &"idle", &"pursuit", &"search", &"gave_up".
@@ -167,18 +182,26 @@ func search_area() -> SearchArea:
 	return _area
 
 
-## The ids of the road edges that get a roadblock: every way out of the search area, at a level that has
-## roadblocks. They follow the area as it moves and grows.
+## The ids of the road edges that have a roadblock, at a level that has roadblocks: the ways out of the
+## search area as it stood when they were placed. The set holds still between placements. Roadblocks cordon a
+## search, not a chase: they go out when a search starts, move out to the grown area every
+## SEARCH_RETASK_TIME, stay through a new sighting inside them, and are lifted when the car is seen outside
+## them or the police give up.
 func roadblock_edges() -> Array[int]:
-	if _area == null or not escalation.at(_level).roadblocks:
+	return _roadblock_edges.duplicate()
+
+
+## The roadblock edges that also get a spike strip: all of them at a level that has spikes, else none.
+func spike_edges() -> Array[int]:
+	if not escalation.at(_level).spikes:
 		return []
-	return _graph.exits_from(_area.center, _area.radius)
+	return _roadblock_edges.duplicate()
 
 
 ## Unit id -> the position that unit should head for. Unit ids run from 0 up to the level's unit count.
-## Empty while idle and after giving up.
+## Empty while idle and after giving up. The dictionary is the caller's own copy.
 func assignments() -> Dictionary:
-	return _assignments
+	return _assignments.duplicate()
 
 
 func _start_response() -> void:
@@ -196,6 +219,7 @@ func _raise_level(to_level: int) -> void:
 	_level = target
 	if _state == &"search":
 		_send_searchers()
+		_place_roadblocks()
 	else:
 		_assign()
 	escalated.emit(_level)
@@ -203,6 +227,7 @@ func _raise_level(to_level: int) -> void:
 
 func _stand_down() -> void:
 	_area = null
+	_lift_roadblocks()
 	_assignments.clear()
 	_search_points.clear()
 	_state = &"gave_up"
@@ -212,7 +237,28 @@ func _stand_down() -> void:
 ## How many of this level's units stand on watch posts. One unit is always left to chase or search.
 func _post_count() -> int:
 	var units: int = escalation.at(_level).units
-	return clampi(_watch_posts.size(), 0, units - 1)
+	return mini(_watch_posts.size(), maxi(units - 1, 0))
+
+
+## Puts the roadblocks on the ways out of the search area as it is now, if this level has roadblocks.
+func _place_roadblocks() -> void:
+	if not escalation.at(_level).roadblocks:
+		_lift_roadblocks()
+		return
+	_roadblock_edges = _graph.exits_from(_area.center, _area.radius)
+	_cordon = SearchArea.new(_area.center)
+	_cordon.radius = _area.radius
+
+
+func _lift_roadblocks() -> void:
+	_roadblock_edges = []
+	_cordon = null
+
+
+## Whether the whole search area is still inside the circle the roadblocks ring.
+func _cordon_holds_area() -> bool:
+	var apart := Vector2(_area.center.x - _cordon.center.x, _area.center.z - _cordon.center.z).length()
+	return apart + _area.radius <= _cordon.radius
 
 
 ## Picks a junction inside the search area for each searching unit, a different one each while there are
@@ -227,7 +273,7 @@ func _send_searchers() -> void:
 	var units: int = escalation.at(_level).units
 	var left := inside.duplicate()
 	_search_points.clear()
-	for searcher in units - _post_count():
+	for searcher in maxi(units - _post_count(), 0):
 		if left.is_empty():
 			left = inside.duplicate()
 		var point: Vector3 = _rng.pick(left)

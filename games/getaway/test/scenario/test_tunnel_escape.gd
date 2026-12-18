@@ -7,7 +7,6 @@ extends GutTest
 ## it are built, as boxes on the sight-blocker layer.
 
 const HARBOR := "harbor"
-const SEED := 20261218
 const STEP := 1.0 / 60.0
 const CAR_SPEED := 20.0
 const EYE_HEIGHT := 1.0
@@ -28,11 +27,11 @@ var last_sighting := -1.0
 
 func before_each():
 	clock = Clock.ManualClock.new()
-	district = DistrictGen.generate(SEED)
+	district = DistrictGen.generate(Harbor.HARBOR_SEED)
 	world_root = add_child_autofree(Node3D.new())
 	sight = Sight.new(clock, world_root.get_world_3d())
 	var tunnel: Dictionary = district.features.tunnel
-	dispatcher = Dispatcher.new(clock, Rng.new(SEED), district.graph, HeatState.new(), HabitMemory.new(), HARBOR, {"tunnel": tunnel.position})
+	dispatcher = Dispatcher.new(clock, Rng.new(Harbor.HARBOR_SEED), district.graph, HeatState.new(), HabitMemory.new(), HARBOR, {"tunnel": tunnel.position})
 	mouth = district.graph.nodes[tunnel.a]
 	patrol_pos = mouth + Vector3(50.0, EYE_HEIGHT, 0.0)
 	last_sighting = -1.0
