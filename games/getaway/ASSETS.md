@@ -74,4 +74,4 @@ police radio are made in this repo (below), and the guards only grunt.
 | GUT 9.7.1, the test framework (not shipped in the game) | `addons/gut/` | MIT, see `addons/gut/LICENSE.md` |
 | Particle textures (smoke, fire, muzzle flash, splash ring, dot) | `assets/fx/` | Made in this repo: drawn from seeded noise by `tools/gen_fx_textures.gd`. No outside source. |
 | Masks, helmets and guns on the fetched figure, and the plain figure drawn when it is not fetched | `src/core/humanoid.gd` | Made in this repo from Godot's built-in shapes. No outside source. |
-| Engine idle and rev loops, tyre screech, siren wail, four police radio calls (beeps and static, no voice) | `assets/audio/` | Made in this repo: synthesised from oscillators and seeded noise by `tools/gen_audio.gd`. No outside source, no recording. |
+| Engine idle and rev loops, tyre screech and wet-road tyre scrub, siren wail, four police radio calls (beeps and static, no voice) | `assets/audio/` | Made in this repo: synthesised from oscillators and seeded noise by `tools/gen_audio.gd`. No outside source, no recording. |

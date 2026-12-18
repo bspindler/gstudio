@@ -309,7 +309,11 @@ audio.bark(guard.global_position)         # a guard's wordless grunt
   its sound carries.
 - **Engines.** `EngineSound` (`src/audio/engine_sound.gd`) crossfades an idle loop into a rev loop and speeds
   both up with the revs. Cars have no gearbox, so the revs are made up from the car's speed over five gears
-  (`EngineSound.revs_for`). The tyres squeal from `Car.tyre_slide_speed()`. A stalled engine is silent.
+  (`EngineSound.revs_for`). A stalled engine is silent.
+- **Tyres.** A slide is heard from `Car.tyre_slide_speed()` as two loops: the screech of rubber on asphalt and
+  the hiss and spray of tyres on a wet road. On a wet road (`Car.surface_wet`) the wet scrub leads and the screech
+  is a faint edge under it; on a dry one the screech leads. Both are friction noise, with no note in them: their
+  pitch moves by 4% at most, and only the level tells how hard the slide is. A gentle slip is close to silent.
 - **Gunfire.** Each gun has its own shot (`Audio.SOUNDS`, keyed `shot_<weapon id>`). A shot carries in proportion
   to the gun's `noise_m`, so a suppressed gun is heard about a third as far as well as sounding different.
 - **Police.** The sirens and the radio are synthesised: the radio is static and beeps, with no voice. Nothing is

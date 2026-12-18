@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://src/audio/engine_sound.gd" id="1_script"]
 [ext_resource type="AudioStream" path="res://assets/audio/engine_idle.wav" id="2_idle"]
 [ext_resource type="AudioStream" path="res://assets/audio/engine_rev.wav" id="3_rev"]
 [ext_resource type="AudioStream" path="res://assets/audio/tyre_screech.wav" id="4_tyres"]
+[ext_resource type="AudioStream" path="res://assets/audio/tyre_scrub.wav" id="5_scrub"]
 
 [node name="EngineSound" type="Node3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -25,6 +26,13 @@ bus = &"Engines"
 
 [node name="Tyres" type="AudioStreamPlayer3D" parent="."]
 stream = ExtResource("4_tyres")
+unit_size = 9.0
+max_db = 0.0
+max_distance = 250.0
+bus = &"SFX"
+
+[node name="Scrub" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("5_scrub")
 unit_size = 9.0
 max_db = 0.0
 max_distance = 250.0

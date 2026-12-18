@@ -68,6 +68,24 @@ func test_handbrake_turn_slides_the_tyres():
 	assert_gt(car.tyre_slide_speed(), EngineSound.SLIDE_FULL_MS * 0.5, "locked rear tyres scrub across the road")
 
 
+func test_tyre_sound_follows_the_road_the_car_is_on():
+	var car := await _settled()
+	var audio: Audio = add_child_autofree(Audio.new())
+	var engine := audio.attach_car(car)
+	car.linear_velocity = -car.global_basis.z * 60.0 * KMH
+	car.set_input(0.0, 0.0, 1.0, true)
+	await _ticks(TICKS_PER_SECOND / 2)
+	var screech: AudioStreamPlayer3D = engine.get_node("Tyres")
+	var scrub: AudioStreamPlayer3D = engine.get_node("Scrub")
+	car.surface_wet = true
+	engine.follow(1.0)
+	assert_true(scrub.playing, "the slide is heard")
+	assert_gt(scrub.volume_db, screech.volume_db, "wet road: scrub over the screech")
+	car.surface_wet = false
+	engine.follow(1.0)
+	assert_gt(screech.volume_db, scrub.volume_db, "dry road: screech over the scrub")
+
+
 func test_car_in_the_air_does_not_slide():
 	var car: Car = load(SALOON).instantiate()
 	car.position = Vector3(0.0, 50.0, 0.0)
