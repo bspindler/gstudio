@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/combat/weapon_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = &"vx_smg"
+display_name = "VX Compact"
+damage = 18.0
+rpm = 840.0
+mag = 30
+reload_s = 2.1
+spread_deg = 2.6
+recoil_pattern = PackedVector2Array(0, 0.7, 0.3, 0.6, 0.5, 0.6, -0.4, 0.5, -0.6, 0.5, 0.2, 0.5)
+penetration = 0.2
+noise_m = 70.0
+pellets = 1
+price = 2500
+rep_required = 0
+buyable = true

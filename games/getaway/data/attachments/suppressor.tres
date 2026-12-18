@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AttachmentSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/combat/attachment_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+id = &"suppressor"
+display_name = "Suppressor"
+mods = {
+"damage": 0.95,
+"noise_m": 0.35
+}
+parts_cost = 3
