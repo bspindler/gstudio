@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadGameLibrary, validateSlug } from '../src/index.js';
+import { isWebGame, loadGameLibrary, validateSlug } from '../src/index.js';
 
 const lib = (games: Record<string, string>) => {
   const dir = mkdtempSync(join(tmpdir(), 'lib-'));
@@ -41,12 +41,20 @@ describe('loadGameLibrary', () => {
     await expect(loadGameLibrary(lib({ alpha: yaml('alpha', 'childDirected: "yes"\n') }))).rejects.toThrow(/childDirected/);
   });
 
+  it('skips a native game folder: game.yaml with keys the web schema does not know, and no index.html', async () => {
+    const dir = lib({ alpha: yaml('alpha') });
+    mkdirSync(join(dir, 'native'));
+    writeFileSync(join(dir, 'native', 'game.yaml'), yaml('native', 'engine: godot\n'));
+    expect((await loadGameLibrary(dir)).map((g) => g.slug)).toEqual(['alpha']);
+  });
+
   it('loads the real library', async () => {
     // Contributors add their own games here, so check the known ones are present rather than an exact list.
     const dir = fileURLToPath(new URL('../../../games', import.meta.url));
     const games = await loadGameLibrary(dir);
     expect(games.map((g) => g.slug)).toEqual(expect.arrayContaining(['hyperline', 'tidepool-pals']));
-    const folders = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    // Every web game folder is in the library; a native game (games/getaway, no index.html) is not.
+    const folders = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && isWebGame(join(dir, d.name))).map((d) => d.name);
     expect(games.map((g) => g.slug).sort()).toEqual(folders.sort());
     for (const g of games) expect(validateSlug(g.slug, [])).toBeNull();
   });

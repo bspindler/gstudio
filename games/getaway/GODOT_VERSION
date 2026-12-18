@@ -1,0 +1,18 @@
+# The Godot build Getaway is made and tested with. tools/godot.sh reads this file: it downloads the zip
+# for the current platform, checks its sha256, and refuses to run anything that doesn't match.
+# To move to a new Godot: change every value below from the release's asset list
+# (https://github.com/godotengine/godot/releases), then run tools/test.sh.
+GODOT_VERSION=4.8-stable
+
+GODOT_MACOS_ARM64_URL=https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_macos.arm64.zip
+GODOT_MACOS_ARM64_SHA256=dfeed8673bc0795672fd895cec7ec0b0a7fe11185b1bff75cfe9883af6f1868a
+GODOT_MACOS_X86_64_URL=https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_macos.x86_64.zip
+GODOT_MACOS_X86_64_SHA256=257f25b6b488a922db01ada7bb417284d77b8655cde27bb7f52a2835db39fdde
+GODOT_LINUX_X86_64_URL=https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+GODOT_LINUX_X86_64_SHA256=df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893
+GODOT_LINUX_ARM64_URL=https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.arm64.zip
+GODOT_LINUX_ARM64_SHA256=0d9b5588338eec74d190e0b48f2c5667a67dbfc6571be2ef1372a1363fdda8eb
+
+# Export templates (all platforms in one file, 1.3 GB). Not downloaded by godot.sh; pinned here for the export task.
+GODOT_EXPORT_TEMPLATES_URL=https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
+GODOT_EXPORT_TEMPLATES_SHA256=b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78

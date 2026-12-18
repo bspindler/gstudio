@@ -1,16 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { EVENT_NAMES, complianceViolations, gameSources } from '../src/index.js';
+import { EVENT_NAMES, complianceViolations, gameSources, isWebGame } from '../src/index.js';
 
 // Static checks on every game in games/ for the hard rules that can be seen in source.
 const GAMES = readdirSync(new URL('../../../games/', import.meta.url), { withFileTypes: true })
-  .filter((d) => d.isDirectory() && existsSync(new URL(`../../../games/${d.name}/index.html`, import.meta.url)))
+  .filter((d) => d.isDirectory() && isWebGame(fileURLToPath(new URL(`../../../games/${d.name}/`, import.meta.url))))
   .map((d) => d.name);
 const src = (slug: string) => readFileSync(new URL(`../../../games/${slug}/index.html`, import.meta.url), 'utf8');
 

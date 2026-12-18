@@ -28,6 +28,7 @@ import {
   applyRelease, ASKS_FILE, ASKS_MAX_BYTES, bumpedTonight, checkAsksChanges, checkAsksPatchText, checkTripwires, testPrefixesFor, compareScores, formatTrailers, halReleasedTonight, nightOf, planVersion, TRIPWIRE_RULES,
   type Billing, type Diff, type FileChange, type ScoreReport, type Ticket,
 } from '@studio/core/hal';
+import { isWebGame } from '@studio/core';
 import { secretReadPaths } from './env.js';
 import { asFingerprint, firstChanged } from './focus.js';
 import { roleAllowedTools, type ClaudeCall, type ClaudeResult } from './claude.js';
@@ -297,7 +298,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
   const slice = ctx.budget.slice('implementer');
   if (!(slice > 0)) return finish('skipped', ['budget']);
   const game = ticket.game;
-  if (!GAME_RE.test(game) || !existsSync(join(ctx.mainDir, 'games', game, 'game.yaml'))) return finish('discarded', [`bad game ${JSON.stringify(game)}`]);
+  if (!GAME_RE.test(game) || !existsSync(join(ctx.mainDir, 'games', game, 'game.yaml')) || !isWebGame(join(ctx.mainDir, 'games', game))) return finish('discarded', [`bad game ${JSON.stringify(game)}`]);
   const unsandboxed = ctx.unsandboxedForTests === true;
   if (!unsandboxed && !sandboxAvailable()) return finish('discarded', ['no sandbox']);
 

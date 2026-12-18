@@ -691,6 +691,19 @@ describe('runCandidate (temp git repo)', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('a native game (game.yaml, no index.html) is discarded the same way: Hal works on web games only', async () => {
+    const old = halHead();
+    const native = join(mainDir, 'games', 'native-one');
+    mkdirSync(native, { recursive: true });
+    try {
+      writeFileSync(join(native, 'game.yaml'), 'slug: native-one\nengine: godot\n');
+      expectDiscarded(await runCandidate(ticket({ game: 'native-one' }), ctx()), old, /bad game/);
+      expect(calls).toHaveLength(0);
+    } finally {
+      rmSync(native, { recursive: true, force: true });
+    }
+  });
+
   it('without sandbox-exec (and without the test-only flag) it fails closed: no sandbox', async () => {
     const old = halHead();
     const real = process.platform;

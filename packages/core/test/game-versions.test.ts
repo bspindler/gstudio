@@ -2,11 +2,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { isWebGame } from '../src/library/web-game.js';
 
 // Every game's version lives in three places that must agree: game.yaml, the createStudio({ version })
 // call that tags telemetry, and the newest heading in CHANGELOG.md. Any change that ships bumps all three.
 const gamesDir = fileURLToPath(new URL('../../../games/', import.meta.url));
-const games = readdirSync(gamesDir).filter((d) => existsSync(join(gamesDir, d, 'game.yaml')));
+const games = readdirSync(gamesDir).filter((d) => existsSync(join(gamesDir, d, 'game.yaml')) && isWebGame(join(gamesDir, d)));
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
 describe('game versions', () => {

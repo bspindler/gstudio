@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { isWebGame } from './web-game.js';
 
 const GameMetaSchema = z.object({
   slug: z.string().regex(/^[a-z0-9-]{1,40}$/),
@@ -15,9 +16,9 @@ const GameMetaSchema = z.object({
 
 export type GameMeta = z.infer<typeof GameMetaSchema>;
 
-/** Reads `games/<slug>/game.yaml` for every game folder. The folder name must equal the slug. */
+/** Reads `games/<slug>/game.yaml` for every web game folder (see `isWebGame`). The folder name must equal the slug. */
 export async function loadGameLibrary(dir: string): Promise<GameMeta[]> {
-  const entries = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory());
+  const entries = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && isWebGame(join(dir, e.name)));
   const games = await Promise.all(entries.map(async (e) => {
     const r = GameMetaSchema.safeParse(parse(await readFile(join(dir, e.name, 'game.yaml'), 'utf8')));
     if (!r.success) {

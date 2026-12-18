@@ -35,3 +35,14 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+  # Getaway is a native Godot game with its own GUT tests (games/getaway/README.md). Not a required check yet.
+  # tools/godot.sh downloads the pinned Godot into ~/.cache/getaway-godot; the cache key follows the pin.
+  getaway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/getaway-godot
+          key: getaway-godot-${{ runner.os }}-${{ hashFiles('games/getaway/GODOT_VERSION') }}
+      - run: games/getaway/tools/test.sh

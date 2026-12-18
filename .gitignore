@@ -12,3 +12,7 @@ CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
 .hal.env
+games/getaway/.godot/
+games/getaway/assets_cache/
+games/getaway/build/
+games/getaway/.tools/

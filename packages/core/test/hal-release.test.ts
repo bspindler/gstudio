@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyRelease, bumpKind, formatTrailers, halReleasedTonight, nightOf, parseTrailers, planVersion, bumpedTonight, reRelease, runIdDate, stripRelease, undoEntry, type HalTrailers, type ReleaseFiles } from '../src/hal/release.js';
+import { isWebGame } from '../src/library/web-game.js';
 
 const gamesDir = fileURLToPath(new URL('../../../games/', import.meta.url));
-const slugs = readdirSync(gamesDir).filter((d) => existsSync(join(gamesDir, d, 'game.yaml')));
+const slugs = readdirSync(gamesDir).filter((d) => existsSync(join(gamesDir, d, 'game.yaml')) && isWebGame(join(gamesDir, d)));
 const load = (slug: string): ReleaseFiles => {
   const r = (f: string) => readFileSync(join(gamesDir, slug, f), 'utf8');
   return { yaml: r('game.yaml'), html: r('index.html'), changelog: r('CHANGELOG.md') };
