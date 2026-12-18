@@ -274,6 +274,44 @@ func panic(threat: Vector3) -> void:
 	panicked.emit()
 
 
+## True when the car is as good as new: never frightened, undamaged, on its wheels, every window whole. Such
+## a car can be put away and brought out again as another car (see reset_for_reuse).
+func is_fit_to_reuse() -> bool:
+	if _panic_for != INF or global_basis.y.y < Car.OFF_WHEELS_UP_DOT:
+		return false
+	for panel: String in damage.panels:
+		if damage.panels[panel] > 0.0:
+			return false
+	for wheel_damage in damage.wheels:
+		if wheel_damage > 0.0:
+			return false
+	var look := get_node_or_null("Look") as CarLook
+	if look != null:
+		for window in look.windows():
+			if window.is_broken():
+				return false
+	return true
+
+
+## Forgets the drive so far, for a car about to be brought out again somewhere else: it is on its wheels,
+## standing, with no route. Move it with teleport() and give it a route with drive().
+func reset_for_reuse() -> void:
+	set_far(false)
+	set_input(0.0, 0.0, 0.0, false)
+	_legs.clear()
+	_points = PackedVector3Array()
+	_stretch_leg = PackedInt32Array()
+	_stretch_is_lane = PackedByteArray()
+	_stretch = 0
+	_red_seen_on_leg = -1
+	_running_the_red = false
+	_stuck_for = 0.0
+	_blocked_for = 0.0
+	_backing_left = 0.0
+	_far_speed = 0.0
+	_recent_crashes.clear()
+
+
 ## Seconds the car has wanted to move and got nowhere, backing up and trying again included. A car stuck
 ## for long is wedged or boxed in.
 func seconds_stuck() -> float:

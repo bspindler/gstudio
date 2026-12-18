@@ -584,10 +584,61 @@ func test_cars_left_far_behind_stay_while_the_player_can_see_them():
 	# They turn their back on it.
 	player.rotation.y = PI
 	await _seconds(1.0)
+	# Taken off the road: put away for another time, or freed.
+	var on_the_road := spawner.cars()
 	var left := 0
 	for car in cars:
-		left += int(is_instance_valid(car))
+		left += int(car in on_the_road)
 	assert_eq(left, 0, "cars still there once nobody is looking")
+	for car in cars:
+		if is_instance_valid(car):
+			assert_false(car.visible, "a car put away is not drawn")
+			assert_eq(car.process_mode, Node.PROCESS_MODE_DISABLED, "nor ticking, nor in the physics")
+
+
+func test_a_car_put_away_comes_back_as_a_fresh_car():
+	var district := harbor_district
+	var player := _player_at(_a_city_street(district))
+	var spawner := _spawner(district, "Low", player)
+	await _seconds(3.0)
+	var first := spawner.cars()
+	# Everything is left two kilometres behind and out of sight, then the player is back.
+	var home := player.global_position
+	player.global_position = Vector3(0.0, 0.0, 2000.0)
+	player.rotation.y = PI
+	await _seconds(1.0)
+	assert_eq(spawner.cars().size(), 0)
+	player.global_position = home
+	player.rotation.y = 0.0
+	watch_signals(spawner)
+	await _seconds(3.0)
+	var again := spawner.cars()
+	assert_eq(again.size(), TrafficSpawner.CAR_COUNT.Low)
+	var reused := again.filter(func(car: TrafficCar) -> bool: return car in first)
+	assert_gt(reused.size(), 0, "the same cars are brought out again, not made anew")
+	assert_signal_emit_count(spawner, "car_spawned", again.size(), "each is announced, new or not")
+	for car: TrafficCar in reused:
+		assert_true(car.visible)
+		assert_eq(car.process_mode, Node.PROCESS_MODE_INHERIT)
+		assert_eq(car.freeze, car.is_far(), "on its wheels, unless it has since gone on rails")
+		assert_lt(car.seconds_stuck(), 1.0)
+		assert_gt(car.global_position.y, -1.0, "on the road, not where it was put away")
+	await _seconds(4.0)
+	var moving := reused.filter(func(car: TrafficCar) -> bool: return car.linear_velocity.length() > 1.0 or car.is_far())
+	assert_gt(moving.size(), 0, "and they drive")
+
+
+func test_a_damaged_car_is_not_kept_for_reuse():
+	var graph := _streets([Vector3(0.0, 0.0, 300.0), Vector3(0.0, 0.0, -300.0)] as Array[Vector3], [[0, 1]])
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	await _ticks(2)
+	assert_true(car.is_fit_to_reuse())
+	car.damage.apply_impact(Vector3.FORWARD, car.spec.mass * 12.0)
+	assert_false(car.is_fit_to_reuse(), "dented")
+	var frightened := _traffic_car(graph, 0, 1, 40.0)
+	await _ticks(2)
+	frightened.panic(frightened.global_position + Vector3.RIGHT * 5.0)
+	assert_false(frightened.is_fit_to_reuse(), "its driver has had a fright")
 
 
 func test_spawner_does_nothing_without_a_player():

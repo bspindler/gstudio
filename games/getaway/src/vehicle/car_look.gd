@@ -176,11 +176,23 @@ func _build_body() -> void:
 	body.mesh = _body_meshes[key]
 	# A car moves, so it is no part of the still scene the global illumination is worked out from.
 	body.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
-	# The mesh is shared and painted the default colour; this car's colour goes over it.
+	_put_paint_on(body)
+	add_child(body)
+
+
+## Gives a built car a new colour.
+func repaint(colour: Color) -> void:
+	paint = colour
+	var body := get_node_or_null("Body") as MeshInstance3D
+	if body != null:
+		_put_paint_on(body)
+
+
+# The mesh is shared and painted the default colour; this car's colour goes over it.
+func _put_paint_on(body: MeshInstance3D) -> void:
 	for surface in body.mesh.get_surface_count():
 		if body.mesh.surface_get_material(surface) == _paint_material(DEFAULT_PAINT):
 			body.set_surface_override_material(surface, _paint_material(paint))
-	add_child(body)
 
 
 static func _paint_material(colour: Color) -> StandardMaterial3D:

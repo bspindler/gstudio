@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ##   tools/godot.sh --path . -s tools/measure_game.gd -- [seconds=30] [warmup=8] [traffic=on|off]
 ##       [preset=High|Low] [size=2560x1440] [still=<file.png>@<second>] [lamps=on|unshadowed|off]
-##       [scale=<render scale>] [at=x,y,z,yaw]
+##       [scale=<render scale>] [at=x,y,z,yaw|start] [vsync=on]
 ##
 ## `scale` is a render scale to use in place of the preset's (1 draws every pixel). `at` parks the car at
 ## a place, facing `yaw` degrees, and leaves it there: for a still of the same view twice.
@@ -17,7 +17,8 @@ extends SceneTree
 ## or switched off.
 ##
 ## It needs a real graphics driver, so it cannot run headless. Vertical sync is turned off, so a frame time
-## is what the frame cost and not the display's refresh. Nothing is saved to the player's save file.
+## is what the frame cost and not the display's refresh; `vsync=on` leaves it on, to see the frames a player
+## would: each then lasts a whole number of the display's refreshes. Nothing is saved to the player's save file.
 ##
 ## What it prints, each as mean / 99th percentile / worst, in milliseconds:
 ##   frame            from one drawn frame to the next
@@ -49,7 +50,7 @@ class Probe:
 		mark.call()
 
 
-var _options := {"seconds": 30.0, "warmup": 8.0, "traffic": "on", "preset": "High", "size": "2560x1440", "still": "", "lamps": "on", "scale": 0.0, "at": "", "without": "", "atlas": 0.0}
+var _options := {"seconds": 30.0, "warmup": 8.0, "traffic": "on", "preset": "High", "size": "2560x1440", "still": "", "lamps": "on", "scale": 0.0, "at": "", "without": "", "atlas": 0.0, "vsync": "off"}
 var _game: Game
 var _frames := 0
 var _elapsed := 0.0
@@ -99,10 +100,9 @@ func _process(delta: float) -> bool:
 		_frame_ms.append(frame_ms)
 		var nodes := root.get_tree().get_node_count()
 		if frame_ms > SLOW_FRAME_MS and _events.size() < 200:
-			_events.append("    at %6.2f s  %6.1f ms   nodes %+d   process %.1f ms   physics %.1f ms   objects drawn %d   at (%.0f, %.0f)" % [
+			_events.append("    at %6.2f s  %6.1f ms   nodes %+d   render CPU %.1f ms   objects drawn %d   at (%.0f, %.0f)" % [
 				_elapsed, frame_ms, nodes - _last_nodes,
-				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
-				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(),
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 				_game.player.car.global_position.x, _game.player.car.global_position.z,
 			])
@@ -131,7 +131,7 @@ func _process(delta: float) -> bool:
 
 func _start() -> void:
 	var size: PackedStringArray = _options.size.split("x")
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if _options.vsync == "on" else DisplayServer.VSYNC_DISABLED)
 	root.size = Vector2i(int(size[0]), int(size[1]))
 	Engine.max_fps = 0
 	_game = load("res://scenes/main.tscn").instantiate()
@@ -162,7 +162,7 @@ func _start() -> void:
 	if _game.traffic != null:
 		_game.traffic.car_spawned.connect(func(_car: Car) -> void:
 			if _elapsed > _options.warmup:
-				_events.append("    at %6.2f s  a traffic car was made" % _elapsed))
+				_events.append("    at %6.2f s  a traffic car was put on the road" % _elapsed))
 		_game.traffic.child_exiting_tree.connect(func(node: Node) -> void:
 			if _elapsed > _options.warmup:
 				_events.append("    at %6.2f s  %s left" % [_elapsed, node.name]))

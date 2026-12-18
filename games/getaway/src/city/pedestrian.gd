@@ -93,6 +93,19 @@ func setup(corners: PackedVector3Array, next_corner: int, step: int, rng: Rng) -
 	_ticks_to_look = rng.randi_range(0, LOOK_EVERY_TICKS - 1)
 
 
+## Starts a pedestrian that has walked before on a new beat, as setup() does for a new one: on its feet,
+## calm, with nowhere yet to go. Place it afterwards.
+func start_again(corners: PackedVector3Array, next_corner: int, step: int, rng: Rng) -> void:
+	setup(corners, next_corner, step, rng)
+	_path = PackedVector3Array()
+	_path_index = 0
+	_scatter_left = 0.0
+	_down_for = INF
+	_thrown = Vector3.ZERO
+	if _frame != null:
+		_tip(0.0)
+
+
 func _init() -> void:
 	collision_layer = PEOPLE_MASK
 	collision_mask = 0

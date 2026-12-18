@@ -174,6 +174,10 @@ A traffic car more than 120 m from the player and out of their sight is put on r
 still drives its route, stops at reds and queues behind other cars, but with no suspension or tyre physics. It is
 never stopped, so the streets ahead are as busy as the ones behind.
 
+A car or pedestrian left behind is not freed. The spawner hides it, takes it out of the physics and keeps it as a
+spare (up to 12 of each kind), then brings it out again, repainted, where the next one is wanted. A damaged or
+frightened car, or a pedestrian lying in the road, is freed as before. `car_spawned` is emitted either way.
+
 Rain on the ground is two things on purpose. `Rain` (`src/look/rain.gd`) draws the rings where drops land, as
 decals on the road. `RainSplashes` (`src/fx/rain_splashes.gd`) is the spray thrown up above them, as particles.
 Neither is a duplicate of the other.
