@@ -34,6 +34,8 @@ const KINDS := {
 
 ## The most bodies one blast looks at.
 const _MAX_BODIES := 64
+## A blast is traced from this far above where the throwable lies, so the ground it rests on is not in the way.
+const _BLAST_RAISE_M := 0.3
 
 ## Which of the KINDS this is. Each scene in scenes/throwables sets its own.
 @export var kind: StringName = &"frag"
@@ -143,20 +145,24 @@ func detonate() -> void:
 	queue_free()
 
 
-## Damage and push, both strongest at the centre and falling off linearly to nothing at the radius.
+## Damage and push, both strongest at the centre and falling off linearly to nothing at the radius. Neither passes
+## through a solid wall.
 func _frag(pos: Vector3, radius: float) -> void:
-	var bodies := _bodies_within(pos, radius)
+	var bodies := _bodies_reached(pos, radius)
 	for body in bodies:
 		if body is RigidBody3D:
 			var away := body.global_position - pos
 			var direction := Vector3.UP if away.is_zero_approx() else away.normalized()
 			body.apply_central_impulse(direction * FRAG_IMPULSE * _falloff(away.length(), radius))
-	var targets := _targets_with(bodies, pos, &"damage")
-	for target: Node in targets:
+	for hit in _targets_with(bodies, pos, &"damage"):
+		# A hit earlier in this blast can have taken this target out of the world.
+		if not is_instance_valid(hit.target):
+			continue
+		var target: Node = hit.target
 		var hp_before: Variant = target.get(&"hp")
-		target.damage(FRAG_DAMAGE * _falloff(targets[target], radius), _thrower)
+		target.damage(FRAG_DAMAGE * _falloff(hit.distance, radius), _thrower)
 		# Only something with hit points can be wounded or killed; a crate that takes damage raises no heat.
-		if hp_before == null or target == _thrower:
+		if hp_before == null or target == _thrower or not is_instance_valid(target):
 			continue
 		var hp_after: Variant = target.get(&"hp")
 		if hp_after <= 0.0 and hp_before > 0.0:
@@ -167,8 +173,10 @@ func _frag(pos: Vector3, radius: float) -> void:
 
 ## Blinds whoever is turned towards the flash with nothing solid, and no smoke, in between.
 func _flash(pos: Vector3, radius: float) -> void:
-	var targets := _targets_with(_bodies_within(pos, radius), pos, &"blind")
-	for target: Node in targets:
+	for hit in _targets_with(_bodies_within(pos, radius), pos, &"blind"):
+		if not is_instance_valid(hit.target):
+			continue
+		var target: Node = hit.target
 		var eye: Vector3 = target.global_position
 		var facing: Vector3 = -target.global_basis.z
 		var to_flash := pos - eye
@@ -186,8 +194,9 @@ func _smoke(pos: Vector3, radius: float) -> void:
 
 
 func _concussion(pos: Vector3, radius: float) -> void:
-	for target: Node in _targets_with(_bodies_within(pos, radius), pos, &"stun"):
-		target.stun(CONCUSSION_STUN_S)
+	for hit in _targets_with(_bodies_reached(pos, radius), pos, &"stun"):
+		if is_instance_valid(hit.target):
+			hit.target.stun(CONCUSSION_STUN_S)
 
 
 func _add_heat(event: StringName) -> void:
@@ -218,10 +227,29 @@ func _bodies_within(pos: Vector3, radius: float) -> Array[Node3D]:
 	return bodies
 
 
+## The bodies within radius of pos that a blast reaches: those with nothing on the sight-blocker layer (buildings,
+## walls) between them and the blast. Cars and thin cover are not on that layer, so a blast carries through them.
+func _bodies_reached(pos: Vector3, radius: float) -> Array[Node3D]:
+	var space := get_world_3d().direct_space_state
+	var from := pos + Vector3.UP * _BLAST_RAISE_M
+	var reached: Array[Node3D] = []
+	for body in _bodies_within(pos, radius):
+		var query := PhysicsRayQueryParameters3D.create(from, body.global_position, Sight.SIGHT_BLOCKERS_MASK)
+		# A body that is itself a sight blocker does not shield itself.
+		if body is CollisionObject3D:
+			query.exclude = [body.get_rid()]
+		if space.intersect_ray(query).is_empty():
+			reached.append(body)
+	return reached
+
+
 ## The nodes among the bodies that have the method: the body itself or, failing that, the scene root that owns it.
-## Returns target -> distance in metres from pos. A target with several bodies appears once, at its nearest body.
-func _targets_with(bodies: Array[Node3D], pos: Vector3, method: StringName) -> Dictionary[Node, float]:
-	var targets: Dictionary[Node, float] = {}
+## Returns one { target: Node, distance: float } for each, the distance in metres from pos. A target with several
+## bodies appears once, at its nearest body. A target can be freed by what is done to an earlier one, so check
+## is_instance_valid before using each.
+func _targets_with(bodies: Array[Node3D], pos: Vector3, method: StringName) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	var hit_of := {}
 	for body in bodies:
 		var target: Node = body
 		if not target.has_method(method):
@@ -229,6 +257,9 @@ func _targets_with(bodies: Array[Node3D], pos: Vector3, method: StringName) -> D
 		if target == null or not target.has_method(method):
 			continue
 		var distance := body.global_position.distance_to(pos)
-		if not targets.has(target) or distance < targets[target]:
-			targets[target] = distance
-	return targets
+		if not hit_of.has(target):
+			hit_of[target] = {"target": target, "distance": distance}
+			hits.append(hit_of[target])
+		elif distance < hit_of[target].distance:
+			hit_of[target].distance = distance
+	return hits

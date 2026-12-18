@@ -21,11 +21,15 @@ class Person:
 	var damage_sources: Array = []
 	var blinded_for := 0.0
 	var stunned_for := 0.0
+	## Another node that leaves the world the moment this person is killed.
+	var takes_down_with_it: Node
 
 	func damage(amount: float, source: Variant) -> void:
 		damage_taken += amount
 		damage_sources.append(source)
 		hp = maxf(hp - amount, 0.0)
+		if hp <= 0.0 and is_instance_valid(takes_down_with_it):
+			takes_down_with_it.free()
 
 	func blind(seconds: float) -> void:
 		blinded_for = seconds
@@ -237,6 +241,51 @@ func test_frag_pushes_rigid_bodies():
 	assert_lt(far.linear_velocity.z, -0.1, "pushed away from the blast along -z")
 	assert_gt(near.linear_velocity.length(), far.linear_velocity.length(), "the nearer body is pushed harder")
 	assert_eq(outside.linear_velocity, Vector3.ZERO, "outside the 8 m radius")
+
+
+func test_frag_blocked_by_wall():
+	var behind_wall := add_person(GROUND_ZERO + Vector3(0.0, 0.0, -4.0))
+	var in_the_open := add_person(GROUND_ZERO + Vector3(0.0, 0.0, 4.0))
+	var crate_behind_wall := add_crate(GROUND_ZERO + Vector3(1.0, 0.0, -4.0))
+	var crate_in_the_open := add_crate(GROUND_ZERO + Vector3(4.0, 0.0, 0.0))
+	add_wall(GROUND_ZERO + Vector3(0.0, 0.0, -2.0), Vector3(8.0, 6.0, 0.5))
+	await set_off(add_throwable("frag"))
+	await wait_physics_frames(2)
+	assert_eq(behind_wall.damage_taken, 0.0, "the wall stops the blast")
+	assert_almost_eq(in_the_open.damage_taken, 60.0, 0.01, "nothing in the way")
+	assert_eq(crate_behind_wall.linear_velocity, Vector3.ZERO, "the wall stops the push too")
+	assert_gt(crate_in_the_open.linear_velocity.x, 1.0)
+	assert_almost_eq(heat.get_heat(DISTRICT), 8.0 + 15.0, 0.01, "shots fired and one wounded")
+
+
+func test_frag_reaches_through_cover_that_is_not_a_sight_blocker():
+	var behind_car := add_person(GROUND_ZERO + Vector3(0.0, 0.0, -4.0))
+	var car := add_wall(GROUND_ZERO + Vector3(0.0, 0.0, -2.0), Vector3(8.0, 6.0, 0.5))
+	car.collision_layer = 1
+	await set_off(add_throwable("frag"))
+	assert_almost_eq(behind_car.damage_taken, 60.0, 0.01)
+
+
+func test_frag_skips_a_target_freed_mid_blast():
+	# Each takes the other out of the world when killed, so whichever the blast reaches first frees the second.
+	var one := add_person(GROUND_ZERO + Vector3(1.0, 0.0, 0.0))
+	var other := add_person(GROUND_ZERO + Vector3(-1.0, 0.0, 0.0))
+	one.takes_down_with_it = other
+	other.takes_down_with_it = one
+	var bystander := add_person(GROUND_ZERO + Vector3(6.0, 0.0, 0.0))
+	await set_off(add_throwable("frag"))
+	assert_true(is_instance_valid(one) != is_instance_valid(other), "one of the pair was freed mid-blast")
+	assert_almost_eq(bystander.damage_taken, 30.0, 0.01, "the rest of the blast still lands")
+	assert_almost_eq(heat.get_heat(DISTRICT), 8.0 + 30.0 + 15.0, 0.01, "one killed, one wounded")
+
+
+func test_concussion_blocked_by_wall():
+	var behind_wall := add_person(GROUND_ZERO + Vector3(0.0, 0.0, -4.0))
+	var in_the_open := add_person(GROUND_ZERO + Vector3(0.0, 0.0, 4.0))
+	add_wall(GROUND_ZERO + Vector3(0.0, 0.0, -2.0), Vector3(8.0, 6.0, 0.5))
+	await set_off(add_throwable("concussion"))
+	assert_eq(behind_wall.stunned_for, 0.0, "the wall stops the blast")
+	assert_eq(in_the_open.stunned_for, 3.0, "nothing in the way")
 
 
 func test_flash_blinds_only_facing():
