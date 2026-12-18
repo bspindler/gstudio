@@ -134,6 +134,7 @@ func snap() -> void:
 	_distance = distance_for_speed(_speed())
 	_clear_distance = _distance
 	_place_camera(INF)
+	camera.reset_physics_interpolation()
 
 
 ## Moves the camera on by `delta` seconds. _process calls it on every drawn frame.

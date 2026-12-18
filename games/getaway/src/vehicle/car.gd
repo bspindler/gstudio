@@ -212,6 +212,8 @@ func request_reset() -> void:
 ## (a spawner, a swap, a reset): it also lets go of the road the tyres were gripping at the old place.
 func teleport(xform: Transform3D) -> void:
 	global_transform = xform
+	# A jump, not a move: do not draw the car sliding from the old place to the new one.
+	reset_physics_interpolation()
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	_steer_held = 0.0

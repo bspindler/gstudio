@@ -138,11 +138,8 @@ func test_a_car_without_damage_is_not_a_wreck():
 
 func test_enter_fails_for_a_stalled_car():
 	var car := await _car()
-	var damage: Variant = car.get(&"damage")
-	if damage == null:
-		pending("Car has no damage yet (Task 7); is_wreck is covered by test_a_stalled_car_is_a_wreck")
-		return
-	damage.panels["front"] = 1.0
+	car.damage.panels["front"] = 1.0
+	assert_true(car.damage.stalled())
 	var player := _player(Vector3(-2.0, 0.0, 0.0))
 	assert_false(player.enter_car(car), "a stalled wreck cannot be driven")
 	assert_eq(player.mode, PlayerState.Mode.ON_FOOT)

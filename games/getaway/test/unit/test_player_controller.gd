@@ -253,3 +253,11 @@ func test_main_scene_starts_the_player_at_the_hideout_in_the_saloon():
 	await _ticks(180)
 	assert_gt(player.car.speed_kmh(), 20.0, "and it drives off up the alley")
 	assert_gt(player.car.global_position.distance_to(harbor.district.features.hideout.position), 8.0)
+
+
+func test_reset_is_on_backspace_and_leaves_r_free_for_reload():
+	var keys: Array = []
+	for event in InputMap.action_get_events(&"reset_car"):
+		if event is InputEventKey:
+			keys.append(event.physical_keycode)
+	assert_eq(keys, [KEY_BACKSPACE])
