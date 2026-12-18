@@ -19,6 +19,9 @@ extends RigidBody3D
 ## added to that. Off the power and hands off, a slide straightens. On the power it does not: drive force
 ## takes grip from the rear tyres, and the driver holds the slide with the throttle and countersteer.
 ##
+## Damage: every crash adds to `damage`. Damage cuts the tyres' grip and the top speed, and a car with too
+## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes.
+##
 ## Extending Car: Godot does not run a base script's _ready, _physics_process or _integrate_forces when a
 ## subclass defines its own without calling super. So Car uses none of them. It builds itself and does
 ## its per-tick work in _notification, which Godot runs at every level of a script's ancestry, and a
@@ -105,6 +108,8 @@ var surface_wet := false
 ## Returns the Vector3 where a reset should put the car: the nearest road node. When it is not set, a
 ## reset rights the car where it is.
 var reset_target_provider: Callable
+## How battered the car is. Crashes add to it. Assign a saved CarDamage to load a car, a new one to repair it.
+var damage := CarDamage.new()
 
 
 class Wheel:
@@ -220,7 +225,7 @@ func _tick(delta: float) -> void:
 	_update_steering(delta)
 	_read_suspension()
 	_apply_anti_roll()
-	var grip := spec.grip_wet if surface_wet else spec.grip_dry
+	var grip := (spec.grip_wet if surface_wet else spec.grip_dry) * damage.handling_mult()
 	for wheel in _wheels:
 		if wheel.grounded:
 			var at := wheel.contact - global_position
@@ -233,7 +238,8 @@ func _tick(delta: float) -> void:
 
 
 ## Emits `crashed` once for each hit. A hit can take several ticks to play out, so after reporting a body
-## the car does not report it again for CRASH_REPEAT_SECONDS.
+## the car does not report it again for CRASH_REPEAT_SECONDS. Damage is not held back: every tick of a hit
+## adds its own impulse to `damage`, so the whole hit is counted however many ticks it takes.
 func _report_crashes(delta: float) -> void:
 	for id: int in _recent_crashes.keys():
 		_recent_crashes[id] -= delta
@@ -241,11 +247,20 @@ func _report_crashes(delta: float) -> void:
 			_recent_crashes.erase(id)
 	var state := PhysicsServer3D.body_get_direct_state(get_rid())
 	var impulses := {}
+	# The push each body gave the car, as a vector. It points away from where the hit came from.
+	var pushes := {}
 	for i in state.get_contact_count():
 		var id := state.get_contact_collider_id(i)
-		impulses[id] = impulses.get(id, 0.0) + state.get_contact_impulse(i).length()
+		var push := state.get_contact_impulse(i)
+		impulses[id] = impulses.get(id, 0.0) + push.length()
+		pushes[id] = pushes.get(id, Vector3.ZERO) + push
 	for id: int in impulses:
-		if impulses[id] >= spec.mass * CRASH_MIN_SPEED_CHANGE and not _recent_crashes.has(id):
+		if impulses[id] < spec.mass * CRASH_MIN_SPEED_CHANGE:
+			continue
+		# Scaled by mass, so the same change of speed does the same damage to a heavy car as to a light one.
+		var from: Vector3 = -(state.transform.basis.inverse() * pushes[id])
+		damage.apply_impact(from, impulses[id] * CarDamage.REFERENCE_MASS / spec.mass)
+		if not _recent_crashes.has(id):
 			_recent_crashes[id] = CRASH_REPEAT_SECONDS
 			crashed.emit(impulses[id], instance_from_id(id) as Node)
 
@@ -429,10 +444,13 @@ func _tread_stretch(wheel: Wheel, slide_speed: float) -> Vector3:
 
 
 ## Push of the engine at the current speed, positive forward. It falls as speed rises until, at top speed,
-## it only just balances air drag and rolling resistance.
+## it only just balances air drag and rolling resistance. Damage lowers the top speed, and a stalled engine
+## pushes nothing.
 func _engine_force() -> float:
+	if damage.stalled():
+		return 0.0
 	var forward_speed := linear_velocity.dot(-global_basis.z)
-	var top_speed := spec.top_speed_kmh / 3.6
+	var top_speed := spec.top_speed_kmh / 3.6 * damage.top_speed_mult()
 	var push := spec.engine_force
 	if _throttle < 0.0:
 		forward_speed = -forward_speed

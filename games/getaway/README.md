@@ -23,6 +23,7 @@ Everything runs through these scripts. None needs Godot installed.
 | `games/getaway/tools/godot.sh --path games/getaway` | Plays the game. |
 | `games/getaway/tools/godot.sh --path games/getaway --editor` | Opens the project in the Godot editor. |
 | `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures and sky into `assets_cache/`. |
+| `games/getaway/tools/godot.sh --headless --path games/getaway -s tools/gen_fx_textures.gd` | Redraws the particle textures in `assets/fx/` (only needed to change how they look). |
 
 `godot.sh` runs the Godot build pinned in `GODOT_VERSION`. On first use it downloads that build for your machine
 (macOS or Linux), checks its sha256 against the pin, and unpacks it into `~/.cache/getaway-godot`. That folder is
@@ -39,7 +40,7 @@ To change the Godot version, edit every value in `GODOT_VERSION` and run the tes
 | Steer | A and D, or Left and Right | Left stick |
 | Handbrake | Space | A (Cross) |
 | Get in or out of a car | F | Y (Triangle) |
-| Put a stuck car back on the road (hold 3 s) | R | Back (Share) |
+| Put a stuck car back on the road (hold 3 s) | Backspace | Back (Share) |
 | Look around | hold the right mouse button and move the mouse | Right stick |
 | Keep the view where it is | hold the right mouse button | hold the right stick in |
 
@@ -75,6 +76,27 @@ been fetched.
 `project.godot` turns off Godot's `.blend` import, because the ambientCG zips each carry a `.blend` file and Godot
 stops importing when it finds one and has no Blender to open it with.
 
+## Effects
+
+Particle effects are scenes in `scenes/fx/`, each a `GPUParticles3D` (some with more emitters and a light under it):
+muzzle flash, impact sparks, impact dust, smoke cloud, explosion, tyre smoke and rain splash. `Fx` (`src/fx/fx.gd`)
+puts them in the world. The world scene holds one `Fx` node and hooks gameplay to it by signal:
+
+```gdscript
+fx.watch_weapon(weapon, muzzle_node)   # muzzle flash on Weapon.fired
+fx.watch_ballistics(ballistics)        # sparks off car doors, dust off everything else, on Ballistics.traced
+fx.watch_throwable(throwable)          # explosion for a frag, smoke cloud for a smoke grenade, on detonated
+```
+
+Tyre smoke and rain splashes run until switched off. Whoever owns one fixes it in place once with
+`fx.attach(&"tyre_smoke", wheel)` and switches it with `Fx.set_emitting(effect, on)`.
+
+On the Low preset every emitter gets 40% of its particles (`Fx.LOW_AMOUNT_SCALE`). `Fx.settings` is where the preset
+is read from.
+
+The textures in `assets/fx/` are drawn by `tools/gen_fx_textures.gd` from seeded noise and committed, so effects
+need no download.
+
 ## Tests
 
 Tests use [GUT](https://github.com/bitwes/Gut) 9.7.1, vendored unchanged in `addons/gut/` (MIT, see
@@ -108,11 +130,13 @@ assets.lock.json  the pinned assets: URL, sha256, license, destination
 ASSETS.md         every outside asset, with source and license
 game.yaml         studio metadata (engine: godot)
 scenes/           scenes, saved as text (.tscn)
+assets/fx/        particle textures, drawn by tools/gen_fx_textures.gd
 src/core/         code shared by the whole game (AssetLib)
 src/city/         the Harbor district: road graph, seeded generator, building kit, scene builder
+src/fx/           the particle effect spawner
 src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
-tools/            godot.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh
+tools/            godot.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, gen_fx_textures.gd
 addons/gut/       the test framework (vendored)
 ```
 
