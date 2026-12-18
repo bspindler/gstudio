@@ -1,3 +1,14 @@
-[gd_scene format=3]
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/harbor.tscn" id="1_harbor"]
+[ext_resource type="Script" path="res://src/player/player_controller.gd" id="9_player"]
+[ext_resource type="PackedScene" path="res://scenes/car_saloon.tscn" id="9_saloon"]
 
 [node name="Main" type="Node3D"]
+
+[node name="Harbor" parent="." instance=ExtResource("1_harbor")]
+
+[node name="Player" type="Node3D" parent="."]
+script = ExtResource("9_player")
+harbor_path = NodePath("../Harbor")
+car_scene = ExtResource("9_saloon")
