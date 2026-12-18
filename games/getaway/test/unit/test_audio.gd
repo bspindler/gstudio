@@ -169,8 +169,43 @@ func test_tyres_squeal_only_when_sliding():
 	assert_false(tyres.playing)
 
 
+func test_tyre_pitch_barely_moves_and_a_gentle_slip_is_near_silent():
+	var engine: EngineSound = add_child_autofree(load(Audio.SCENES[&"engine"]).instantiate())
+	var gentle := lerpf(EngineSound.SLIDE_FROM_MS, EngineSound.SLIDE_FULL_MS, 0.2)
+	for wet: bool in [false, true]:
+		for layer: String in ["Tyres", "Scrub"]:
+			var player: AudioStreamPlayer3D = engine.get_node(layer)
+			var on := "%s, %s road" % [layer, "wet" if wet else "dry"]
+			# From the first slip to three times a full slide: the note never bends more than 6%.
+			for step in 61:
+				engine.set_slide(lerpf(EngineSound.SLIDE_FROM_MS, EngineSound.SLIDE_FULL_MS * 3.0, step / 60.0) + 0.01, wet)
+				assert_between(player.pitch_scale, 0.94, 1.06, "%s: pitch at step %d" % [on, step])
+			engine.set_slide(gentle, wet)
+			assert_lt(player.volume_db, -20.0, "%s: a gentle slip is under a tenth of full level" % on)
+		engine.set_slide(EngineSound.SLIDE_FULL_MS, wet)
+		var loudest: float = maxf(engine.get_node("Tyres").volume_db, engine.get_node("Scrub").volume_db)
+		assert_gt(loudest, -6.0, "a hard slide is loud (%s)" % ("wet" if wet else "dry"))
+		assert_lte(loudest, 0.0, "and never above the scene's level")
+
+
+func test_wet_road_slide_is_scrub_over_a_faint_screech():
+	var engine: EngineSound = add_child_autofree(load(Audio.SCENES[&"engine"]).instantiate())
+	var screech: AudioStreamPlayer3D = engine.get_node("Tyres")
+	var scrub: AudioStreamPlayer3D = engine.get_node("Scrub")
+	for speed: float in [lerpf(EngineSound.SLIDE_FROM_MS, EngineSound.SLIDE_FULL_MS, 0.4), EngineSound.SLIDE_FULL_MS]:
+		engine.set_slide(speed, true)
+		assert_true(screech.playing and scrub.playing, "both layers are heard in a slide")
+		assert_gt(scrub.volume_db, screech.volume_db + 6.0, "wet: the scrub leads at %.1f m/s" % speed)
+		var wet_screech := screech.volume_db
+		engine.set_slide(speed, false)
+		assert_gt(screech.volume_db, scrub.volume_db + 6.0, "dry: the screech leads at %.1f m/s" % speed)
+		assert_gt(screech.volume_db, wet_screech, "the screech is louder on a dry road")
+	engine.set_slide(0.0, true)
+	assert_false(screech.playing or scrub.playing, "rolling straight is quiet")
+
+
 func test_engine_and_siren_loops_are_committed_and_loop():
-	for path in ["engine_idle", "engine_rev", "tyre_screech", "siren_wail"]:
+	for path in ["engine_idle", "engine_rev", "tyre_screech", "tyre_scrub", "siren_wail"]:
 		var stream := load("res://assets/audio/%s.wav" % path) as AudioStreamWAV
 		assert_not_null(stream, path)
 		if stream != null:

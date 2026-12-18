@@ -332,6 +332,32 @@ func test_each_gun_the_player_carries_is_heard_once():
 			func(link: Dictionary) -> bool: return link.callable.get_object() == game.audio).size(), 1)
 
 
+func test_a_slide_in_the_rain_is_heard_as_wet_scrub():
+	var car := game.player.car
+	if game.player.state.mode != PlayerState.Mode.DRIVING:
+		_stand_at(car.global_position + car.global_basis.x * 1.5)
+		assert_true(game.player.state.enter_car(car))
+	assert_true(game.night.raining and car.surface_wet, "the game's road is wet")
+	var engine: EngineSound = car.get_children().filter(func(node: Node) -> bool: return node is EngineSound)[0]
+	var screech: AudioStreamPlayer3D = engine.get_node("Tyres")
+	var scrub: AudioStreamPlayer3D = engine.get_node("Scrub")
+	# Sideways across the road on all four tyres, as at the top of a handbrake turn.
+	var was := car.transform
+	car.linear_velocity = car.global_basis.x * 12.0
+	await _ticks(3)
+	assert_gt(car.tyre_slide_speed(), EngineSound.SLIDE_FULL_MS * 0.5, "the tyres are sliding")
+	engine.follow(1.0)
+	assert_true(scrub.playing and screech.playing, "the slide is heard")
+	assert_gt(scrub.volume_db, screech.volume_db + 6.0, "the wet scrub leads; the screech is a faint edge")
+	assert_between(scrub.pitch_scale, 0.94, 1.06)
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.transform = was
+	await _ticks(3)
+	engine.follow(1.0)
+	assert_false(scrub.playing or screech.playing, "and stops with it")
+
+
 func test_the_engine_runs_only_while_the_player_drives():
 	var car := game.player.car
 	if game.player.state.mode != PlayerState.Mode.DRIVING:

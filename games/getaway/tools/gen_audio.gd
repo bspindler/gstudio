@@ -9,7 +9,8 @@ extends SceneTree
 ##
 ## engine_idle.wav      loop: a four-cylinder engine ticking over. EngineSound plays it faster as the revs rise.
 ## engine_rev.wav       loop: the same engine on the power, brighter. Crossfaded in over the idle.
-## tyre_screech.wav     loop: tyres sliding across the road.
+## tyre_screech.wav     loop: rubber sliding on asphalt, the dry part of a skid: grainy noise in the 1-3 kHz band.
+## tyre_scrub.wav       loop: tyres scrubbing across a wet road: a lower hiss with water spray over it.
 ## siren_wail.wav       loop: a two-tone electronic wail, sweeping up and down once.
 ## radio_pursuit.wav    police radio: a burst of static and three rising beeps.
 ## radio_search.wav     police radio: static and two level beeps.
@@ -31,7 +32,8 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
 	_save("engine_idle.wav", _engine(1.0, 28.0, 0.35, 101), true)
 	_save("engine_rev.wav", _engine(1.0, 100.0, 1.0, 102), true)
-	_save("tyre_screech.wav", _screech(1.0, 201), true)
+	_save("tyre_screech.wav", _screech(3.0, 201), true)
+	_save("tyre_scrub.wav", _scrub(4.0, 202), true)
 	_save("siren_wail.wav", _siren(3.0, 620.0, 1380.0), true)
 	_save("radio_pursuit.wav", _radio(1.1, [900.0, 1100.0, 1300.0], 0.09, 0.06, 301), false)
 	_save("radio_search.wav", _radio(1.1, [1000.0, 1000.0], 0.14, 0.12, 302), false)
@@ -96,31 +98,171 @@ func _engine(seconds: float, firing_hz: float, brightness: float, seed_value: in
 	return out
 
 
-## Tyres sliding: a few squealing tones that waver, over a band of hiss. Every tone, every waver and every
-## part of the hiss turns a whole number of times in the loop, so it repeats without a seam.
+## Rubber sliding on asphalt. A sliding tyre makes friction noise, not a note: this is white noise through three
+## resonant bands, at about 900 Hz, 1.8 kHz and 3 kHz, each swelling and sinking a few times a second by itself,
+## so the colour drifts while no pitch moves. No band is tuned or swept: there is no tone to waver. The rubber
+## grips and lets go 40 to 120 times a second, which gives the sound its grain. The loop repeats without a seam
+## (see _filtered, _swell and _grain).
 func _screech(seconds: float, seed_value: int) -> PackedFloat32Array:
 	var rng := _rng(seed_value)
 	var count := roundi(seconds * RATE)
+	var white := _white(count, rng)
+	# [centre in Hz, Q, level]
+	var bands: Array[Array] = [[900.0, 5.0, 0.8], [1800.0, 7.0, 1.0], [3000.0, 6.0, 0.45]]
 	var out := PackedFloat32Array()
 	out.resize(count)
-	# [turns in the loop, level, waver depth in turns, waver turns in the loop, phase]
-	var tones: Array[Array] = []
-	for hz: float in [1040.0, 1310.0, 1575.0, 2130.0]:
-		tones.append([roundf(hz * seconds), rng.randf_range(0.5, 1.0), rng.randf_range(1.5, 4.0), float(rng.randi_range(3, 9)), rng.randf() * TAU])
-	var hiss: Array[Array] = []
-	for part in 70:
-		hiss.append([float(rng.randi_range(roundi(700.0 * seconds), roundi(3600.0 * seconds))), rng.randf_range(0.2, 1.0), rng.randf() * TAU])
+	for band in bands:
+		var ringing := _filtered(white, _band_pass(band[0], band[1]))
+		var swell := _swell(count, seconds, 2.0, 6.0, rng)
+		for i in count:
+			out[i] += band[2] * ringing[i] * lerpf(0.45, 1.0, swell[i])
+	var grain := _grain(count, seconds, 40.0, 120.0, rng)
+	var loudest := _loudest(out)
+	for i in count:
+		# Driven a little into the soft limit, which roughens it.
+		out[i] = tanh(out[i] / loudest * 1.6 * lerpf(0.35, 1.0, grain[i]))
+	return out
+
+
+## Tyres scrubbing across a wet road: the water takes the squeal away and leaves a lower, noisier "shhhrrr".
+## Two parts. The scrub is noise with the top and the bottom taken off (250 Hz to 2 kHz), with the same
+## stick-slip grain as the screech, shallower. The spray is the hiss of water thrown off the tread: noise from
+## 3.5 to 7 kHz that comes in gusts and spatters. The loop repeats without a seam.
+func _scrub(seconds: float, seed_value: int) -> PackedFloat32Array:
+	var rng := _rng(seed_value)
+	var count := roundi(seconds * RATE)
+	var scrub := _filtered(_filtered(_white(count, rng), _high_pass(250.0)), _low_pass(2000.0))
+	var spray := _filtered(_filtered(_white(count, rng), _high_pass(3500.0)), _low_pass(7000.0))
+	var scrub_swell := _swell(count, seconds, 2.0, 6.0, rng)
+	var gusts := _swell(count, seconds, 1.0, 4.0, rng)
+	var spatter := _swell(count, seconds, 9.0, 24.0, rng)
+	var grain := _grain(count, seconds, 40.0, 120.0, rng)
+	var scrub_peak := _loudest(scrub)
+	var spray_peak := _loudest(spray)
+	var out := PackedFloat32Array()
+	out.resize(count)
+	for i in count:
+		var sample := scrub[i] / scrub_peak * lerpf(0.6, 1.0, scrub_swell[i]) * lerpf(0.5, 1.0, grain[i])
+		sample += 0.4 * spray[i] / spray_peak * lerpf(0.35, 1.0, gusts[i]) * lerpf(0.5, 1.0, spatter[i])
+		out[i] = sample
+	return out
+
+
+## `count` samples of white noise.
+func _white(count: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(count)
+	for i in count:
+		out[i] = rng.randf_range(-1.0, 1.0)
+	return out
+
+
+func _loudest(samples: PackedFloat32Array) -> float:
+	var loudest := 0.0
+	for sample in samples:
+		loudest = maxf(loudest, absf(sample))
+	return maxf(loudest, 0.000001)
+
+
+## The five numbers of a two-pole filter [b0, b1, b2, a1, a2] (the "Audio EQ Cookbook" forms) that passes a band
+## around `hz`. `q` is the centre over the width of the band; the centre itself passes at full level.
+func _band_pass(hz: float, q: float) -> Array[float]:
+	var w := TAU * hz / RATE
+	var alpha := sin(w) / (2.0 * q)
+	var a0 := 1.0 + alpha
+	return [alpha / a0, 0.0, -alpha / a0, -2.0 * cos(w) / a0, (1.0 - alpha) / a0]
+
+
+## A two-pole filter that passes what is below `hz` and falls away above it, with no peak at the corner.
+func _low_pass(hz: float) -> Array[float]:
+	var w := TAU * hz / RATE
+	var alpha := sin(w) / (2.0 * sqrt(0.5))
+	var a0 := 1.0 + alpha
+	var b1 := (1.0 - cos(w)) / a0
+	return [b1 / 2.0, b1, b1 / 2.0, -2.0 * cos(w) / a0, (1.0 - alpha) / a0]
+
+
+## A two-pole filter that passes what is above `hz` and falls away below it, with no peak at the corner.
+func _high_pass(hz: float) -> Array[float]:
+	var w := TAU * hz / RATE
+	var alpha := sin(w) / (2.0 * sqrt(0.5))
+	var a0 := 1.0 + alpha
+	var b1 := -(1.0 + cos(w)) / a0
+	return [-b1 / 2.0, b1, -b1 / 2.0, -2.0 * cos(w) / a0, (1.0 - alpha) / a0]
+
+
+## The samples through a filter from _band_pass, _low_pass or _high_pass, as a loop: the filter runs round the
+## samples twice and the second round is kept. By then it has forgotten its start, so the end of what it gives
+## runs on into the beginning without a seam.
+func _filtered(samples: PackedFloat32Array, filter: Array[float]) -> PackedFloat32Array:
+	var count := samples.size()
+	var out := PackedFloat32Array()
+	out.resize(count)
+	var x1 := 0.0
+	var x2 := 0.0
+	var y1 := 0.0
+	var y2 := 0.0
+	for i in count * 2:
+		var x := samples[i % count]
+		var y := filter[0] * x + filter[1] * x1 + filter[2] * x2 - filter[3] * y1 - filter[4] * y2
+		x2 = x1
+		x1 = x
+		y2 = y1
+		y1 = y
+		if i >= count:
+			out[i - count] = y
+	return out
+
+
+## A level that wanders between 0 and 1 with no pattern to the ear, `low_hz` to `high_hz` times a second: five
+## slow waves of different lengths added up. Each turns a whole number of times in the loop, so it repeats
+## without a seam.
+func _swell(count: int, seconds: float, low_hz: float, high_hz: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# [turns in the loop, phase]
+	var waves: Array[Array] = []
+	for wave in 5:
+		waves.append([float(rng.randi_range(ceili(low_hz * seconds), floori(high_hz * seconds))), rng.randf() * TAU])
+	var out := PackedFloat32Array()
+	out.resize(count)
+	var lowest := INF
+	var highest := -INF
 	for i in count:
 		var t := float(i) / count
-		var sample := 0.0
-		for tone in tones:
-			sample += tone[1] * sin(TAU * tone[0] * t + tone[2] * sin(TAU * tone[3] * t + tone[4]))
-		var rough := 0.0
-		for part in hiss:
-			rough += part[1] * sin(TAU * part[0] * t + part[2])
-		# The squeal grabs and lets go a few times a second.
-		var grab := 0.75 + 0.25 * sin(TAU * 7.0 * t)
-		out[i] = sample * 0.3 * grab + rough * 0.05
+		var sum := 0.0
+		for wave in waves:
+			sum += sin(TAU * wave[0] * t + wave[1])
+		out[i] = sum
+		lowest = minf(lowest, sum)
+		highest = maxf(highest, sum)
+	for i in count:
+		out[i] = inverse_lerp(lowest, highest, out[i])
+	return out
+
+
+## Stick-slip: the tread grips the road, lets go and grips again, `low_hz` to `high_hz` times a second, the
+## rate wandering between the two. The level out is 1.0 at each let-go and decays until the next; no two
+## let-gos are equally strong. The rate is nudged so that a whole number of them fit the loop.
+func _grain(count: int, seconds: float, low_hz: float, high_hz: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var rate := _swell(count, seconds, 0.5, 2.0, rng)
+	var turns := PackedFloat32Array()
+	turns.resize(count)
+	var total := 0.0
+	for i in count:
+		turns[i] = total
+		total += lerpf(low_hz, high_hz, rate[i]) / RATE
+	var whole := roundi(total)
+	var fit := whole / total
+	var strength := PackedFloat32Array()
+	for slip in whole:
+		strength.append(rng.randf_range(0.4, 1.0))
+	var out := PackedFloat32Array()
+	out.resize(count)
+	for i in count:
+		var turn := turns[i] * fit
+		var since := turn - floorf(turn)
+		# It rises over 2 ms, so a let-go is not a click.
+		var rise := minf(since / lerpf(low_hz, high_hz, rate[i]) / 0.002, 1.0)
+		out[i] = strength[int(turn) % whole] * exp(-since * 3.0) * rise
 	return out
 
 
