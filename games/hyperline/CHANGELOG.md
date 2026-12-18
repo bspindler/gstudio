@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.11 (2026-12-17)
+- The jump hint on the ready screen now sits a little lower, with clear space between it and the sector title.
+
 ## 0.25.10 (2026-12-15)
 - Each sector's intro banner now shows a small neon silhouette of the new obstacle, so you know what's coming before it reaches you.
 

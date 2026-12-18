@@ -101,7 +101,7 @@ button:focus-visible{outline:2px solid var(--volt);outline-offset:2px}
 .banner{position:absolute;left:0;right:0;top:84px;text-align:center;pointer-events:none;animation:ban 2.4s ease-out forwards}
 .banner .k{font-size:12px;font-weight:700;letter-spacing:.3em;color:var(--dim)}
 .banner .n{font-family:var(--display);font-size:clamp(26px,8.5vw,40px);line-height:1.1;color:var(--volt);text-shadow:0 0 8px var(--volt),0 0 26px rgba(255,228,92,.55)}
-.banner .h{margin:6px auto 0;max-width:300px;font-size:13px;font-weight:600;color:var(--text);background:rgba(7,3,15,.6);border-radius:8px;padding:4px 10px;display:inline-block}
+.banner .h{margin:16px auto 0;max-width:300px;font-size:13px;font-weight:600;color:var(--text);background:rgba(7,3,15,.6);border-radius:8px;padding:4px 10px;display:inline-block}
 .banner .ic svg{display:block;width:72px;height:30px;margin:6px auto 0;filter:drop-shadow(0 0 4px rgba(255,43,214,.6))}
 @keyframes ban{0%{opacity:0;transform:scale(1.25)}10%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
 
@@ -310,7 +310,7 @@ import { kick, KICK_JUMP, kickLand, landPitch, nearChain, SLOWMO, springStep } f
 // The version is written once, in createStudio below (Hal's release bump edits that literal and game.yaml);
 // Settings shows the same string, read back from the options when the SDK takes the endpoint.
 let VERSION = '';
-const studio = createStudio({ game: 'hyperline', version: '0.25.10', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
+const studio = createStudio({ game: 'hyperline', version: '0.25.11', get endpoint() { VERSION = this.version; return /[?&]perf(=|&|$)/.test(location.search) ? resolveEndpoint(location, window.STUDIO_CONFIG) : ''; } });
 const $ = (id) => document.getElementById(id);
 const audio = createAudio({ phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches });
 // The music follows course time at the runner's centre (where take-offs are measured), so its beats are the track's.
