@@ -22,7 +22,7 @@ Everything runs through these scripts. None needs Godot installed.
 | `games/getaway/tools/test.sh` | Runs every test headless. Exits non-zero unless all of them ran and passed. |
 | `games/getaway/tools/godot.sh --path games/getaway` | Plays the game. |
 | `games/getaway/tools/godot.sh --path games/getaway --editor` | Opens the project in the Godot editor. |
-| `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures, sky and sounds into `assets_cache/`. |
+| `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures, sky, character model and sounds into `assets_cache/`. |
 | `games/getaway/tools/import.sh` | Imports the project headless, as opening the editor would. `test.sh` and `record_demo.sh` run it first. |
 | `games/getaway/tools/record_demo.sh` | Records a scripted demo to `build/<demo-name>.mp4`. Needs ffmpeg. |
 | `games/getaway/tools/godot.sh --headless --path games/getaway -s tools/gen_fx_textures.gd` | Redraws the particle textures in `assets/fx/` (only needed to change how they look). |
@@ -75,8 +75,66 @@ From the driver's seat, fire works below 25 km/h and out of the side windows onl
 first (hold the right mouse button or LB, or use the right stick).
 
 The actions are `fire`, `reload`, `next_weapon`, `sprint`, `cover`, and `move_forward`, `move_back` for the left
-stick; `look` doubles as aim. `scenes/player.tscn` is the player's body (`PlayerFoot`) with their gun
-(`PlayerArms`); `PlayerController` makes one and exposes them as `foot` and `arms`.
+stick; `look` doubles as aim. `scenes/player.tscn` is the player's body (`PlayerFoot`) with their figure
+(`Humanoid`) and their gun (`PlayerArms`); `PlayerController` makes one and exposes them as `foot` and `arms`.
+
+### People
+
+`Humanoid` (`src/core/humanoid.gd`) is what anyone on foot looks like: the player, guards and police. With the
+fetched model it is an animated mannequin, recoloured for its `look` (`ROBBER`, `GUARD`, `POLICE`) and with its
+head covered by a balaclava or a helmet, so nobody shows a face. Its owner calls `pose(name)` with what the body
+is doing (`idle`, `armed`, `walk`, `run`, `sprint`, `aim`, `crouch`, `crouch_walk`, `dazed`, `down`) and
+`act(name)` for something done once over the pose (`fire`, `reload`, `hit`). `PlayerFoot` picks the pose from
+the player's movement, aim and cover. Without the fetched model it is a plain figure made of shapes, which
+crouches and falls over and is otherwise still.
+
+So that people can be made out at night, cloth gives off a trace of its own colour and catches light at its
+edges, the police wear a reflective band round the chest, and a guard carries a small torch (a `SpotLight3D`
+with no shadows).
+
+A pose is one whole-body animation. Aiming while walking shows the walk, not the raised gun: the two are not
+yet blended.
+
+### Guards and police on foot
+
+`EnemyAI` (`src/combat/enemy_ai.gd`) is a guard (`scenes/guard.tscn`) or a police officer on foot
+(`scenes/police/foot_officer.tscn`). Put one in the world and wire it:
+
+```gdscript
+enemy.setup(clock, rng, sight, dispatcher)             # game time, chance, the Sight service, the Dispatcher
+enemy.watch(controller.foot, controller.state)         # who the player is
+enemy.fx = fx                                          # optional: muzzle flashes and impacts
+controller.arms.gunfire.connect(enemy.hear_gunfire)    # it hears the player's shots
+```
+
+- **Noticing.** Suspicion rises by 1.0 for each second it sees the player and fades when it does not. At 2.0
+  it is `alert`, and 3 s later it raises the alarm: `Dispatcher.report_sighting` (with `Dispatcher.ON_FOOT`
+  for a player on foot) and every enemy within 40 m joins the fight. Only downing it in those 3 s stops the
+  alarm. Being shot, hearing a shot, a flash and a concussion blast all make it alert at once. A police
+  officer who sees a player the dispatcher already has a response out for fights and reports at once.
+- **Fighting.** The first into the fight suppresses: it gets behind cover that hides it and still gives it a
+  shot (`CoverFinder`, with the same `Cover` rules the player uses), and fires in bursts from there. The
+  second flanks: it runs round to the player's side along the navigation mesh without firing, then fights
+  from there. Further enemies alternate. With no cover in reach they fight in the open. A fight is the
+  enemies within 40 m of one another: each fight shares out its own parts.
+- **Shooting.** An enemy fires only when a round can get from its gun to the player, or to where they were
+  in the last 2 s: never with a building (anything on the sight-blocker layer), a wall, a parked car, another
+  enemy or a passer-by in the way. Glass, thin walls and car doors are shot through. It aims at the chest,
+  or the head when only that shows. Hits land through `HitDispatch`, the same as the player's.
+- **Hunting.** After 5 s without seeing the player, each walks to a place of its own on a 3 m ring round
+  where the player was last seen, and holds there looking round. One that gets no nearer for 4 s (the player
+  is on a roof, or the route ends short) holds where it is. Either way it emits `lost_player(at)` and
+  `is_holding()` is true until it sees the player again. Enemies standing within 1.2 m step apart.
+- **Smoke, flash, concussion.** Smoke hides the player (`Sight`), so suspicion stops rising and a fighter
+  holds its fire after 2 s. A flash makes it `blinded` (sees nothing, does not shoot) and a concussion blast
+  `stunned` (also cannot move), through `blind(seconds)` and `stun(seconds)` on the body.
+- **Down.** At no hit points it is `down`: it falls, bullets pass it, and it does nothing more. Nothing is
+  freed; whoever spawned it removes it.
+
+Enemies are in the node group `enemies` (`EnemyAI.GROUP`). `state_changed`, `alarm_raised`, `gunfire`,
+`downed` and `lost_player` are its signals. Its gun is `EnemyGun` (`enemy.gun.weapon` is the `Weapon`) and its
+routes `FootRoute`, which uses the `Agent` (`NavigationAgent3D`) in the scene; while the navigation mesh is
+still baking, or where it gives no path, an enemy heads straight for where it is going.
 
 Physics interpolation is on (`physics/common/physics_interpolation` in `project.godot`), so cars move smoothly on a
 display faster than the 60 Hz physics tick. A node that is moved on drawn frames (in `_process`), such as a camera,
@@ -85,7 +143,7 @@ must set `physics_interpolation_mode` to off, and should read what it follows wi
 
 ## Assets
 
-Textures, the sky and the recorded sounds are not in git. `assets.lock.json` pins each one by URL and sha256, and
+Textures, the sky, the character model and the recorded sounds are not in git. `assets.lock.json` pins each one by URL and sha256, and
 `ASSETS.md` lists its source and license (all CC0 so far). To get them:
 
 ```sh
@@ -99,6 +157,8 @@ again downloads only what is missing or no longer matches the lock. Zips are kep
 The game runs without the downloads. `AssetLib.material(id)` (`src/core/asset_lib.gd`) returns the fetched PBR
 material, or a plain grey one with one warning for each missing id. `AssetLib.texture(id, file_suffix)` returns one
 fetched texture file (the night sky), or null with one warning, and the night then draws a plain dark sky.
+`AssetLib.scene(id)` returns a fetched model (the people), or null with one warning, and people are then plain
+figures made of shapes.
 `AssetLib.audio(id, file)` returns one fetched sound, or null with one warning for each asset that is missing, and
 that sound is then simply not played. `AssetLib.has(id)` says whether an asset has been fetched.
 
@@ -249,7 +309,9 @@ scenes/           scenes, saved as text (.tscn)
 assets/fx/        particle textures, drawn by tools/gen_fx_textures.gd
 assets/audio/     synthesised sounds, made by tools/gen_audio.gd
 default_bus_layout.tres  the audio buses
-src/core/         code shared by the whole game (AssetLib)
+src/core/         code shared by the whole game (AssetLib, Humanoid)
+src/combat/       guns, bullets, cover, health, throwables, what a hit does (HitDispatch), and the guards and
+                  police on foot (EnemyAI, with EnemyGun, CoverFinder and FootRoute)
 src/city/         the Harbor district: road graph, seeded generator, building kit, streetlights, scene builder
 src/look/         the night-rain look: quality presets, environment, wet surfaces, rain, free camera
 src/demo/         the demo driver the recorder plays

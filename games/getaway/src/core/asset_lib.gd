@@ -1,9 +1,11 @@
 class_name AssetLib
-## Materials, textures and sounds built from the assets that tools/fetch_assets.sh downloads into assets_cache/.
+## Materials, textures, models and sounds built from the assets that tools/fetch_assets.sh downloads into
+## assets_cache/.
 ##
 ## The game must run without those downloads, so an asset that isn't there gives a plain grey material
-## and one warning, never a null or an error. A sound that isn't there gives no stream and one warning, and
-## whoever asked plays nothing.
+## and one warning, never an error. A missing texture or model gives null, and the caller draws something
+## plain in its place. A sound that isn't there gives no stream and one warning, and whoever asked plays
+## nothing.
 ##
 ## Asset ids are the `id` values in assets.lock.json. Materials are shared: every caller asking for the
 ## same id gets the same object, so duplicate() one before changing it for a single surface.
@@ -13,6 +15,8 @@ const LOCK_PATH := "res://assets.lock.json"
 static var _materials: Dictionary[String, Material] = {}
 # "<id><file suffix>" -> the texture, or null when it was asked for and is not there.
 static var _textures: Dictionary[String, Texture2D] = {}
+# Asset id -> the model, or null when it was asked for and is not there.
+static var _scenes: Dictionary[String, PackedScene] = {}
 # "<id>/<file>" -> the sound, or null when it was asked for and is not there.
 static var _sounds: Dictionary[String, AudioStream] = {}
 # The asset ids a missing sound has been reported for.
@@ -63,6 +67,28 @@ static func texture(id: String, file_suffix: String) -> Texture2D:
 			% [id, file_suffix]
 		)
 	_textures[key] = found
+	return found
+
+
+## A fetched 3D model, as the scene Godot imports it to: the people are scene("humanoid"). The id is the lock
+## entry of the model's main file (.gltf, .glb). Null when the file isn't in the cache or isn't imported yet,
+## with one warning for each missing id.
+static func scene(id: String) -> PackedScene:
+	if _scenes.has(id):
+		return _scenes[id]
+	var path := _location(id)
+	var found: PackedScene = null
+	if not path.is_empty() and ResourceLoader.exists(path, "PackedScene"):
+		found = load(path) as PackedScene
+	if found == null:
+		push_warning(
+			(
+				'AssetLib: no fetched model "%s"; drawing a plain figure in its place. '
+				+ "Run games/getaway/tools/fetch_assets.sh, then open the editor once to import."
+			)
+			% id
+		)
+	_scenes[id] = found
 	return found
 
 
