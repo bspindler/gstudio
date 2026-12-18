@@ -9,6 +9,8 @@ const START_PARTS := 2
 
 ## The save's key for parts. SaveGame keeps it without knowing it, so its number comes back as a float.
 const PARTS_KEY := "parts"
+## The save's key that is true once the starting cash and parts have been given. See Hideout.start_new_game.
+const STARTED_KEY := "started"
 
 var cash := 0
 ## Opens up the dealer's stock. It is earned on jobs and never spent.

@@ -36,8 +36,9 @@ const CEILING_HEIGHT := 3.2
 const WALL_THICKNESS := 0.4
 ## The floor stands a kerb above the road, like the pavement the lot is part of.
 const FLOOR_HEIGHT := Harbor.KERB_HEIGHT
-## How far the ramp up to the door reaches into the alley.
-const RAMP_M := 1.0
+## How far the kerb at the door is cut back into a slope. The pavement the lot stands on ends at the door, so
+## the slope has to be on the alley side; it is kept this short so it hugs the wall, clear of passing cars.
+const RAMP_M := 0.3
 ## The building is as tall outside as the block Harbor builds on the lot: a ground floor and two more.
 const _TOP := BuildingKit.GROUND_FLOOR_M + 2 * BuildingKit.FLOOR_M
 
@@ -55,20 +56,34 @@ var harbor: Harbor
 
 var _open_station: StringName = &""
 var _shell: Node3D
+## What the last rest did, and why the last save failed. Each is "" when there is nothing to say.
+var _rest_notice := ""
+var _save_notice := ""
 
 
-## True for a save the economy has never been written to: a first run, or a save from before there was one.
+## True for a save that has not been given its starting state: a first run, or a save from before there was
+## an economy. The save says so itself, under Wallet.STARTED_KEY.
 static func is_new_game(game_save: SaveGame) -> bool:
-	return not game_save.data.has(Wallet.PARTS_KEY)
+	var started: Variant = game_save.data.get(Wallet.STARTED_KEY)
+	return not (started is bool and started)
 
 
-## Gives the save a new game's cash, reputation, parts, arsenal and cars. It does not write the file.
+## Gives the save a new game's starting state and marks it started. Nothing the save already holds is lost:
+## the starting cash, reputation and parts are added to what is there, and the starting arsenal and cars are
+## given only where the save has none. It does not write the file.
 static func start_new_game(game_save: SaveGame) -> void:
-	game_save.data["cash"] = Wallet.START_CASH
-	game_save.data["reputation"] = Wallet.START_REPUTATION
-	game_save.data[Wallet.PARTS_KEY] = Wallet.START_PARTS
-	game_save.data["arsenal"] = Dealer.starting_arsenal()
-	game_save.data["cars"] = Garage.starting_cars()
+	var held := Wallet.from_save(game_save)
+	held.earn(Wallet.START_CASH, Wallet.START_REPUTATION, Wallet.START_PARTS)
+	held.write_to(game_save)
+	if _is_empty_list(game_save.data.get("arsenal")):
+		game_save.data["arsenal"] = Dealer.starting_arsenal()
+	if _is_empty_list(game_save.data.get("cars")):
+		game_save.data["cars"] = Garage.starting_cars()
+	game_save.data[Wallet.STARTED_KEY] = true
+
+
+static func _is_empty_list(value: Variant) -> bool:
+	return not value is Array or value.is_empty()
 
 
 func _ready() -> void:
@@ -77,8 +92,9 @@ func _ready() -> void:
 		if station_panel != null:
 			station_panel.acted.connect(commit)
 			station_panel.close_requested.connect(close_panel)
-	if _shell == null:
-		build(DistrictGen.HIDEOUT_SIZE)
+	# A hideout on its own still gets its walls. One that is moved into a district this frame is built there,
+	# once, for that lot.
+	_build_if_unbuilt.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -88,12 +104,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Takes up the game in `game_save`, starting a new one if it has never been played. `game_clock` is the game's
-## clock, which resting moves on. `game_heat` is the game's heat; left out, it is read from the save.
+## clock, which resting moves on; if it is behind the save's day it is moved up to the start of that day, so
+## a reloaded game never goes back in time. `game_heat` is the game's heat; left out, it is read from the save.
 func open(game_save: SaveGame, game_clock: Clock, game_heat: HeatState = null) -> void:
 	save = game_save
 	clock = game_clock
+	_rest_notice = ""
+	_save_notice = ""
+	_show_status()
 	if is_new_game(save):
 		start_new_game(save)
+	var saved_day := Wallet.whole(save.data.get("day"))
+	if clock.day() < saved_day:
+		clock.advance(saved_day * Clock.DAY_SECONDS - clock.now())
 	var saved_heat: Variant = save.data.get("heat")
 	heat = game_heat if game_heat != null else HeatState.from_dict(saved_heat if saved_heat is Dictionary else {})
 	wallet = Wallet.from_save(save)
@@ -102,7 +125,8 @@ func open(game_save: SaveGame, game_clock: Clock, game_heat: HeatState = null) -
 
 
 ## Puts the wallet, arsenal, cars, heat and day into the save, writes the file when save_path is set, and
-## brings the open panel up to date. A file that can't be written is reported in status_text(); play goes on.
+## brings the open panel up to date. A file that can't be written is reported in status_text() until a later
+## write works; play goes on.
 func commit() -> void:
 	if save == null:
 		return
@@ -111,10 +135,12 @@ func commit() -> void:
 	garage.write_to(save)
 	save.data["heat"] = heat.to_dict()
 	save.data["day"] = clock.day()
+	_save_notice = ""
 	if not save_path.is_empty():
 		var error := save.save_to(save_path)
 		if error != OK:
-			_say("%s The game could not be saved (%s). Your progress is kept while you play." % [status_text(), error_string(error)])
+			_save_notice = "The game could not be saved (%s). Your progress is kept while you play." % error_string(error)
+	_show_status()
 	if _open_station != &"":
 		panel(_open_station).refresh()
 	progress_changed.emit()
@@ -229,9 +255,9 @@ func panel(station: StringName) -> HideoutPanel:
 	return get_node_or_null("UI/" + String(station).capitalize()) as HideoutPanel
 
 
-## The last thing the player was told: what a rest did, or that the game could not be saved.
+## What the player is being told: what the last rest did, and that the last save failed if it did.
 func status_text() -> String:
-	return _status().text
+	return " ".join([_rest_notice, _save_notice].filter(func(notice: String) -> bool: return not notice.is_empty()))
 
 
 ## One line for each district with heat, the hottest first: "harbor: heat 35, police start at level 1".
@@ -248,16 +274,19 @@ func heat_lines() -> PackedStringArray:
 func _lie_low() -> void:
 	garage.rest(1)
 	var lines := heat_lines()
-	_say("You lay low for a day. It is day %d. %s" % [clock.day(), "No district has any heat left." if lines.is_empty() else ". ".join(lines) + "."])
+	_rest_notice = "You lay low for a day. It is day %d. %s" % [clock.day(), "No district has any heat left." if lines.is_empty() else ". ".join(lines) + "."]
 	commit()
 
 
-func _say(text: String) -> void:
-	_status().text = text
+func _show_status() -> void:
+	var label := get_node_or_null("UI/Status") as Label
+	if label != null:
+		label.text = status_text()
 
 
-func _status() -> Label:
-	return get_node("UI/Status")
+func _build_if_unbuilt() -> void:
+	if _shell == null:
+		build(DistrictGen.HIDEOUT_SIZE)
 
 
 func _marker(station: StringName) -> Node3D:
@@ -273,7 +302,7 @@ func _build_shell(batch: BuildingKit.Batch, size: Vector2, rng: Rng) -> void:
 	var plot := Rect2(-half, size)
 	var ceiling := CEILING_HEIGHT
 
-	# The floor, and a ramp up to it from the alley.
+	# The floor, and the kerb at the door cut back to a short slope.
 	batch.add_collider(Vector3(0.0, FLOOR_HEIGHT * 0.5, 0.0), Vector3(size.x, FLOOR_HEIGHT, size.y))
 	batch.add_quad("concrete", Vector3(-half.x, FLOOR_HEIGHT + 0.01, half.y), Vector3(size.x, 0.0, 0.0), Vector3(0.0, 0.0, -size.y))
 	batch.add_ramp("concrete", "concrete", Vector3(half.x + RAMP_M, 0.0, 0.0), Vector3(half.x, FLOOR_HEIGHT, 0.0), DOOR_WIDTH)

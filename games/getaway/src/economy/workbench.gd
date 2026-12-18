@@ -31,15 +31,15 @@ static func has_fitted(weapon: Weapon, spec: AttachmentSpec) -> bool:
 	return false
 
 
-## Fits the attachment for its parts_cost, and hands the gun back with a full magazine. False, with no parts
-## spent, when the wallet is short of parts or the gun already has one: a gun takes one of each attachment.
+## Fits the attachment for its parts_cost. The rounds in the magazine stay as they are: a bigger magazine is
+## filled by the next reload. False, with no parts spent, when the wallet is short of parts or the gun already
+## has one: a gun takes one of each attachment.
 static func fit(wallet: Wallet, weapon: Weapon, spec: AttachmentSpec) -> bool:
 	if weapon == null or spec == null or has_fitted(weapon, spec):
 		return false
 	if not wallet.spend_parts(spec.parts_cost):
 		return false
 	weapon.attachments.append(spec)
-	weapon.ammo_in_mag = weapon.effective().mag
 	return true
 
 

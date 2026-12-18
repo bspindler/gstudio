@@ -3,7 +3,7 @@ extends PanelContainer
 ## One of the hideout's panels: the dealer, the workbench, the garage or the planning map. It lists what the
 ## station offers, a row each with one button, and is rebuilt from the hideout's state whenever that changes.
 
-## Emitted after a button did something to the hideout's state.
+## Emitted after a button changed the hideout's state. A press that was refused emits nothing.
 signal acted
 ## Emitted when the player closes the panel.
 signal close_requested
@@ -69,7 +69,7 @@ func _fill_dealer() -> void:
 		if dealer.owns(spec.id):
 			_row(label, "Owned", false, Callable())
 		else:
-			_row(label, "Buy", wallet.cash >= spec.price, func() -> void: dealer.buy(wallet, spec))
+			_row(label, "Buy", wallet.cash >= spec.price, func() -> bool: return dealer.buy(wallet, spec))
 	for spec in dealer.locked(wallet.reputation):
 		_line("%s    $%d    needs reputation %d" % [spec.display_name, spec.price, spec.rep_required])
 	for throwable: StringName in Dealer.THROWABLE_PRICES:
@@ -79,9 +79,9 @@ func _fill_dealer() -> void:
 			"%s    $%d    carrying %d of %d" % [THROWABLE_NAMES[throwable], price, carried, Throwable.MAX_CARRIED_PER_KIND],
 			"Buy",
 			wallet.cash >= price and carried < Throwable.MAX_CARRIED_PER_KIND,
-			func() -> void: dealer.buy_throwable(wallet, throwable),
+			func() -> bool: return dealer.buy_throwable(wallet, throwable),
 		)
-	_row("Salvaged part    $%d" % Dealer.PART_PRICE, "Buy", wallet.cash >= Dealer.PART_PRICE, func() -> void: dealer.buy_part(wallet))
+	_row("Salvaged part    $%d" % Dealer.PART_PRICE, "Buy", wallet.cash >= Dealer.PART_PRICE, func() -> bool: return dealer.buy_part(wallet))
 
 
 func _fill_workbench() -> void:
@@ -92,9 +92,9 @@ func _fill_workbench() -> void:
 		for part in Workbench.catalogue():
 			var label := "%s: %s" % [weapon.spec.display_name, part.display_name]
 			if Workbench.has_fitted(weapon, part):
-				_row(label + "    fitted", "Remove", true, func() -> void: Workbench.remove(weapon, part))
+				_row(label + "    fitted", "Remove", true, func() -> bool: return Workbench.remove(weapon, part))
 			else:
-				_row("%s    %d parts" % [label, part.parts_cost], "Fit", wallet.parts >= part.parts_cost, func() -> void: Workbench.fit(wallet, weapon, part))
+				_row("%s    %d parts" % [label, part.parts_cost], "Fit", wallet.parts >= part.parts_cost, func() -> bool: return Workbench.fit(wallet, weapon, part))
 	_line("Taking a part off does not give its parts back.")
 
 
@@ -108,14 +108,14 @@ func _fill_garage() -> void:
 				"%s    in the police pound    $%d" % [car_name, Garage.IMPOUND_FEE],
 				"Recover",
 				wallet.cash >= Garage.IMPOUND_FEE,
-				func() -> void: garage.recover_impounded(wallet, car_id),
+				func() -> bool: return garage.recover_impounded(wallet, car_id),
 			)
 			continue
 		var cost := garage.damage_of(car_id).repair_cost()
 		if cost <= 0:
 			_line("%s    no damage" % car_name)
 		else:
-			_row("%s    repair $%d" % [car_name, cost], "Repair", wallet.cash >= cost, func() -> void: garage.repair(wallet, car_id))
+			_row("%s    repair $%d" % [car_name, cost], "Repair", wallet.cash >= cost, func() -> bool: return garage.repair(wallet, car_id))
 
 
 func _fill_map() -> void:
@@ -150,6 +150,7 @@ func _draw_map(canvas: Control) -> void:
 
 
 # A row of text with one button. A disabled button shows why nothing can be done: bought, or not affordable.
+# `on_press` does the thing and returns true if it was done.
 func _row(text: String, action: String, enabled: bool, on_press: Callable) -> void:
 	var row := HBoxContainer.new()
 	var label := Label.new()
@@ -163,8 +164,8 @@ func _row(text: String, action: String, enabled: bool, on_press: Callable) -> vo
 	if on_press.is_valid():
 		button.pressed.connect(
 			func() -> void:
-				on_press.call()
-				acted.emit()
+				if on_press.call():
+					acted.emit()
 		)
 	row.add_child(button)
 	_rows().add_child(row)

@@ -206,7 +206,7 @@ func test_fit_refuses_a_second_copy_of_an_attachment():
 	assert_false(Workbench.fit(wallet, weapon, _attachment("ext_mag")))
 	assert_eq(wallet.parts, 8, "charged once")
 	assert_eq(weapon.effective().mag, 23, "15 rounds half as many again, once")
-	assert_eq(weapon.ammo_in_mag, 23, "the bench hands it back full")
+	assert_eq(weapon.ammo_in_mag, 15, "fitting loads no rounds: the next reload fills it")
 
 
 func test_remove_attachment_refunds_nothing():
@@ -214,6 +214,7 @@ func test_remove_attachment_refunds_nothing():
 	var weapon := Weapon.new(_spec("p9_service"))
 	var ext_mag := _attachment("ext_mag")
 	Workbench.fit(wallet, weapon, ext_mag)
+	weapon.ammo_in_mag = 23
 	assert_true(Workbench.remove(weapon, ext_mag))
 	assert_eq(wallet.parts, 0)
 	assert_eq(weapon.attachments.size(), 0)
@@ -400,6 +401,64 @@ func test_hideout_opens_a_played_game_as_it_was_left():
 	assert_almost_eq(hideout.heat.get_heat(HARBOR), 60.0, 0.001)
 
 
+func test_cash_paid_in_before_the_hideout_first_opens_is_kept():
+	# A job that pays into the save before the hideout has ever been opened: cash and a car, and no parts key.
+	var save := SaveGame.new()
+	save.data["cash"] = 6000
+	save.data["reputation"] = 12
+	save.data["cars"] = [{"id": "van"}]
+	assert_true(Hideout.is_new_game(save))
+	var hideout := _hideout(save)
+	assert_eq([hideout.wallet.cash, hideout.wallet.reputation, hideout.wallet.parts], [8000, 12, 2], "the start is added, nothing wiped")
+	assert_eq(hideout.garage.car_ids(), ["van"], "the car it had is kept")
+	assert_true(hideout.dealer.owns(&"p9_service"), "and it still gets the starting pistol")
+	# Opening it again gives nothing more.
+	assert_false(Hideout.is_new_game(save))
+	var again := _hideout(save)
+	assert_eq(again.wallet.cash, 8000)
+
+
+func test_a_played_save_with_no_parts_left_is_not_a_new_game():
+	var save := SaveGame.new()
+	Hideout.start_new_game(save)
+	save.data.erase("parts")
+	save.data["cash"] = 15
+	save.data["arsenal"] = []
+	var hideout := _hideout(save)
+	assert_eq([hideout.wallet.cash, hideout.wallet.parts], [15, 0])
+	assert_eq(hideout.dealer.weapons.size(), 0)
+
+
+func test_reload_takes_up_the_saved_day():
+	var save := SaveGame.new()
+	Hideout.start_new_game(save)
+	save.data["day"] = 5
+	save.data["heat"] = {HARBOR: 60.0}
+	assert_eq(save.save_to(_path), OK)
+
+	# A new session: the file is read back and the clock starts from nothing.
+	var loaded := SaveGame.load_from(_path)
+	var clock := Clock.ManualClock.new()
+	var hideout := _hideout(loaded, clock)
+	assert_eq(clock.day(), 5, "the clock is moved up to the saved day")
+	assert_almost_eq(clock.now(), 5.0 * Clock.DAY_SECONDS, 0.001)
+	hideout.use_station(&"dealer")
+	_buttons(hideout.panel(&"dealer"), "Buy").filter(func(button: Button) -> bool: return not button.disabled)[0].pressed.emit()
+	assert_eq(loaded.data["day"], 5, "a purchase does not turn the days back")
+	hideout.use_station(&"bed")
+	assert_eq(loaded.data["day"], 6)
+	assert_almost_eq(float(loaded.data["heat"][HARBOR]), 35.0, 0.001, "one day lying low, from the saved heat")
+
+
+func test_a_clock_ahead_of_the_save_is_left_alone():
+	var save := SaveGame.new()
+	Hideout.start_new_game(save)
+	save.data["day"] = 2
+	var clock := Clock.ManualClock.new(7.5 * Clock.DAY_SECONDS)
+	_hideout(save, clock)
+	assert_almost_eq(clock.now(), 7.5 * Clock.DAY_SECONDS, 0.001)
+
+
 func test_hideout_has_every_station_within_reach_of_its_marker():
 	var hideout := _hideout()
 	for station in Hideout.STATIONS:
@@ -488,6 +547,36 @@ func test_a_save_that_cannot_be_written_is_reported_not_fatal():
 	hideout.save_path = _dir + "/no_such_folder/save.json"
 	assert_true(hideout.use_station(&"bed"))
 	assert_string_contains(hideout.status_text(), "could not be saved")
+	assert_string_contains(hideout.status_text(), "You lay low", "what the rest did is still told")
+	assert_eq(hideout.get_node("UI/Status").text, hideout.status_text(), "and it is on screen")
+
+
+func test_a_failed_save_is_told_once_and_cleared_when_a_save_works():
+	var hideout := _hideout()
+	hideout.save_path = _dir + "/no_such_folder/save.json"
+	hideout.use_station(&"bed")
+	hideout.use_station(&"bed")
+	hideout.commit()
+	assert_eq(hideout.status_text().count("could not be saved"), 1, "three failed saves, one notice")
+	assert_eq(hideout.status_text().count("You lay low"), 1, "and only the last rest")
+	hideout.save_path = _path
+	hideout.commit()
+	assert_eq(hideout.status_text().count("could not be saved"), 0, "the notice goes once a save works")
+	assert_string_contains(hideout.status_text(), "You lay low", "the rest is still told")
+
+
+func test_a_refused_press_changes_and_saves_nothing():
+	var hideout := _hideout()
+	hideout.save_path = _path
+	hideout.use_station(&"dealer")
+	watch_signals(hideout)
+	# The SMG costs more than the starting cash. Its button is disabled; this is the press getting through anyway.
+	var cannot_afford := _buttons(hideout.panel(&"dealer"), "Buy").filter(func(button: Button) -> bool: return button.disabled)
+	assert_eq(cannot_afford.size(), 1)
+	cannot_afford[0].pressed.emit()
+	assert_eq(hideout.wallet.cash, 2000)
+	assert_signal_not_emitted(hideout, "progress_changed")
+	assert_false(FileAccess.file_exists(_path), "nothing was written")
 
 
 func test_hideout_takes_its_lot_in_harbor_and_can_be_entered():
@@ -498,20 +587,47 @@ func test_hideout_takes_its_lot_in_harbor_and_can_be_entered():
 	hideout.move_into(harbor)
 	_accept_missing_asset_warnings()
 	await wait_physics_frames(2)
+	_accept_missing_asset_warnings()
+	assert_eq(hideout.find_children("Shell", "Node3D", false, false).size(), 1, "the walls are built once")
 
 	var feature: Dictionary = harbor.district.features.hideout
 	var lot: Dictionary = harbor.district.lots[feature.lot]
-	var centre := Vector3(lot.rect.get_center().x, 1.0, lot.rect.get_center().y)
+	var half: Vector2 = lot.rect.size * 0.5
+	var head := Vector3(0.0, 1.6, 0.0)
+	var centre := Vector3(lot.rect.get_center().x, 0.0, lot.rect.get_center().y) + head
 	var space := harbor.get_world_3d().direct_space_state
 	var ray := func(from: Vector3, to: Vector3) -> Dictionary:
 		return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to))
-	var outside: Vector3 = feature.position + Vector3(0.0, 1.0, 0.0)
+	var outside: Vector3 = feature.position + head
 	assert_true(ray.call(outside, centre).is_empty(), "the door is open from the alley to the middle of the floor")
-	var north := centre - Vector3(0.0, 0.0, lot.rect.size.y * 0.5 + 2.0)
-	assert_false(ray.call(north, centre).is_empty(), "the other walls are solid")
-	assert_false(ray.call(centre, centre + Vector3(0.0, 30.0, 0.0)).is_empty(), "there is a roof")
-	assert_false(ray.call(centre, centre - Vector3(0.0, 5.0, 0.0)).is_empty(), "and a floor")
-	# Every station is indoors, with a clear line from the middle of the floor at head height.
+	# Out from the middle of the floor, the hideout's own shell is in the way on every other side.
+	var ways := {
+		"north wall": Vector3(0.0, 0.0, -half.y - 2.0),
+		"south wall": Vector3(0.0, 0.0, half.y + 2.0),
+		"back wall": Vector3(-half.x - 2.0, 0.0, 0.0),
+		"door wall beside the door": Vector3(half.x + 2.0, 0.0, half.y - 2.0),
+		"roof": Vector3(0.0, 30.0, 0.0),
+	}
+	for way: String in ways:
+		var hit: Dictionary = ray.call(centre, centre + ways[way])
+		assert_false(hit.is_empty(), "the %s is solid" % way)
+		if not hit.is_empty():
+			assert_true(hideout.is_ancestor_of(hit.collider), "and the %s is the hideout's own" % way)
+	# The floor is level with the pavement slab the district lays under the lot, so either may be what is hit.
+	assert_false(ray.call(centre, centre + Vector3(0.0, -5.0, 0.0)).is_empty(), "there is a floor")
+	# Every station is indoors, with a clear line to it from the middle of the floor at head height.
 	for station in Hideout.STATIONS:
 		var at := hideout.station_position(station)
 		assert_true(lot.rect.grow(-0.5).has_point(Vector2(at.x, at.z)), "%s is inside the walls" % station)
+		assert_true(ray.call(centre, Vector3(at.x, centre.y, at.z)).is_empty(), "nothing stands between the floor's middle and the %s" % station)
+	# The slope at the door stays against the wall: the alley is clear a wheel's width out from it.
+	var lane: Vector3 = feature.door + feature.facing * (Hideout.RAMP_M + 0.05) + Vector3(0.0, 0.05, 0.0)
+	var across: Vector3 = Vector3.UP.cross(feature.facing) * 6.0
+	assert_true(ray.call(lane - across, lane + across).is_empty(), "nothing lies in the alley past the foot of the slope")
+
+
+func test_a_hideout_on_its_own_still_gets_its_walls():
+	var hideout := _hideout()
+	await wait_process_frames(2)
+	_accept_missing_asset_warnings()
+	assert_eq(hideout.find_children("Shell", "Node3D", false, false).size(), 1)
