@@ -63,9 +63,28 @@ static func material_of(collider: Object) -> StringName:
 	return StringName(str(collider.get_meta(MATERIAL_META)))
 
 
+## The first thing on the straight line from `from` to `to` that no round gets through: concrete, anything
+## untagged, a person. Glass, thin walls and car doors are passed. Returns that ray hit ({collider, position,
+## normal, rid, ...}), or an empty dictionary when a round fired along the line gets to `to`. `exclude` is
+## the bodies the line starts inside or ignores: the shooter.
+static func first_stop(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array[RID] = []) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var passed: Array[RID] = exclude.duplicate()
+	for layer in _MAX_LAYERS:
+		query.exclude = passed
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return {}
+		if MATERIAL_LOSS.get(material_of(hit.collider), MATERIAL_LOSS[DEFAULT_MATERIAL]) >= 1.0:
+			return hit
+		passed.append(hit.rid)
+	return {}
+
+
 ## One direction per pellet of a shot aimed along `aim`, each a unit vector scattered evenly over the weapon's
-## spread cone. Pass each to trace(). Empty when `aim` has no length.
-static func shot_directions(aim: Vector3, weapon: Weapon, rng: Rng) -> Array[Vector3]:
+## spread cone. Pass each to trace(). Empty when `aim` has no length. `spread_mult` widens the cone: blind fire
+## from cover passes Cover.spread_mult().
+static func shot_directions(aim: Vector3, weapon: Weapon, rng: Rng, spread_mult := 1.0) -> Array[Vector3]:
 	var dirs: Array[Vector3] = []
 	if aim.is_zero_approx():
 		return dirs
@@ -75,7 +94,7 @@ static func shot_directions(aim: Vector3, weapon: Weapon, rng: Rng) -> Array[Vec
 	if side.is_zero_approx():
 		side = forward.cross(Vector3.RIGHT)
 	side = side.normalized()
-	var spread := deg_to_rad(maxf(stats.spread_deg, 0.0))
+	var spread := deg_to_rad(maxf(stats.spread_deg, 0.0)) * maxf(spread_mult, 0.0)
 	for i in int(stats.pellets):
 		# The square root spreads the pellets evenly over the cone's disc and not bunched at its centre.
 		var off_axis := spread * sqrt(rng.randf())

@@ -55,8 +55,16 @@ func _tap(action: StringName) -> void:
 func _walk_to(station: StringName) -> void:
 	if game.player.state.mode == PlayerState.Mode.DRIVING:
 		game.player.state.exit_car()
-	game.player.state.position = game.hideout.station_position(station)
+	_stand_at(game.hideout.station_position(station))
 	await get_tree().process_frame
+
+
+# Puts the player, on foot, at a place: their body and what the state says of it.
+func _stand_at(place: Vector3) -> void:
+	game.player.state.position = place
+	game.player.foot.global_position = place
+	game.player.foot.velocity = Vector3.ZERO
+	game.player.foot.reset_physics_interpolation()
 
 
 func test_one_fx_node_and_one_debris_with_a_context():
@@ -232,6 +240,7 @@ func test_interact_at_a_station_opens_its_panel_and_holds_the_controls():
 	await _tap(&"interact")
 	assert_eq(game.hideout.open_station(), &"dealer")
 	assert_false(game.player.controls_enabled, "the player does not walk or drive behind a panel")
+	assert_false(game.player.foot.controls_enabled, "nor shoot, on foot")
 	await get_tree().process_frame
 	assert_false(prompt.visible, "no prompt while a panel is open")
 	game.hideout.close_panel()
@@ -241,7 +250,7 @@ func test_interact_at_a_station_opens_its_panel_and_holds_the_controls():
 func test_interact_away_from_the_stations_does_nothing():
 	if game.player.state.mode == PlayerState.Mode.DRIVING:
 		game.player.state.exit_car()
-	game.player.state.position = game.harbor.district.features.hideout.position + Vector3(0.0, 0.0, -30.0)
+	_stand_at(game.harbor.district.features.hideout.position + Vector3(0.0, 0.0, -30.0))
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_false(game.get_node("HUD/Prompt").visible)
@@ -268,3 +277,47 @@ func test_a_repair_in_the_garage_mends_the_car_in_the_world():
 	assert_true(game.hideout.garage.repair(game.hideout.wallet, Garage.START_CARS[0]))
 	assert_eq(car.damage.repair_cost(), 0, "the car out in the world is the one repaired")
 	assert_same(car.damage, game.hideout.garage.damage_of(Garage.START_CARS[0]))
+
+
+func test_there_is_one_audio_node_on_the_games_settings():
+	var players := game.get_children().filter(func(node: Node) -> bool: return node is Audio)
+	assert_eq(players, [game.audio], "one Audio node")
+	assert_same(game.audio.settings, game.settings)
+
+
+func test_the_players_guns_are_the_dealers_on_the_games_clock():
+	var arms := game.player.arms
+	assert_same(arms.weapons, game.hideout.dealer.weapons, "a gun bought at the dealer is in hand")
+	assert_same(arms.fx, game.fx)
+	assert_same(arms.heat, game.heat)
+	assert_eq(arms.district, Game.DISTRICT)
+	assert_same(arms._clock, game.clock, "the gun's rate of fire runs on game time")
+	assert_same(arms._rng, game.rng)
+
+
+func test_each_gun_the_player_carries_is_heard_once():
+	var arms := game.player.arms
+	assert_gt(arms.weapons.size(), 0)
+	for weapon in arms.weapons:
+		assert_eq(weapon.fired.get_connections().filter(
+			func(link: Dictionary) -> bool: return link.callable.get_object() == game.audio).size(), 1)
+	# Closing a panel looks for new guns; the ones already heard are not joined up twice.
+	game._on_panel_closed()
+	for weapon in arms.weapons:
+		assert_eq(weapon.fired.get_connections().filter(
+			func(link: Dictionary) -> bool: return link.callable.get_object() == game.audio).size(), 1)
+
+
+func test_the_engine_runs_only_while_the_player_drives():
+	var car := game.player.car
+	if game.player.state.mode != PlayerState.Mode.DRIVING:
+		_stand_at(car.global_position + car.global_basis.x * 1.5)
+		assert_true(game.player.state.enter_car(car))
+	var engines := car.get_children().filter(func(node: Node) -> bool: return node is EngineSound)
+	assert_eq(engines.size(), 1, "one engine sound on the car")
+	assert_true(engines[0].running)
+	game.player.state.exit_car()
+	assert_false(engines[0].running, "a parked car nobody is driving is silent")
+	assert_true(game.player.state.enter_car(car))
+	assert_true(engines[0].running)
+	assert_eq(car.get_children().filter(func(node: Node) -> bool: return node is EngineSound).size(), 1, "and no second one")

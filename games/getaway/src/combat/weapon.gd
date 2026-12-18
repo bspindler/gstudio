@@ -18,7 +18,19 @@ var spec: WeaponSpec
 var attachments: Array[AttachmentSpec] = []
 var ammo_in_mag := 0
 
+## A burst ends, and the recoil pattern starts again, when the trigger has been off for this many shot
+## intervals, and never sooner than BURST_GAP_MIN_S.
+const BURST_GAP_SHOTS := 2.0
+const BURST_GAP_MIN_S := 0.25
+## With the trigger held, fire() is asked once a frame, so a shot comes up to a frame after it was due. A shot
+## no later than this is taken as held fire, and its lateness comes off the next wait. This covers 30 frames a
+## second and up; it is never more than half the gun's shot interval.
+const HELD_FIRE_LATE_S := 0.035
+
 var _next_shot_at := 0.0
+var _last_shot_at := -INF
+## How many shots of the present burst have been fired.
+var _burst_shots := 0
 var _reloading := false
 var _reload_done_at := 0.0
 
@@ -57,12 +69,33 @@ func is_suppressed() -> bool:
 func fire(clock: Clock) -> bool:
 	var stats := effective()
 	_settle(clock, stats)
-	if _reloading or ammo_in_mag <= 0 or stats.rpm <= 0.0 or clock.now() < _next_shot_at:
+	var now := clock.now()
+	if _reloading or ammo_in_mag <= 0 or stats.rpm <= 0.0 or now < _next_shot_at:
 		return false
+	var interval: float = 60.0 / stats.rpm
 	ammo_in_mag -= 1
-	_next_shot_at = clock.now() + 60.0 / stats.rpm
+	# Held fire: the next wait is counted from when this shot was due, not from the frame it was asked for on,
+	# so the gun fires at its rpm at any frame rate. A shot that comes later than a frame was a new pull of the
+	# trigger, and the next one waits the whole interval.
+	var late := now - _next_shot_at
+	var held := late <= minf(HELD_FIRE_LATE_S, interval * 0.5)
+	_next_shot_at = now + interval - (late if held else 0.0)
+	if now - _last_shot_at > maxf(interval * BURST_GAP_SHOTS, BURST_GAP_MIN_S):
+		_burst_shots = 0
+	_burst_shots += 1
+	_last_shot_at = now
 	fired.emit()
 	return true
+
+
+## The aim kick of the shot just fired, in degrees: x is to the right, y is up. It is the entry of the spec's
+## recoil_pattern for that shot's place in its burst; shots past the end of the pattern reuse the last entry.
+## Zero before the first shot and for a gun with no pattern.
+func kick() -> Vector2:
+	var pattern := spec.recoil_pattern
+	if _burst_shots <= 0 or pattern.is_empty():
+		return Vector2.ZERO
+	return pattern[mini(_burst_shots, pattern.size()) - 1]
 
 
 ## Starts a reload, which fills the magazine reload_s game seconds from now. Refused, returning false, when the

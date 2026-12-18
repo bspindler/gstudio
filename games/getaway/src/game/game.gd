@@ -8,6 +8,10 @@ extends Node3D
 ## It also keeps the streets busy: a TrafficSpawner puts cars and people round the player, every traffic car
 ## is dressed like the player's, and each shot fired by a weapon given to watch_weapon() is told to the traffic.
 ##
+## Sound is one Audio node: the rain, each gun's shot, and the engine of whichever car the player drives.
+## The player's guns are the dealer's, on the game's clock and dice; their shots show, are heard, raise
+## heat and frighten the traffic.
+##
 ## Its scene holds the parts as children: Harbor, Player, NightRain, Hideout and HUD/Prompt.
 
 ## The id of the slice's one district, as heat and saves know it.
@@ -39,6 +43,13 @@ var rain_splashes: RainSplashes
 var rng: Rng
 ## The ambient cars and pedestrians, or null when traffic_enabled is off.
 var traffic: TrafficSpawner
+## The world's sound.
+var audio: Audio
+
+# The engine sound of each car the player has driven, by the car's instance id.
+var _engines := {}
+# The guns whose shots the Audio already plays, by instance id.
+var _heard_guns := {}
 
 @onready var harbor: Harbor = $Harbor
 @onready var player: PlayerController = $Player
@@ -71,11 +82,24 @@ func _ready() -> void:
 	rain_splashes = RainSplashes.new(fx)
 	night.get_node("Rain").add_child(rain_splashes)
 
+	audio = Audio.new()
+	audio.name = "Audio"
+	audio.settings = settings
+	add_child(audio)
+	audio.set_rain(true)
+
 	player.car_spawned.connect(_on_player_car_spawned)
 	if player.car != null:
 		_on_player_car_spawned(player.car)
+	player.state.mode_changed.connect(_on_player_mode_changed)
+	_on_player_mode_changed(player.state.mode)
 
 	rng = Rng.new(harbor.district_seed)
+	player.arms.setup(clock, rng, hideout.dealer)
+	player.arms.fx = fx
+	player.arms.heat = heat
+	player.arms.district = DISTRICT
+	_hear_the_players_guns()
 	if traffic_enabled and harbor.district != null:
 		traffic = TrafficSpawner.new()
 		traffic.name = "Traffic"
@@ -84,6 +108,7 @@ func _ready() -> void:
 		traffic.car_spawned.connect(dress_car)
 		traffic.camera = player.camera_rig.camera
 		traffic.player = player.camera_rig.target
+		player.arms.gunfire.connect(traffic.report_gunfire.unbind(1))
 
 
 func _physics_process(delta: float) -> void:
@@ -126,10 +151,12 @@ func set_render_scale(scale: float, settings_path := Settings.PATH) -> void:
 		settings.save_to(settings_path)
 
 
-## Has `weapon`, fired from `muzzle`, seen and heard in the world: a muzzle flash on each shot, and the
-## traffic near the shot takes fright. Call it once for every weapon brought into the world.
+## Has `weapon`, fired from `muzzle`, seen and heard in the world: a muzzle flash and the gun's sound on
+## each shot, and the traffic near the shot takes fright. Call it once for every weapon brought into the
+## world. The player's own guns need no call: PlayerArms is joined up when the game starts.
 func watch_weapon(weapon: Weapon, muzzle: Node3D) -> void:
 	fx.watch_weapon(weapon, muzzle)
+	audio.watch_weapon(weapon, muzzle)
 	weapon.fired.connect(_on_weapon_fired.bind(muzzle))
 
 
@@ -181,7 +208,34 @@ func _on_car_repaired(car_id: String) -> void:
 
 func _on_panel_opened(_station: StringName) -> void:
 	player.controls_enabled = false
+	# On foot too: no walking or shooting from behind a panel.
+	player.foot.controls_enabled = false
 
 
 func _on_panel_closed() -> void:
 	player.controls_enabled = true
+	player.foot.controls_enabled = true
+	# A gun may have been bought.
+	_hear_the_players_guns()
+
+
+# Has the Audio play the shot of every gun the player carries that it does not play already.
+func _hear_the_players_guns() -> void:
+	var muzzle: Node3D = player.arms.get_node("Muzzle")
+	for weapon in player.arms.weapons:
+		if not _heard_guns.has(weapon.get_instance_id()):
+			_heard_guns[weapon.get_instance_id()] = true
+			audio.watch_weapon(weapon, muzzle)
+
+
+# The engine of the car the player is driving runs; the one they have left stops.
+func _on_player_mode_changed(mode: PlayerState.Mode) -> void:
+	var driven: Car = player.state.car if mode == PlayerState.Mode.DRIVING else null
+	if is_instance_valid(driven) and not _engines.has(driven.get_instance_id()):
+		_engines[driven.get_instance_id()] = audio.attach_car(driven)
+	for id: int in _engines.keys():
+		var engine: Variant = _engines[id]
+		if not is_instance_valid(engine):
+			_engines.erase(id)
+		else:
+			engine.running = is_instance_valid(driven) and id == driven.get_instance_id()

@@ -181,3 +181,33 @@ func test_zero_spread_shoots_straight():
 	var dirs := Ballistics.shot_directions(Vector3(0.0, 0.0, -3.0), Weapon.new(spec), Rng.new(1))
 	assert_eq(dirs.size(), 1)
 	assert_almost_eq(dirs[0], Vector3.FORWARD, Vector3.ONE * 0.0001)
+
+
+func test_first_stop_is_the_first_thing_no_round_gets_through():
+	_slab(-2.0, &"glass")
+	_slab(-4.0, &"car_door")
+	var wall := _slab(-6.0)
+	_slab(-8.0)
+	await get_tree().physics_frame
+	var space := get_viewport().find_world_3d().direct_space_state
+	var stop := Ballistics.first_stop(space, Vector3.ZERO, Vector3(0.0, 0.0, -20.0))
+	assert_same(stop.collider, wall, "past the glass and the car door, the first concrete")
+	assert_almost_eq(stop.position.z, -5.9, 0.01)
+
+
+func test_first_stop_is_empty_when_a_round_gets_there():
+	_slab(-2.0, &"glass")
+	_slab(-4.0, &"thin_wall")
+	_slab(-30.0)
+	await get_tree().physics_frame
+	var space := get_viewport().find_world_3d().direct_space_state
+	assert_true(Ballistics.first_stop(space, Vector3.ZERO, Vector3(0.0, 0.0, -20.0)).is_empty())
+
+
+func test_first_stop_skips_excluded_bodies_and_stops_at_a_person():
+	var own_cover := _slab(-1.0)
+	var person := _slab(-5.0, Ballistics.FLESH)
+	await get_tree().physics_frame
+	var space := get_viewport().find_world_3d().direct_space_state
+	var stop := Ballistics.first_stop(space, Vector3.ZERO, Vector3(0.0, 0.0, -20.0), [own_cover.get_rid()])
+	assert_same(stop.collider, person)

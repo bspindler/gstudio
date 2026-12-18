@@ -155,6 +155,12 @@ func test_a_shot_from_a_watched_weapon_panics_the_traffic_near_it():
 	assert_true(weapon.fire(game.clock), "a weapon whose muzzle is gone still fires, with no error")
 
 
+func test_the_players_own_gunfire_reaches_the_traffic():
+	var near: TrafficCar = game.traffic.cars().filter(func(car: TrafficCar) -> bool: return not car.is_panicking())[0]
+	game.player.arms.gunfire.emit(near.global_position + Vector3(4.0, 1.0, 0.0), 80.0)
+	assert_true(near.is_panicking(), "PlayerArms tells the spawner of each shot")
+
+
 func test_a_new_preset_reaches_the_traffic():
 	var msaa := get_viewport().msaa_3d
 	var atlas := get_viewport().positional_shadow_atlas_size

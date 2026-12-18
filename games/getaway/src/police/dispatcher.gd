@@ -31,6 +31,10 @@ const LOSE_TIME_L2 := 75.0
 ## are moved out to the area's new edge on the same beat.
 const SEARCH_RETASK_TIME := 15.0
 
+## What car_description() gives once the police know the player is on foot. An observer that sees the player
+## out of a car reports this as the description.
+const ON_FOOT := {"kind": "on foot"}
+
 ## The response ladder. Add levels to it before a response starts.
 var escalation: Escalation
 
@@ -109,6 +113,21 @@ func report_sighting(pos: Vector3, car_desc: Dictionary) -> void:
 	if fresh and _level > 1:
 		escalated.emit(_level)
 	_raise_level(_heat.level(_district))
+
+
+## The player has left their car at `pos`, by choice or thrown out of a wreck. During a response the police
+## are after a person from here on: the description becomes ON_FOOT. In a pursuit they saw it happen, so the
+## last known position moves to `pos` and the units head there; the response carries on as it was and the lose
+## time is not started again. In a search they did not see it, and only the description changes. Outside a
+## response nothing does.
+func suspect_on_foot(pos: Vector3) -> void:
+	if _state != &"pursuit" and _state != &"search":
+		return
+	_car_desc = ON_FOOT
+	if _state == &"pursuit":
+		_last_known_pos = pos
+		_area.center = pos
+		_assign()
 
 
 ## Moves the response on by dt seconds.

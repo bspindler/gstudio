@@ -1,0 +1,40 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/player/player_foot.gd" id="1_foot"]
+[ext_resource type="Script" path="res://src/player/player_arms.gd" id="2_arms"]
+[ext_resource type="Script" path="res://src/core/humanoid.gd" id="3_figure"]
+
+[sub_resource type="CapsuleShape3D" id="shape"]
+radius = 0.35
+height = 1.8
+
+[node name="Player" type="CharacterBody3D"]
+top_level = true
+script = ExtResource("1_foot")
+
+[node name="Body" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("shape")
+
+[node name="Figure" type="Node3D" parent="."]
+script = ExtResource("3_figure")
+
+[node name="Arms" type="Node3D" parent="."]
+script = ExtResource("2_arms")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Crosshair" type="ColorRect" parent="Hud"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -2.0
+offset_top = -2.0
+offset_right = 2.0
+offset_bottom = 2.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 0.75)

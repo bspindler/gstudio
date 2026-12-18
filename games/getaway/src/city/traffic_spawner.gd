@@ -169,6 +169,7 @@ static func make_car(scene_path: String) -> TrafficCar:
 	var spec := car.spec
 	car.set_script(TrafficCar)
 	car.spec = spec
+	car.spawner_owned = true
 	return car as TrafficCar
 
 

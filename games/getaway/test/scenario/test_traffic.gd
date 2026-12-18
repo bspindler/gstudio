@@ -1221,3 +1221,17 @@ func test_signal_heads_cast_no_shadows():
 	for part: String in ["Poles", "Lamps"]:
 		var drawn: GeometryInstance3D = signals.get_node(part)
 		assert_eq(drawn.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, part)
+
+
+func test_a_car_the_spawner_did_not_make_is_never_put_on_rails_or_kept_as_a_spare():
+	# A police unit is a TrafficCar with a tick of its own: rails and reuse are for the spawner's cars only.
+	var graph := _streets([Vector3(0.0, 0.0, 300.0), Vector3(0.0, 0.0, -300.0)] as Array[Vector3], [[0, 1]])
+	var car := _traffic_car(graph, 0, 1, 10.0)
+	car.spawner_owned = false
+	car.drive(PackedInt32Array([0, 1]))
+	await _ticks(2)
+	car.set_far(true)
+	assert_false(car.is_far())
+	assert_false(car.freeze)
+	assert_true(car.is_physics_processing_internal())
+	assert_false(car.is_fit_to_reuse())

@@ -21,7 +21,8 @@ extends RigidBody3D
 ## takes grip from the rear tyres, and the driver holds the slide with the throttle and countersteer.
 ##
 ## Damage: every crash adds to `damage`. Damage cuts the tyres' grip and the top speed, and a car with too
-## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes.
+## much of it stalls: its engine pushes nothing, though it still rolls, steers and brakes. A flat tyre
+## (CarDamage.deflate) keeps only a part of its grip.
 ##
 ## Extending Car: Godot does not run a base script's _ready, _physics_process or _integrate_forces when a
 ## subclass defines its own without calling super. So Car uses none of them. It builds itself and does
@@ -30,6 +31,9 @@ extends RigidBody3D
 
 ## A collision passed at least `impulse` newton-seconds to the car. `other` is the body it hit.
 signal crashed(impulse: float, other: Node)
+## Emitted once when damage stops the car for good (CarDamage.stalled()). Whoever is driving is thrown out.
+## A car given a new, sound CarDamage can be destroyed again.
+signal destroyed
 
 ## Seconds the reset must be held, with the car going nowhere, before the car is put back on the road.
 const RESET_HOLD_SECONDS := 3.0
@@ -141,6 +145,8 @@ class Wheel:
 	var normal := Vector3.UP
 	## Force the road pushes this wheel up with.
 	var load := 0.0
+	## How fast the tyre is scrubbing across the road, in m/s: sideways when it rolls, any way when it is locked.
+	var slide := 0.0
 	## True while the nearly still tyre holds on to the spot `anchor` on the road.
 	var gripping := false
 	var anchor := Vector3.ZERO
@@ -161,6 +167,8 @@ var _steer_held := 0.0
 var _steer_angle := 0.0
 var _reset_held_for := 0.0
 var _since_reset_request := INF
+## True once `destroyed` has been emitted for the damage the car has now.
+var _destroyed := false
 
 
 func _notification(what: int) -> void:
@@ -239,6 +247,21 @@ func wheel_rest_contact(index: int) -> Vector3:
 	return Vector3(mount.x, 0.0, mount.z)
 
 
+## The throttle the driver last asked for, -1..1 (see set_input). The engine's sound follows it.
+func throttle() -> float:
+	return _throttle
+
+
+## How fast the hardest-sliding tyre on the road is scrubbing across it, in m/s: the sideways speed of a rolling
+## tyre, the whole speed of one locked by the handbrake. 0.0 with every wheel in the air. The tyres' squeal
+## follows it.
+func tyre_slide_speed() -> float:
+	var fastest := 0.0
+	for wheel in _wheels:
+		fastest = maxf(fastest, wheel.slide)
+	return fastest
+
+
 ## Mean spring length of the four wheels. It equals spec.suspension_rest when the car sits at rest.
 func ride_height() -> float:
 	var total := 0.0
@@ -247,11 +270,31 @@ func ride_height() -> float:
 	return total / _wheels.size() if not _wheels.is_empty() else 0.0
 
 
+## Where each tyre on the road touches it, by wheel number in the order of CarDamage.wheels. A wheel in the
+## air has no entry.
+func tyre_contacts() -> Dictionary[int, Vector3]:
+	var contacts: Dictionary[int, Vector3] = {}
+	for i in _wheels.size():
+		if _wheels[i].grounded:
+			contacts[i] = _wheels[i].contact
+	return contacts
+
+
 ## Call on every frame the reset input is held. Once it has been held for RESET_HOLD_SECONDS while the
 ## car is going nowhere (nearly stopped, or off its wheels), the car is put upright on the reset target.
 ## Letting go, or getting moving, starts the count again.
 func request_reset() -> void:
 	_since_reset_request = 0.0
+
+
+## Emits `destroyed` if the car's damage has just stopped it for good. The car calls this itself after every
+## crash. Call it after changing `damage` from outside: gunfire, a blast, a repair.
+func check_destroyed() -> void:
+	var wrecked := damage != null and damage.stalled()
+	if wrecked and not _destroyed:
+		_destroyed = true
+		destroyed.emit()
+	_destroyed = wrecked
 
 
 ## Puts the car at `xform`, standing still. Use this, not global_transform, to move a car from outside
@@ -274,11 +317,12 @@ func _tick(delta: float) -> void:
 	_read_suspension()
 	_apply_anti_roll()
 	var grip := (spec.grip_wet if surface_wet else spec.grip_dry) * damage.handling_mult()
-	for wheel in _wheels:
+	for i in _wheels.size():
+		var wheel := _wheels[i]
 		if wheel.grounded:
 			var at := wheel.contact - global_position
 			apply_force(wheel.normal * wheel.load, at)
-			apply_force(_tyre_force(wheel, grip, delta), at)
+			apply_force(_tyre_force(wheel, grip * damage.tyre_grip_mult(i), delta), at)
 		_place_visual(wheel, delta)
 	apply_central_force(-linear_velocity * linear_velocity.length() * _air_drag())
 	_report_crashes(delta)
@@ -297,6 +341,7 @@ func _report_crashes(delta: float) -> void:
 	var impulses := {}
 	# The push each body gave the car, as a vector. It points away from where the hit came from.
 	var pushes := {}
+	var damaged := false
 	for i in state.get_contact_count():
 		var id := state.get_contact_collider_id(i)
 		var push := state.get_contact_impulse(i)
@@ -308,10 +353,13 @@ func _report_crashes(delta: float) -> void:
 		# Scaled by mass, so the same change of speed does the same damage to a heavy car as to a light one.
 		var from: Vector3 = -(state.transform.basis.inverse() * pushes[id])
 		damage.apply_impact(from, impulses[id] * CarDamage.REFERENCE_MASS / spec.mass)
+		damaged = true
 		if not _recent_crashes.has(id):
 			_recent_crashes[id] = CRASH_REPEAT_SECONDS
 			last_crash_from = from
 			crashed.emit(impulses[id], instance_from_id(id) as Node)
+	if damaged:
+		check_destroyed()
 
 
 func _build_body() -> void:
@@ -406,6 +454,7 @@ func _read_suspension() -> void:
 			wheel.load = 0.0
 			wheel.gripping = false
 			wheel.sliding = false
+			wheel.slide = 0.0
 			continue
 		wheel.contact = wheel.ray.get_collision_point()
 		wheel.normal = wheel.ray.get_collision_normal()
@@ -443,6 +492,7 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	if _handbrake and not wheel.front:
 		wheel.sliding = slide.length() > SLIDE_MIN_SPEED
 		wheel.spin_rate = 0.0
+		wheel.slide = slide.length()
 		var locked := -slide * stop_force + stretch * _tread_stiffness()
 		var locked_limit := limit * spec.handbrake_rear_grip_mult
 		if locked.length() > locked_limit:
@@ -457,6 +507,7 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var right := forward.cross(wheel.normal)
 	var forward_speed := velocity.dot(forward)
 	var side_speed := velocity.dot(right)
+	wheel.slide = absf(side_speed)
 
 	var slip_angle := atan(side_speed / maxf(absf(forward_speed), SLIP_ANGLE_MIN_SPEED))
 	wheel.sliding = absf(slip_angle) > SLIDE_SLIP_ANGLE and absf(side_speed) > SLIDE_MIN_SPEED
