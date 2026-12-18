@@ -202,6 +202,7 @@ games/getaway/tools/record_demo.sh                          # the flythrough, Hi
 games/getaway/tools/record_demo.sh flythrough --preset Low
 games/getaway/tools/record_demo.sh flythrough --seconds 5   # only its first five seconds
 games/getaway/tools/record_demo.sh pull_away                # the player's car leaves the hideout and drives off (6 s), chase camera
+games/getaway/tools/record_demo.sh fast_drive               # 0 to 200 km/h down the avenue, then two handbrake turns
 ```
 
 The recorder plays `scenes/demo.tscn` in Godot's movie mode, which draws every frame however long it takes, then

@@ -60,9 +60,22 @@ const LEAD_SECONDS := 1.2
 const PIT_STATION_BEHIND := 3.0
 const PIT_STATION_SIDE_SLACK := 1.0
 const PIT_STATION_LENGTH_SLACK := 2.0
-## It takes corners in a chase at this speed (m/s) once the target is this far (radians) off its nose.
-const CHASE_CORNER_SPEED := 9.0
+## It takes corners in a chase at this speed (m/s) once the target is this far (radians) off its nose. 14 m/s
+## is 50 km/h: what a car of its grip takes a street junction at without sliding, and near the 45 to 55 km/h
+## a player brings out of the same junction on the handbrake.
+const CHASE_CORNER_SPEED := 14.0
 const CHASE_CORNER_BEARING := 0.4
+## Further than TRAIL_FROM_GAP behind, a unit follows the way it saw the target go, not a straight line to it,
+## so that it goes round the corner the target took and not through the building on it. The trail is a mark
+## every TRAIL_STEP metres, TRAIL_MARKS of them at the most; a sighting further than TRAIL_BREAK from the
+## last mark starts it again. The unit steers for the trail TRAIL_LOOK_M ahead, or TRAIL_LOOK_SECONDS ahead
+## when that is further.
+const TRAIL_FROM_GAP := 14.0
+const TRAIL_STEP := 3.0
+const TRAIL_MARKS := 80
+const TRAIL_BREAK := 30.0
+const TRAIL_LOOK_M := 14.0
+const TRAIL_LOOK_SECONDS := 0.6
 
 const _SIREN_HZ := 22050
 const _SIREN_SECONDS := 1.4
@@ -97,6 +110,8 @@ var _seen_at := -INF
 var _seen_pos := Vector3.ZERO
 var _seen_velocity := Vector3.ZERO
 var _pit := false
+## Where this unit has seen the target go, oldest first, less what the unit has itself passed.
+var _trail := PackedVector3Array()
 ## The junction the route ends at, when the unit has orders; -1 otherwise.
 var _goal := -1
 ## The junctions nearest the orders that this unit can reach, nearest first.
@@ -218,7 +233,20 @@ func _look() -> void:
 	_seen_at = clock.now()
 	_seen_pos = target.global_position
 	_seen_velocity = _velocity_of(target)
+	_mark_trail(_seen_pos)
 	dispatcher.report_sighting(_seen_pos, target_desc)
+
+
+func _mark_trail(at: Vector3) -> void:
+	if not _trail.is_empty():
+		var from_last := _flat(at - _trail[-1]).length()
+		if from_last < TRAIL_STEP:
+			return
+		if from_last > TRAIL_BREAK:
+			_trail.clear()
+	_trail.append(at)
+	if _trail.size() > TRAIL_MARKS:
+		_trail.remove_at(0)
 
 
 # Whether seeing the target is something to tell the dispatcher: it is, once a response is under way, and
@@ -270,8 +298,15 @@ func _pursue(delta: float) -> void:
 		if their_speed < HELD_SPEED and gap < HOLD_GAP:
 			wanted = 0.0
 	elif their_speed * 3.6 >= PIT_MAX_KMH or not target is Car:
-		# Too fast to touch: sit behind it.
-		wanted = their_speed + (gap - FOLLOW_GAP) * 0.8
+		# Too fast to touch: sit behind it, closing no faster than the unit can brake off again in the gap
+		# there is, so that it is not carried into the target when the target slows for a corner.
+		var spare := gap - FOLLOW_GAP
+		wanted = their_speed + minf(spare * 0.8, sqrt(2.0 * HURRY_DECEL * maxf(spare, 0.0)))
+		if gap > TRAIL_FROM_GAP:
+			var trail := _along_the_trail(speed)
+			if not trail.is_empty():
+				aim = trail.aim
+				wanted = minf(wanted, trail.speed)
 	else:
 		# Slow enough to spin. Line up beside its rear quarter, on the side this unit is already on, and
 		# from there turn in.
@@ -301,6 +336,38 @@ func _pursue(delta: float) -> void:
 		_held_up = eager > 6.0 and ahead_speed < minf(eager, 12.0) * 0.7
 		wanted = minf(wanted, ahead_speed)
 	_drive_at(aim, wanted, eager, speed, delta)
+
+
+# Where to steer to follow the trail from here, and the most speed the corners on it allow:
+# { aim: Vector3, speed: float }. Empty when there is no trail ahead to follow.
+func _along_the_trail(speed: float) -> Dictionary:
+	# Let go of the marks this unit has passed: everything before the one nearest it.
+	var nearest := 0
+	for i in _trail.size():
+		if _flat(_trail[i] - global_position).length_squared() < _flat(_trail[nearest] - global_position).length_squared():
+			nearest = i
+	if nearest > 0:
+		_trail = _trail.slice(nearest)
+	if _trail.size() < 3:
+		return {}
+	var look := maxf(TRAIL_LOOK_M, speed * TRAIL_LOOK_SECONDS)
+	# The way the trail runs where the unit is. (Not the way the unit points: it may be turning onto it.)
+	var heading := _flat(_trail[1] - _trail[0])
+	var found := {"aim": _trail[-1], "speed": INF}
+	var aimed := false
+	var gone := _flat(_trail[0] - global_position).length()
+	for i in range(1, _trail.size()):
+		var step := _flat(_trail[i] - _trail[i - 1])
+		gone += step.length()
+		if not aimed and gone >= look:
+			found.aim = _trail[i]
+			aimed = true
+		if found.speed == INF and heading.angle_to(step) > CHASE_CORNER_BEARING:
+			# The trail turns here: be down to corner speed by then.
+			found.speed = _speed_to_reach(CHASE_CORNER_SPEED, gone - step.length())
+		if aimed and found.speed < INF:
+			break
+	return found
 
 
 # ---- orders and routes ----

@@ -117,6 +117,30 @@ func test_a_car_spawned_later_is_dressed_too():
 	assert_gt(game.debris.count(), before)
 
 
+func test_the_rain_wets_the_road_under_every_car():
+	assert_true(game.night.raining, "it rains all night")
+	assert_true(game.player.car.surface_wet, "the player's car drives on a wet road")
+	var later := Car.new()
+	later.spec = load("res://data/cars/cruiser.tres")
+	later.position = game.player.car.position + Vector3(0.0, 0.0, 12.0)
+	game.add_child(later)
+	assert_true(later.surface_wet, "and so does any car that joins the world later")
+	later.free()
+
+
+func test_a_dry_night_leaves_the_road_dry():
+	game.night.raining = false
+	var dry := Car.new()
+	dry.spec = load("res://data/cars/saloon.tres")
+	dry.position = game.player.car.position + Vector3(0.0, 0.0, 12.0)
+	game.add_child(dry)
+	assert_false(dry.surface_wet)
+	assert_false(game.player.car.surface_wet, "the cars already there dry out with it")
+	dry.free()
+	game.night.raining = true
+	assert_true(game.player.car.surface_wet)
+
+
 func test_switching_the_preset_reaches_the_look_the_effects_and_the_head_lamps():
 	var was := game.night.preset
 	var msaa := get_viewport().msaa_3d

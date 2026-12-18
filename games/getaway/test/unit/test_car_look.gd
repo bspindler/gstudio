@@ -499,8 +499,9 @@ func test_a_real_crash_says_where_it_came_from_and_breaks_the_glass():
 	look.setup_windows(context)
 	await _ticks(40)
 	watch_signals(car)
-	# Thrown sideways, right side first, into the wall at 43 km/h.
-	car.linear_velocity = Vector3.RIGHT * 12.0
+	# Thrown sideways, right side first, at the wall at 58 km/h: the tyres scrub off a good part of that
+	# over the three metres to it.
+	car.linear_velocity = Vector3.RIGHT * 16.0
 	await _ticks(40)
 	assert_signal_emitted(car, "crashed")
 	assert_gt(car.last_crash_from.normalized().x, 0.8, "the hit came from the car's right")

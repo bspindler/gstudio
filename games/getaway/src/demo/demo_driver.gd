@@ -29,19 +29,51 @@ class Demo:
 	var camera: Array[Dictionary] = []
 	## What is pressed and let go, in time order: each { t, action, pressed }, `action` naming an input action.
 	var inputs: Array[Dictionary] = []
+	## Where the player's car is put, standing still, before the demo starts: a Transform3D. Left null, the
+	## car starts where the game puts it.
+	var car_start: Variant = null
+	## Who drives the player's car, in place of the input actions: a Pilot. Left null, `inputs` drive it.
+	var pilot: Pilot = null
+	## The demo lasts at least this long, in seconds.
+	var length := 0.0
+	## Whether the streets have their traffic. A pilot does not look out for other cars, so a demo that
+	## drives flat out on one clears the streets.
+	var traffic := true
 
-	## When the last key or input is, in seconds.
+	## When the demo ends, in seconds: at its last key or input, and no sooner than `length`.
 	func duration() -> float:
-		var end := 0.0
+		var end := length
 		if not camera.is_empty():
-			end = camera[-1].t
+			end = maxf(end, camera[-1].t)
 		if not inputs.is_empty():
 			end = maxf(end, inputs[-1].t)
 		return end
 
 
+## Drives a car round a list of handbrake turns, one after the other: flat out up to each, and flat out away
+## from the last.
+class Pilot:
+	extends RefCounted
+	## Metres down the road out of one turn at which the driver starts on the next.
+	const NEXT_AFTER := 15.0
+
+	var turns: Array[HandbrakeTurn] = []
+	var _at := 0
+
+	## What the driver does now with `car`. Call it once every physics tick, `delta` seconds apart.
+	func drive(car: Car, delta: float) -> DriveInput.Command:
+		if turns.is_empty():
+			return DriveInput.Command.new()
+		var turn := turns[_at]
+		var command := turn.drive(car, delta)
+		if _at + 1 < turns.size() and turn.phase == HandbrakeTurn.Phase.OUT and turn.gone_out(car) >= NEXT_AFTER:
+			_at += 1
+		return command
+
+
 var _demo: Demo
 var _camera: Camera3D
+var _player: PlayerController
 var _warmup_frames := 0
 var _time := 0.0
 var _started := false
@@ -50,7 +82,7 @@ var _unknown_actions: Dictionary[String, bool] = {}
 
 ## The demos that can be played.
 static func names() -> Array[String]:
-	return ["flythrough", "pull_away"]
+	return ["flythrough", "pull_away", "fast_drive"]
 
 
 ## The named demo, laid out on a district, or null when there is no demo of that name.
@@ -60,6 +92,8 @@ static func build(demo_name: String, district: DistrictGen.District) -> Demo:
 			return _flythrough(district)
 		"pull_away":
 			return _pull_away()
+		"fast_drive":
+			return _fast_drive(district)
 	return null
 
 
@@ -136,6 +170,16 @@ func _ready() -> void:
 			ProjectSettings.get_setting_with_override("display/window/size/viewport_width"),
 			ProjectSettings.get_setting_with_override("display/window/size/viewport_height"),
 		)
+	if not _demo.traffic and main.traffic != null:
+		main.traffic.free()
+		main.traffic = null
+	_player = main.get_node("Player")
+	if _demo.car_start != null:
+		_player.car.teleport(_demo.car_start)
+		_player.camera_rig.snap()
+	# Before the cars on each physics tick, so that what a pilot asks of the car is what the car gets and
+	# not the released controls the player's own node read that frame.
+	process_physics_priority = -100
 	_warmup_frames = options.warmup_frames
 	# A demo with no camera keys is filmed by the game's own camera: the one that follows the player.
 	if not _demo.camera.is_empty():
@@ -165,6 +209,12 @@ func _process(delta: float) -> void:
 	_aim(_time)
 	if _time >= _demo.duration():
 		get_tree().quit()
+
+
+# A pilot drives on the physics tick, as the tests drive: what it asks for is what the car does next.
+func _physics_process(delta: float) -> void:
+	if _demo.pilot != null and _started and is_instance_valid(_player.car):
+		_demo.pilot.drive(_player.car, delta).apply_to(_player.car)
 
 
 func _aim(time: float) -> void:
@@ -240,4 +290,37 @@ static func _pull_away() -> Demo:
 		{"t": 4.6, "action": "steer_right", "pressed": false},
 		{"t": 6.0, "action": "throttle", "pressed": false},
 	]
+	return demo
+
+
+# The player's car at speed, filmed by the game's own chase camera: from a standstill at the north end of
+# the avenue to over 200 km/h, hard on the brakes, a handbrake turn to the right into the street before the
+# tunnel, flat out along it, and a second handbrake turn to the right at the next junction.
+# The road is wet, as it always is in the game, so the turns are taken at the wet road's speeds: 75 km/h off
+# the avenue and 60 km/h between the two streets, where the car comes out of the first turn with less room
+# to set up for the second. The streets are cleared of traffic.
+static func _fast_drive(district: DistrictGen.District) -> Demo:
+	var graph := district.graph
+	var tunnel: Dictionary = district.features.tunnel
+	# The junction at the tunnel's north mouth, and the next one west along the street that crosses there.
+	var first: Vector3 = graph.nodes[tunnel.a]
+	var second := first
+	var north := INF
+	for node in graph.nodes:
+		north = minf(north, node.z)
+		if is_equal_approx(node.z, first.z) and node.x < first.x - 1.0 and (second == first or node.x > second.x):
+			second = node
+	var off_avenue := HandbrakeTurn.new(first, Vector3.BACK, Vector3.LEFT)
+	off_avenue.entry_kmh = 75.0
+	off_avenue.outside = DistrictGen.AVENUE_WIDTH * 0.5 - 1.2
+	var off_street := HandbrakeTurn.new(second, Vector3.LEFT, Vector3.FORWARD)
+	off_street.entry_kmh = 60.0
+	off_street.outside = DistrictGen.STREET_WIDTH * 0.5 - 2.0
+	var demo := Demo.new()
+	# Facing south, on the side of the avenue away from the first turn.
+	demo.car_start = Transform3D(Basis(Vector3.UP, PI), Vector3(first.x + off_avenue.outside, 0.0, north + 8.0))
+	demo.traffic = false
+	demo.pilot = Pilot.new()
+	demo.pilot.turns = [off_avenue, off_street]
+	demo.length = 26.0
 	return demo

@@ -6,6 +6,9 @@ extends GutTest
 ## keys that driver swings the car from one slide into the next and never catches it. With DriveInput
 ## easing the countersteer, the same key presses bring the car straight.
 ##
+## The entry is at 40 km/h, where full lock is still large. (From 60 km/h the lock is small enough that
+## raw keys catch the slide too, and the comparison shows nothing.)
+##
 ## Waits are counted in physics ticks of 1/60 s and run faster than real time, as in test_car_physics.
 
 const SALOON := "res://scenes/car_saloon.tscn"
@@ -13,6 +16,7 @@ const TICKS_PER_SECOND := 60
 const SPEED_UP := 10
 const KMH := 1.0 / 3.6
 const DRIVER_REACTS_ABOVE := deg_to_rad(6.0)
+const ENTRY_KMH := 40.0
 
 var _saved_time_scale: float
 var _saved_ticks: int
@@ -54,7 +58,7 @@ func _largest_late_slide(eased: bool, at: Vector3) -> float:
 	car.surface_wet = true
 	for tick in TICKS_PER_SECOND:
 		await get_tree().physics_frame
-	car.linear_velocity = -car.global_basis.z * 60.0 * KMH
+	car.linear_velocity = -car.global_basis.z * ENTRY_KMH * KMH
 	var largest := 0.0
 	for tick in 8 * TICKS_PER_SECOND:
 		var seconds := float(tick) / TICKS_PER_SECOND
@@ -80,3 +84,4 @@ func test_eased_countersteer_lets_a_keyboard_driver_catch_a_wet_slide():
 	gut.p("largest slide 6 to 8 s after a wet handbrake entry: raw keys %.0f deg, eased %.0f deg" % [raw, eased])
 	assert_gt(raw, 15.0, "raw keys: full-lock corrections keep the car swinging")
 	assert_lt(eased, 3.0, "eased: the same key presses catch the slide")
+
