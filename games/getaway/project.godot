@@ -120,6 +120,7 @@ throttle={
 3d_physics/layer_1="world"
 3d_physics/layer_2="sight_blockers"
 3d_physics/layer_3="breakable_glass"
+3d_physics/layer_4="people"
 
 [physics]
 

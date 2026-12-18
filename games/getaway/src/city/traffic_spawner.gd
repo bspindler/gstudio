@@ -1,0 +1,370 @@
+class_name TrafficSpawner
+extends Node3D
+## Keeps the streets round the player alive: a set number of traffic cars and pedestrians, the traffic
+## lights' signal heads, and the rail crossing's gate.
+##
+## Add it to the world, call setup(), and set `player` (and `camera`, when there is one). Each physics tick
+## it tops the counts up, a car or two at a time, and takes away what the player has left behind.
+##   - Cars appear in a lane within RADIUS of the player, never within MIN_SPAWN_DISTANCE of them and never
+##     where they could see it happen. A car further than RADIUS goes once it is out of view, and never
+##     while the player can see it.
+##   - Pedestrians appear on the pavements, further off, under the same rules. Each walks round one city
+##     block. Only blocks with pavement on all four sides are used.
+## The counts come from the quality preset. Tell it about each gunshot with report_gunfire().
+
+signal car_spawned(car: TrafficCar)
+
+const CAR_COUNT := {"High": 40, "Low": 15}
+const PEDESTRIAN_COUNT := {"High": 20, "Low": 8}
+## Cars are kept within this distance of the player.
+const RADIUS := 250.0
+const MIN_SPAWN_DISTANCE := 20.0
+## Pedestrians appear between these distances of the player, and are taken away, once out of view, beyond
+## PEDESTRIAN_RADIUS and this margin.
+const PEDESTRIAN_RADIUS := 150.0
+const PEDESTRIAN_MIN_DISTANCE := 40.0
+const PEDESTRIAN_MARGIN := 20.0
+## A car this close to a shot panics; a pedestrian this close runs.
+const GUNFIRE_PANIC_RADIUS := 25.0
+const GUNFIRE_SCATTER_RADIUS := 40.0
+
+## The player sees whatever is within this angle of where they look and not behind a sight blocker. It is
+## wider than any camera's view, to leave a margin.
+const VIEW_HALF_ANGLE := deg_to_rad(65.0)
+## With no camera, the player's eyes are this far above their origin.
+const EYE_HEIGHT := 1.5
+## A car is taken away when it has been stuck this long, or lies off its wheels, and nobody is looking.
+const STUCK_SECONDS := 12.0
+## Room a new car needs, centre to centre, from every other: enough for one coming up behind at street
+## speed to stop for it.
+const CAR_SPACING := 25.0
+## A new car stands at least this far from each end of its road.
+const JUNCTION_CLEARANCE := 14.0
+const TRIES_PER_TICK := 4
+## How many cars are checked each tick for being left behind.
+const CHECKS_PER_TICK := 8
+## The lists of nearby roads and pavements are rebuilt when the player has moved this far.
+const NEARBY_REFRESH_M := 40.0
+
+## The car scenes traffic is drawn from. A scene listed twice is picked twice as often.
+const CAR_SCENES: Array[String] = [
+	"res://scenes/car_saloon.tscn", "res://scenes/car_saloon.tscn", "res://scenes/car_saloon.tscn", "res://scenes/car_van.tscn"
+]
+const _PAINTS: Array[Color] = [
+	Color(0.07, 0.11, 0.2), Color(0.35, 0.05, 0.05), Color(0.5, 0.5, 0.52), Color(0.08, 0.08, 0.09),
+	Color(0.75, 0.74, 0.7), Color(0.1, 0.25, 0.17), Color(0.55, 0.42, 0.2),
+]
+const _LAYER_WORLD_MASK := 1
+
+static var _paint_materials: Array[StandardMaterial3D] = []
+
+## Who the traffic is kept around. With no player the spawner does nothing.
+var player: Node3D
+## What the player sees through. With none, they see from EYE_HEIGHT above `player`, the way it faces.
+var camera: Camera3D
+## The rail crossing's timetable, for police routing and the map. Null in a district with no crossing.
+var crossing: CrossingTimer
+## The traffic lights' signal heads.
+var signals: TrafficSignals
+
+var _district: DistrictGen.District
+var _graph: RoadGraph
+var _clock: Clock
+var _rng: Rng
+var _car_target := 0
+var _pedestrian_target := 0
+var _cars: Array[TrafficCar] = []
+var _pedestrians: Array[Pedestrian] = []
+## For each city block with pavement all the way round it, the four corners of the line down the middle
+## of that pavement.
+var _beats: Array[PackedVector3Array] = []
+## Ids of the drivable edges, and the beats, near where the player last was.
+var _near_edges: Array[int] = []
+var _near_beats: Array[PackedVector3Array] = []
+var _near_from := Vector3.INF
+var _next_check := 0
+var _spawn_box: BoxShape3D
+
+
+## `preset` is Settings.preset: "High" or "Low". Anything else counts as the default preset.
+func setup(district: DistrictGen.District, game_clock: Clock, game_rng: Rng, preset: String) -> void:
+	_district = district
+	_graph = district.graph
+	_clock = game_clock
+	_rng = game_rng
+	if not CAR_COUNT.has(preset):
+		preset = Settings.DEFAULT_PRESET
+	_car_target = CAR_COUNT[preset]
+	_pedestrian_target = PEDESTRIAN_COUNT[preset]
+	_spawn_box = BoxShape3D.new()
+	_spawn_box.size = Vector3(2.4, 1.2, 5.6)
+	_find_beats()
+	signals = TrafficSignals.new()
+	signals.setup(_graph, game_clock, preset)
+	add_child(signals)
+	if district.features.has("crossing"):
+		crossing = CrossingTimer.new(game_clock, district.features.crossing.edge)
+		var gate := CrossingTimer.Gate.new()
+		gate.setup(crossing, _graph, district.features.crossing)
+		add_child(gate)
+
+
+func cars() -> Array[TrafficCar]:
+	_forget_freed()
+	return _cars.duplicate()
+
+
+func pedestrians() -> Array[Pedestrian]:
+	_forget_freed()
+	return _pedestrians.duplicate()
+
+
+## A shot was fired at `at`: cars close by panic and pedestrians in earshot run.
+func report_gunfire(at: Vector3) -> void:
+	_forget_freed()
+	for car in _cars:
+		if _flat_distance(car.global_position, at) <= GUNFIRE_PANIC_RADIUS:
+			car.panic(at)
+	for walker in _pedestrians:
+		if _flat_distance(walker.global_position, at) <= GUNFIRE_SCATTER_RADIUS:
+			walker.scatter(at)
+
+
+## Whether the player could see something at `point`: it is within their field of view and nothing on the
+## sight-blocker layer is in the way.
+func in_view(point: Vector3) -> bool:
+	if not is_instance_valid(player):
+		return false
+	var eye := camera.global_position if is_instance_valid(camera) else player.global_position + Vector3.UP * EYE_HEIGHT
+	var facing := -(camera.global_basis.z if is_instance_valid(camera) else player.global_basis.z)
+	var to := Vector3(point.x - eye.x, 0.0, point.z - eye.z)
+	if to.length() > 1.0 and to.angle_to(Vector3(facing.x, 0.0, facing.z)) > VIEW_HALF_ANGLE:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(eye, point + Vector3.UP, Sight.SIGHT_BLOCKERS_MASK)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## A car of the given scene, made into a traffic car. It still needs its graph, clock and rng.
+static func make_car(scene_path: String) -> TrafficCar:
+	var car: Car = load(scene_path).instantiate()
+	# The scene's script is Car. Changing a node's script drops what the old one held, so carry the spec over.
+	var spec := car.spec
+	car.set_script(TrafficCar)
+	car.spec = spec
+	return car as TrafficCar
+
+
+func _physics_process(_delta: float) -> void:
+	_forget_freed()
+	if not is_instance_valid(player) or _graph == null:
+		return
+	var around := player.global_position
+	signals.glow_focus = around
+	if _near_from.distance_to(around) > NEARBY_REFRESH_M:
+		_refresh_nearby(around)
+	_check_cars(around)
+	_check_pedestrians(around)
+	if _cars.size() < _car_target:
+		for attempt in TRIES_PER_TICK:
+			if _try_spawn_car(around):
+				break
+	if _pedestrians.size() < _pedestrian_target:
+		for attempt in TRIES_PER_TICK:
+			if _try_spawn_pedestrian(around):
+				break
+
+
+func _refresh_nearby(around: Vector3) -> void:
+	_near_from = around
+	_near_edges.clear()
+	for edge_index in _graph.edges.size():
+		if not TrafficCar.is_drivable(_graph, edge_index) or _graph.edges[edge_index].kind == "crossing":
+			continue
+		if _graph.edge_length(edge_index) < 2.0 * JUNCTION_CLEARANCE + 2.0:
+			continue
+		var edge := _graph.edges[edge_index]
+		var middle := _graph.nodes[edge.a].lerp(_graph.nodes[edge.b], 0.5)
+		if _flat_distance(middle, around) < RADIUS + NEARBY_REFRESH_M:
+			_near_edges.append(edge_index)
+	_near_beats.clear()
+	for beat in _beats:
+		for corner in beat:
+			if _flat_distance(corner, around) < PEDESTRIAN_RADIUS + NEARBY_REFRESH_M:
+				_near_beats.append(beat)
+				break
+
+
+# Something else may free a car or a pedestrian (a wreck cleared away, say). Stop keeping count of those.
+func _forget_freed() -> void:
+	_cars = _cars.filter(func(car: TrafficCar) -> bool: return is_instance_valid(car))
+	_pedestrians = _pedestrians.filter(func(walker: Pedestrian) -> bool: return is_instance_valid(walker))
+
+
+# ---- cars ----
+
+
+func _try_spawn_car(around: Vector3) -> bool:
+	if _near_edges.is_empty():
+		return false
+	var edge_index: int = _rng.pick(_near_edges)
+	var edge := _graph.edges[edge_index]
+	var from: int = edge.a
+	var to: int = edge.b
+	if _rng.randf() < 0.5:
+		from = edge.b
+		to = edge.a
+	var lane := _rng.randi_range(0, maxi(floori(edge.lanes / 2.0), 1) - 1)
+	var along := lerpf(JUNCTION_CLEARANCE, _graph.edge_length(edge_index) - JUNCTION_CLEARANCE, _rng.randf())
+	var point := TrafficCar.lane_point(_graph, from, to, lane, along)
+	var distance := _flat_distance(point, around)
+	# The distances are to the car's middle, so leave half a car's length to spare.
+	if distance < MIN_SPAWN_DISTANCE + 3.0 or distance > RADIUS - 10.0:
+		return false
+	var heading := _graph.nodes[from].direction_to(_graph.nodes[to])
+	for offset: float in [-3.0, 0.0, 3.0]:
+		if in_view(point + heading * offset):
+			return false
+	for car in _cars:
+		if car.global_position.distance_to(point) < CAR_SPACING:
+			return false
+	var space := get_world_3d().direct_space_state
+	var down := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 2.0, point + Vector3.DOWN * 2.0, _LAYER_WORLD_MASK)
+	var ground := space.intersect_ray(down)
+	if ground.is_empty():
+		# No road built here.
+		return false
+	var place := Transform3D(Basis.looking_at(heading), ground.position)
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = _spawn_box
+	room.transform = place.translated_local(Vector3(0.0, 0.3 + _spawn_box.size.y * 0.5, 0.0))
+	if not space.intersect_shape(room, 1).is_empty():
+		return false
+
+	var car := make_car(_rng.pick(CAR_SCENES))
+	car.graph = _graph
+	car.clock = _clock
+	car.rng = _rng
+	car.crossing = crossing
+	car.lane = lane
+	_paint(car)
+	car.transform = place
+	add_child(car)
+	car.drive(PackedInt32Array([from, to]))
+	_cars.append(car)
+	car_spawned.emit(car)
+	return true
+
+
+# Gives the car's blockout body one of the traffic colours.
+func _paint(car: TrafficCar) -> void:
+	if _paint_materials.is_empty():
+		for colour in _PAINTS:
+			var material := StandardMaterial3D.new()
+			material.albedo_color = colour
+			material.metallic = 0.6
+			material.roughness = 0.35
+			_paint_materials.append(material)
+	var material: StandardMaterial3D = _rng.pick(_paint_materials)
+	var blockout := car.get_node_or_null("Blockout")
+	if blockout == null:
+		return
+	for part in blockout.get_children():
+		if part is MeshInstance3D:
+			part.material_override = material
+
+
+# Looks at a few cars each tick and takes away the ones left behind, stuck or overturned.
+func _check_cars(around: Vector3) -> void:
+	for i in mini(CHECKS_PER_TICK, _cars.size()):
+		_next_check = (_next_check + 1) % _cars.size()
+		var car := _cars[_next_check]
+		var distance := _flat_distance(car.global_position, around)
+		var broken := car.seconds_stuck() > STUCK_SECONDS or car.global_basis.y.y < Car.OFF_WHEELS_UP_DOT
+		if (distance > RADIUS or broken) and not in_view(car.global_position):
+			_cars.remove_at(_next_check)
+			car.queue_free()
+			if _cars.is_empty():
+				return
+			# The car after it has moved into its place: look at that one next.
+			_next_check -= 1
+
+
+# ---- pedestrians ----
+
+
+func _try_spawn_pedestrian(around: Vector3) -> bool:
+	if _near_beats.is_empty():
+		return false
+	var beat: PackedVector3Array = _rng.pick(_near_beats)
+	var corner := _rng.randi_range(0, beat.size() - 1)
+	var step := 1 if _rng.randf() < 0.5 else -1
+	var next := posmod(corner + step, beat.size())
+	var point := beat[corner].lerp(beat[next], _rng.randf())
+	var distance := _flat_distance(point, around)
+	if distance < PEDESTRIAN_MIN_DISTANCE or distance > PEDESTRIAN_RADIUS or in_view(point):
+		return false
+	var walker := Pedestrian.new()
+	walker.setup(beat, next, step, _rng)
+	walker.position = point
+	walker.rotation.y = _rng.randf() * TAU
+	walker.knocked_down.connect(_on_pedestrian_knocked_down.bind(walker))
+	add_child(walker)
+	_pedestrians.append(walker)
+	return true
+
+
+# A traffic driver who has knocked someone down takes fright and stops.
+func _on_pedestrian_knocked_down(by: Node3D, walker: Pedestrian) -> void:
+	var driver := by as TrafficCar
+	if driver != null:
+		driver.panic(walker.global_position)
+
+
+# Works out the beats: for each block whose lots are all kerbed, the line down the middle of the pavement
+# round it, kept only where no building stands on that line.
+func _find_beats() -> void:
+	_beats.clear()
+	var lots_of_block := {}
+	for lot in _district.lots:
+		lots_of_block.get_or_add(lot.block, []).append(lot)
+	for block: Vector2i in lots_of_block:
+		var lots: Array = lots_of_block[block]
+		var all_kerbed := true
+		var around: Rect2 = lots[0].pad
+		for lot: Dictionary in lots:
+			all_kerbed = all_kerbed and lot.raised
+			around = around.merge(lot.pad)
+		if not all_kerbed:
+			continue
+		var ring := around.grow(-DistrictGen.SIDEWALK * 0.5)
+		if ring.size.x < 10.0 or ring.size.y < 10.0 or not _is_clear_of_buildings(ring, lots):
+			continue
+		var height := Harbor.KERB_HEIGHT
+		_beats.append(PackedVector3Array([
+			Vector3(ring.position.x, height, ring.position.y), Vector3(ring.end.x, height, ring.position.y),
+			Vector3(ring.end.x, height, ring.end.y), Vector3(ring.position.x, height, ring.end.y),
+		]))
+
+
+# True when no lot's building ground comes within a pace of the outline of `ring`.
+func _is_clear_of_buildings(ring: Rect2, lots: Array) -> bool:
+	for lot: Dictionary in lots:
+		var built: Rect2 = (lot.rect as Rect2).grow(0.5)
+		# The outline misses a rect only when the rect is wholly inside it or wholly outside it.
+		var inside := ring.grow(-0.01).encloses(built)
+		if built.intersects(ring.grow(0.01)) and not inside:
+			return false
+	return true
+
+
+func _check_pedestrians(around: Vector3) -> void:
+	for i in range(_pedestrians.size() - 1, -1, -1):
+		var walker := _pedestrians[i]
+		var distance := _flat_distance(walker.global_position, around)
+		if distance > PEDESTRIAN_RADIUS + PEDESTRIAN_MARGIN and not in_view(walker.global_position):
+			_pedestrians.remove_at(i)
+			walker.queue_free()
+
+
+func _flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
