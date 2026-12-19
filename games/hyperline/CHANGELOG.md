@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.12 (2026-12-18)
+- The 'TAP TO RUN' title on the ready screen now has a soft dark glow behind it, so it's easier to read over the sun and city.
+
 ## 0.25.11 (2026-12-17)
 - The jump hint on the ready screen now sits a little lower, with clear space between it and the sector title.
 
