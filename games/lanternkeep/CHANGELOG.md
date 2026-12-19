@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.11.6 (2026-12-18)
+- Night Watch's deep nights now press harder from the 24th night, so the endless garden reaches a real end.
+
 ## 0.11.5 (2026-12-17)
 - Long plant names on the locked cards now wrap only between words, so 'Thornbriar' no longer drops a lone letter onto a second line.
 

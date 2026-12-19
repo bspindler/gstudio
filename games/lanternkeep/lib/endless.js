@@ -3,6 +3,8 @@
 const WAVES = 60;
 const RAMP_FROM = 14; // waves up to here (0-based) are unchanged
 const RAMP = 1.045; // extra growth per wave after that
+const LATE_FROM = 23; // from the 24th night the push gets steeper
+const LATE_RAMP = 1.12;
 const STAG_FROM = 15; // the Gloam Stag walks in after the 15th night, and a herd charges every other night
 
 const VEIL_FROM = 20; // Veilfoxes slip in after the 20th night, and a pack hides in the dark every third night
@@ -24,6 +26,7 @@ export function endlessLevel() {
   for (let i = 0; i < WAVES; i++) {
     let budget = 260 * Math.pow(1.13, i); // total creature health to send this wave
     if (i > RAMP_FROM) budget *= Math.pow(RAMP, i - RAMP_FROM); // the late nights swell faster
+    if (i > LATE_FROM) budget *= Math.pow(LATE_RAMP, i - LATE_FROM); // the deep nights press harder still
     const pool = POOL.filter(([, from]) => i >= from);
     const wave = [];
     if (i > 0 && i % 10 === 9) { wave.push(['mothmother', 1 + Math.floor(i / 20), 4, 2]); budget *= 0.5; }
