@@ -131,6 +131,7 @@ export function createRendererThree(canvas, overlay, opts = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    renderer.localClippingEnabled = true; // the lantern's flare ring is clipped to the board
   } catch { return null; }
   if (!renderer.capabilities.isWebGL2) { renderer.dispose(); return null; }
   const reduced = !!opts.reducedMotion;
@@ -225,6 +226,11 @@ export function createRendererThree(canvas, overlay, opts = {}) {
   const flareRing = new THREE.Mesh(ringGeo, addMat(new THREE.Color(1.6, 1, 0.4), 0.3));
   const moonRing = new THREE.Mesh(ringGeo, addMat(new THREE.Color(0.7, 0.78, 1.2), 0.3));
   const moonDisc = new THREE.Mesh(discGeo, addMat(new THREE.Color(0.7, 0.78, 1.2), 0.04));
+  // the flare ring stops at the board's edge instead of arcing off the card
+  flareRing.material.clippingPlanes = [
+    new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), COLS),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(0, 0, -1), ROWS),
+  ];
   moonRing.visible = moonDisc.visible = false;
   for (const m of [selMesh, hintMesh, rangeRing, rangeDisc, flareRing, moonRing, moonDisc]) { m.renderOrder = 2; scene.add(m); }
   const ringPool = Array.from({ length: 18 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 64).rotateX(-Math.PI / 2), addMat(0xffffff, 1)); m.visible = false; m.renderOrder = 3; scene.add(m); return m; });

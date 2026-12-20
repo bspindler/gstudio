@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.11.7 (2026-12-19)
+- On night 1, the lantern's gold flare ring now stops at the garden's edge instead of arcing off the board.
+
 ## 0.11.6 (2026-12-18)
 - Night Watch's deep nights now press harder from the 24th night, so the endless garden reaches a real end.
 
