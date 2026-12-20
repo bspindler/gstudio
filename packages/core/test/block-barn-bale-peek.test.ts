@@ -23,6 +23,13 @@ describe('block-barn: tap the hay bale and an animal peeks out from behind it', 
     const zones = html.slice(html.indexOf('function tapZones('), html.indexOf('function distTo('));
     expect(zones).toMatch(/kind: 'bale'/);
   });
+  it('takes turns peeking from the left edge, the right edge and over the top', () => {
+    expect(fn).toMatch(/BALE_SIDES\[balePeekAt\+\+ % BALE_SIDES\.length\]/);
+    expect(html).toMatch(/const BALE_SIDES = \['from-left', 'from-right', ''\]/);
+    expect(html).toMatch(/#tower \.bpeek\.from-left \{[^}]*left: 22%/);
+    expect(html).toMatch(/#tower \.bpeek\.from-right \{[^}]*left: 78%/);
+    expect(fn.indexOf("classList.contains('show')) return")).toBeLessThan(fn.indexOf('BALE_SIDES['));
+  });
   it('is calm under reduced motion and reset on reseed', () => {
     const rm = html.slice(html.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(rm).toMatch(/\.bpeek\.show \{ animation: bale-peek-still/);

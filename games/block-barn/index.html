@@ -383,10 +383,13 @@
   /* hide and seek: an animal sits behind the bale (drawn before it, so the bale covers it), peeks up slowly with a soft wiggle, then ducks back */
   #tower .bpeek { position: absolute; left: 50%; bottom: 24px; width: 56px; height: 56px; margin-left: -28px; opacity: 0; pointer-events: none; }
   #tower .bpeek svg { width: 100%; height: 100%; overflow: visible; }
+  /* it takes turns peeking from the left edge, the right edge and over the top of the bale */
+  #tower .bpeek.from-left { left: 22%; --lean: -8deg; }
+  #tower .bpeek.from-right { left: 78%; --lean: 8deg; }
   #tower .bpeek.show { animation: bale-peek 2.8s ease-in-out both; }
   @keyframes bale-peek {
     0% { opacity: 1; transform: translateY(30px) rotate(0deg); }
-    30% { opacity: 1; transform: translateY(-6px) rotate(0deg); }
+    30% { opacity: 1; transform: translateY(-6px) rotate(var(--lean, 0deg)); }
     42% { opacity: 1; transform: translateY(-6px) rotate(-5deg); }
     54% { opacity: 1; transform: translateY(-6px) rotate(5deg); }
     66% { opacity: 1; transform: translateY(-6px) rotate(-3deg); }
@@ -568,7 +571,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.17', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.18', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1433,6 +1436,7 @@ function tapTower() {
 // wiggle, then ducks back. Same drawing as the letter animals, the bale's own slow squash; no text, sound or flash.
 // With blocks stacked the tap still knocks the tower over, as before. One answer per tap; a peek in progress is not restarted.
 let balePeekAt = 0;
+const BALE_SIDES = ['from-left', 'from-right', ''];
 function baleBox() {
   const r = $('bale-bump').getBoundingClientRect();
   if (!r.width || !r.height) return null;
@@ -1443,7 +1447,10 @@ function tapBale() {
   const el = $('bale-peek');
   restart($('bale-bump'), 'squash');
   if (el.classList.contains('show')) return; // still peeking: the squash is the answer
-  const l = ANIMALS[balePeekAt++ % ANIMALS.length].letter;
+  const l = ANIMALS[balePeekAt % ANIMALS.length].letter;
+  const side = BALE_SIDES[balePeekAt++ % BALE_SIDES.length]; // left edge, right edge, over the top, in turn
+  el.classList.remove('from-left', 'from-right');
+  if (side) el.classList.add(side);
   el.innerHTML = animalSVG(l);
   restart(el, 'show');
   setTimeout(() => el.classList.remove('show'), 2900);
