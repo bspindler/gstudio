@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.14 (2026-12-20)
+- The sector banner title now has wider word spacing, so NEON DISTRICT no longer runs together.
+
 ## 0.25.13 (2026-12-19)
 - The 'TAP TO RUN' title on the ready screen now has wider gaps between words, so it no longer reads as one word.
 
