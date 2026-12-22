@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.19 (2026-12-21)
+- The barn door now eases to rest with one slow, tiny settle when it opens or closes.
+
 ## 0.11.18 (2026-12-19)
 - Tapping the bare hay bale now makes the peeking animal take turns popping up from the left edge, the right edge and over the top.
 
