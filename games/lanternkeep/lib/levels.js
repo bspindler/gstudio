@@ -1,4 +1,4 @@
-// Lanternkeep levels: sixteen nights in three regions. Paths are waypoint lists in grid cells
+// Lanternkeep levels: twenty-two nights in three regions. Paths are waypoint lists in grid cells
 // (9 columns x 13 rows); the first point sits just off the board, and every path ends on the lantern
 // (the last point of path 0). A wave is a list of groups: [enemy, count, gap seconds, start offset, lane?].
 // Without a lane, a wave's enemies alternate across the paths. Each early level teaches one new thing.
@@ -314,6 +314,20 @@ export const LEVELS = [
       [['toad', 2, 5], ['firefly', 26, 0.2, 2]],
       [['beetle', 14, 0.6], ['wisp', 12, 0.5, 3], ['mossback', 3, 1.8, 4]],
       [['mothmother', 1, 1], ['moth', 30, 0.22, 2], ['beetle', 8, 0.8, 4]],
+      [['toad', 3, 3], ['wisp', 16, 0.4, 2], ['beetle', 14, 0.5, 4], ['mossback', 4, 1.5, 5]],
+    ],
+  }),
+  L('Lantern Lane', 'A moonlit road switches back and forth up the hill, and the lantern waits at the top. Every turn is a place to plant.', {
+    region: 'ember', towers: ALL, gold: 440, hpMul: 1.2,
+    paths: [[[-1, 1], [7, 1], [7, 3], [1, 3], [1, 5], [7, 5], [7, 7], [1, 7], [1, 9], [7, 9], [7, 11], [4, 11]]],
+    waves: [
+      [['moth', 18, 0.4], ['beetle', 4, 1.4, 3]],
+      [['firefly', 30, 0.2], ['wisp', 8, 0.7, 2]],
+      [['beetle', 12, 0.75], ['mossback', 3, 2, 2]],
+      [['wisp', 16, 0.5], ['lampmoth', 4, 1, 3]],
+      [['toad', 2, 5], ['firefly', 26, 0.2, 2]],
+      [['beetle', 14, 0.6], ['twinwisp', 8, 0.7, 3], ['mossback', 3, 1.8, 4]],
+      [['mothmother', 1, 1], ['moth', 30, 0.22, 2], ['shadebearer', 6, 0.9, 4]],
       [['toad', 3, 3], ['wisp', 16, 0.4, 2], ['beetle', 14, 0.5, 4], ['mossback', 4, 1.5, 5]],
     ],
   }),

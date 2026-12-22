@@ -313,7 +313,7 @@ const FOCUS: Record<string, FocusFn> = {
     });
     // Every night open and every card seen, then night i+1 from the garden map, as a player would reach it.
     await step(`open night ${i + 1}`, async () => {
-      await page.evaluate((seen) => (globalThis as any).__hal.progress({ stars: Array(20).fill(1), seen }), LK_SEEN);
+      await page.evaluate(([seen, n]) => (globalThis as any).__hal.progress({ stars: Array(n).fill(1), seen }), [LK_SEEN, Math.max(i, 20)] as [string[], number]);
       await page.locator('#playBtn').click({ timeout: T });
       await page.locator('.node').nth(i).click({ force: true, timeout: T });
       await lkSettled(page);
