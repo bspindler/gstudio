@@ -1,0 +1,21 @@
+{
+  "night": "2026-12-21",
+  "runs": [
+    {
+      "run": "run-2026-12-22T06-00-05-839Z",
+      "at": "2026-12-22T07:03:29.151Z",
+      "scorers": {
+        "gearhold-play": {
+          "fitness": 99.92,
+          "measures": {
+            "winnable": 100,
+            "fairDamage": 99.71,
+            "pace": 100,
+            "feel": 99.95,
+            "tension": 40.89
+          }
+        }
+      }
+    }
+  ]
+}
