@@ -571,7 +571,7 @@ import { createRecorder, mountVoices } from './recorder.js';
 import { animalSVG, mouseSVG, puffSVG } from './draw.js';
 
 // Child-directed: the SDK runs in no-ingest mode and nothing is ever sent (no events, purchases or prompts).
-const studio = createStudio({ game: 'block-barn', version: '0.11.19', endpoint: '' });
+const studio = createStudio({ game: 'block-barn', version: '0.11.20', endpoint: '' });
 void studio;
 
 const $ = (id) => document.getElementById(id);
@@ -1793,6 +1793,8 @@ function tapVane() {
   vaneAngle += 300;
   $('vane').querySelector('.arrow').style.setProperty('--vr', `${vaneAngle}deg`);
   butterflyLoop();
+  // the one or two animals nearest the vane glance up while it spins (eyes only), then drift back
+  vaneGlance();
 }
 // The spinning vane stirs the window butterfly into one slow, soft loop (once per tap, never stacked). It uses the
 // translate/rotate properties, so the butterfly's own drift keeps going; nothing shows at dusk or with reduced motion.
@@ -1961,6 +1963,37 @@ function glanceAt(x, y, up) {
     a.style.setProperty('--lift', '0');
     glanceTimer = setTimeout(clearGlance, 1500);
   }, 2000);
+}
+// A vane tap: the one or two animals nearest the vane look up while it spins, then drift back (same eyes-only look,
+// its own timer). Re-tapping restarts it. Nothing at dusk or under reduced motion.
+let vaneLookers = [], vaneTimer = 0;
+function clearVaneLook() {
+  clearTimeout(vaneTimer);
+  vaneLookers.forEach((a) => a.classList.remove('track'));
+  vaneLookers = [];
+}
+function vaneGlance() {
+  clearVaneLook();
+  if (dusk || sunDusk || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = $('vane').getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const list = [];
+  hitBoxes().filter((o) => o.kind === 'animal').sort((p, q) => distTo(p, x, y) - distTo(q, x, y)).slice(0, 2).forEach((b) => {
+    const a = slotsEl.children[b.k].querySelector('.animal');
+    if (!a) return;
+    const dx = x - (b.x + b.w / 2);
+    a.style.setProperty('--track', Math.abs(dx) < 4 ? '0' : dx > 0 ? '1' : '-1');
+    a.style.setProperty('--lift', '1');
+    a.classList.add('track');
+    list.push(a);
+  });
+  if (!list.length) return;
+  clearGlance(); // the vane's look takes the eyes over from any glance
+  vaneLookers = list;
+  vaneTimer = setTimeout(() => {
+    list.forEach((a) => { a.style.setProperty('--track', '0'); a.style.setProperty('--lift', '0'); });
+    vaneTimer = setTimeout(clearVaneLook, 1500);
+  }, 2200);
 }
 // Now and then, while the barn has been left alone for a few seconds, the floor animal nearest the window butterfly
 // slowly looks up at it, then drifts back (the same eyes-only glance). Never when the butterfly is hidden (either dusk)
