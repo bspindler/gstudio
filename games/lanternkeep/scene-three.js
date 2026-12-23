@@ -8,6 +8,7 @@ import { createSwell } from './swell.js';
 import { createFootprints } from './footprints.js';
 import { createRouteGlow } from './routeglow.js';
 import { hintMotes } from './hintmotes.js';
+import { entryGlow } from './roadentry.js';
 import { creatureModel, glow, hash, lanternModel, mat, plantModel, rockGeometry, treeModel } from './models-three.js';
 
 const TAU = Math.PI * 2;
@@ -677,6 +678,8 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     // selection, hint, range
     hintMesh.visible = !!view.hint;
     if (view.hint) { hintMesh.position.set(view.hint.c + 0.5, 0.035, view.hint.r + 0.5); hintMesh.material.opacity = 0.35 + 0.25 * Math.sin(t * 4); }
+    // night 1: a soft steady moonlit glow on the road's first stone
+    if (view.entry) { const eg = entryGlow(t, reduced); glowP.add(view.entry.c + 0.5, 0.12, view.entry.r + 0.5, 1.5, 0.45 * eg, 0.55 * eg, 0.75 * eg, 0.5); }
     // slow moonlit motes drift up from the hint tile
     if (view.hint) for (const m of hintMotes(t, reduced)) glowP.add(view.hint.c + 0.5 + m.dx, 0.1 + m.up * 1.1, view.hint.r + 0.5 + m.dz, 0.13, 0.8 * m.a, 0.95 * m.a, 1.25 * m.a, 1);
     selMesh.visible = !!view.sel;

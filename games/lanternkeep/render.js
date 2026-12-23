@@ -6,6 +6,7 @@ import { createSwell } from './swell.js';
 import { createFootprints } from './footprints.js';
 import { createRouteGlow } from './routeglow.js';
 import { hintMotes } from './hintmotes.js';
+import { entryGlow } from './roadentry.js';
 
 export const COLOR = {
   night: '#1b1530',
@@ -734,6 +735,8 @@ export function createRenderer(canvas, opts = {}) {
       ctx.restore();
     };
     pathGlow();
+    // night 1: a soft steady moonlit glow on the road's first stone
+    if (view.entry) glow((view.entry.c + 0.5) * s, (view.entry.r + 0.5) * s, s * 0.85, '#cfe0ff', 0.3 * entryGlow(t, reduced));
     // slow moonlit motes drift up from the hint tile (drawn above the darkness so they read clearly)
     if (view.hint) {
       for (const m of hintMotes(t, reduced)) glow((view.hint.c + 0.5 + m.dx) * s, (view.hint.r + 0.8 + m.dz * 0.5 - m.up * 0.9) * s, s * 0.11, '#cfe0ff', 0.75 * m.a);

@@ -382,10 +382,11 @@ import { createRendererThree } from './scene-three.js';
 import { createRenderer } from './render.js';
 import { previewKinds, drawSilhouette } from './preview.js';
 import { createAudio } from './audio.js';
+import { entryTile } from './roadentry.js';
 
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 // Keep version the same as in game.yaml and CHANGELOG.md. Under the test robot the SDK sends nothing.
-const studio = createStudio({ game: 'lanternkeep', version: '0.11.7', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'lanternkeep', version: '0.11.8', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -1078,7 +1079,7 @@ function frame(now) {
   if (selTowerId != null && !g.towers.some((t) => t.id === selTowerId)) selTowerId = null;
   if (selTile && !canBuild(g, selTile.c, selTile.r)) selTile = null;
   const selTower = selTowerId != null ? g.towers.find((t) => t.id === selTowerId) : null;
-  renderer.draw(g, { alpha: modal ? 1 : Math.min(1, acc / DT), prev, time, sel: selTile, selTower, hint: hintTile(), ghost: null, previewType: selTile && g.level.towers.includes(chosenCard) ? chosenCard : null });
+  renderer.draw(g, { alpha: modal ? 1 : Math.min(1, acc / DT), prev, time, sel: selTile, selTower, hint: hintTile(), entry: levelIndex === 0 ? entryTile(g.paths[0]) : null, ghost: null, previewType: selTile && g.level.towers.includes(chosenCard) ? chosenCard : null });
   refreshHud();
   refreshTray();
   refreshBar();
