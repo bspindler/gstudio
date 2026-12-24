@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.21.0 (2026-12-23)
+- New level 38: a seahorse-shaped pool with three nets, a stranded pal that sinks out through the tail, and a tide that pulls right.
+
 ## 0.20.0 (2026-12-11)
 - New level 37: an octopus pool with rock-pool arm tips, two bubbled pals in its head and sand clinging to its arms.
 
