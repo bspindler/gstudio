@@ -136,6 +136,15 @@ describe('gearhold levels', () => {
     );
   });
 
+  it('Pendulum Hall (level 12) hangs pendulums on its main routes, keeps key and sealed exit, and only plain machines', () => {
+    const l = LEVELS[11]!;
+    expect(l.name).toBe('Pendulum Hall');
+    expect(find(l.map, 'q').length).toBeGreaterThanOrEqual(3);
+    expect(find(l.map, 'K')).toHaveLength(1);
+    expect(find(l.map, 'k')).toHaveLength(1);
+    for (const ch of 'bgmrtu') expect(find(l.map, ch), ch).toHaveLength(0);
+  });
+
   it('places explosive canisters (o) somewhere in the campaign', () => {
     expect(FLOOR_THINGS).toContain('o');
     expect(LEVELS.some((l) => l.map.some((row) => row.includes('o')))).toBe(true);

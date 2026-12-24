@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.15.0 (2026-12-25)
+- New level 12, Pendulum Hall: short brass halls crossed by swinging pendulums, so you time your move past each swing on the way to the gear key and the sealed exit.
+
 ## 0.14.2 (2026-12-25)
 - Picking up a repair kit now counts your Integrity up over a moment, with a soft brass ratchet click.
 

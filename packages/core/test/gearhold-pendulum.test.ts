@@ -29,7 +29,10 @@ describe('gearhold pendulums', () => {
     for (let t = 0; t < PENDULUM.period; t += 0.1) expect(pendulumBlocks(t, 0, 5, 0, 0, 10, 0)).toBe(false);
   });
 
-  it('are in no existing level', () => {
-    for (const l of LEVELS) expect(l.map.join('')).not.toContain('q');
+  it('are only in Pendulum Hall (level 12)', () => {
+    LEVELS.forEach((l, i) => {
+      if (i === 11) expect(l.map.join('')).toContain('q');
+      else expect(l.map.join('')).not.toContain('q');
+    });
   });
 });
