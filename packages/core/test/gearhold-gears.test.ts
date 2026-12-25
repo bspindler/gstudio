@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error plain JS module without types
-import { spawnGears, gearPose, stepGears, GEAR_LIFE } from '../../../games/gearhold/gears.js';
+import { spawnGears, gearPose, stepGears, GEAR_LIFE, slump, SLUMP_TIME } from '../../../games/gearhold/gears.js';
 
 describe('gearhold wreck gears', () => {
   it('is deterministic and does not use the game random stream', () => {
@@ -31,6 +31,14 @@ describe('gearhold wreck gears', () => {
       expect(late.z).toBeLessThan(0.05);
       expect(late.tilt).toBe(0);
     }
+  });
+
+  it('slump eases from upright to settled', () => {
+    expect(slump(0)).toBe(0);
+    expect(slump(SLUMP_TIME / 2)).toBeGreaterThan(0.5);
+    expect(slump(SLUMP_TIME)).toBe(1);
+    expect(slump(Infinity)).toBe(1);
+    expect(slump(NaN)).toBe(1);
   });
 
   it('stepGears ages and drops finished gears', () => {

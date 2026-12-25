@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.14.1 (2026-12-24)
+- Defeated machines now slump and sag before settling into their wreck, as the scattered brass cogs roll out.
+
 ## 0.14.0 (2026-12-16)
 - New level 11, Escapement Yard: fetch the gear key from the far end of short brass halls, then fight back through the lower halls to the sealed exit.
 

@@ -178,13 +178,13 @@ import { spawnYaw } from './spawn.js';
 import { attackGlint } from './glint.js';
 import { hitArcLife, hitArcOpacity } from './hitarc.js';
 import { whirState, sidePan, WHIR_MAX } from './whir.js';
-import { spawnGears, gearPose, stepGears } from './gears.js';
+import { spawnGears, gearPose, stepGears, slump } from './gears.js';
 import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.14.0', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.14.1', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -618,7 +618,9 @@ function machineDraws(e, t, out) {
   const put = (m, model) => out.push({ mesh: m, model: tilt ? M4.mul(tilt, model) : model, ...look });
   if (dead) {
     // wreck: squashed, tipped and turned
-    const root = M4.trs(e.x, 0.02, e.y, yaw + e.spin, 0.25, 0.18, 1.05 * (e.mite ? 0.6 : 1), 0.32 * (e.mite ? 0.6 : 1), 1.05 * (e.mite ? 0.6 : 1));
+    // slump: sag from upright to the settled wreck over the first moments after the kill (draw only)
+    const sk = slump(e.smokeT > 0 ? (e.prop ? 3 : 5) - e.smokeT : Infinity), ms = e.mite ? 0.6 : 1;
+    const root = M4.trs(e.x, 0.02, e.y, yaw + e.spin * sk, 0.25 * sk, 0.18 * sk, 1.05 * ms, (1 - 0.68 * sk) * ms, 1.05 * ms);
     const lift = e.kind === 'd' ? M4.trs(0, 0.25, 0) : I4;
     for (const k in mesh) {
       if (k === 'leg') for (let i = 0; i < (e.kind === 'c' ? 6 : 2); i++) put(mesh.leg, M4.mul(root, M4.trs((i % 2 ? 1 : -1) * 0.2, 0.05, -0.15 + (i >> 1) * 0.15, i * 1.3)));
