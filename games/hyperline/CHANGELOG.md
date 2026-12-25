@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.15 (2026-12-24)
+- A narrow obstacle graze now gives a tiny cyan spark at your feet and a soft high tick.
+
 ## 0.25.14 (2026-12-20)
 - The sector banner title now has wider word spacing, so NEON DISTRICT no longer runs together.
 
