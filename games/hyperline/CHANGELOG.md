@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.16 (2026-12-25)
+- Tall track obstacles now keep their magenta tip instead of glowing white, so hazards read at once.
+
 ## 0.25.15 (2026-12-24)
 - A narrow obstacle graze now gives a tiny cyan spark at your feet and a soft high tick.
 

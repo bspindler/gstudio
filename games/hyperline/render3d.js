@@ -688,7 +688,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
         case 'blade': {
           const bx = bladeX(o, r.x), px = o.x + o.amp + o.w / 2, top = o.h + 4;
           box(bx, bx + o.w, 0, o.h, -1, 1, HAZ, 1, 2);
-          segs([px, top, -1, bx + o.w / 2, o.h, -1, px, top, 1, bx + o.w / 2, o.h, 1, px - 0.4, top, -1, px + 0.4, top, -1, px - 0.4, top, 1, px + 0.4, top, 1], HAZ, 1.6, 0.55);
+          segs([px, top, -1, bx + o.w / 2, o.h, -1, px, top, 1, bx + o.w / 2, o.h, 1, px - 0.4, top, -1, px + 0.4, top, -1, px - 0.4, top, 1, px + 0.4, top, 1], HAZ, 1.6, 0.55, false); // not additive: the strokes meet at the tip and would sum to white
           break;
         }
         case 'spike': {
