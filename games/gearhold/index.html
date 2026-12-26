@@ -184,7 +184,7 @@ import { makeCheckpoint, parseCheckpoint } from './checkpoint.js';
 const HAL = new URLSearchParams(location.search).has('hal'); // test robot only; see the hal hook block at the end
 const hal = { shots: 0, hits: 0, dmg: 0, unseen: 0, hit: false, overhead: false }; // plain counters and the hook's overhead flag, set only by the hook
 
-const studio = createStudio({ game: 'gearhold', version: '0.14.1', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'gearhold', version: '0.14.2', endpoint: HAL ? '' : resolveEndpoint(location, window.STUDIO_CONFIG) });
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -271,6 +271,8 @@ const sfx = {
   boom() { duck(0.3, 0.3); noise(0.9, 0.5, 520); noise(0.25, 0.3, 2400); tone(110, 28, 0.6, 'sawtooth', 0.14); },
   // Soft brass ratchet: two short clicks and a quiet dull thunk.
   swap() { tone(1500, 1100, 0.025, 'square', 0.03); tone(2100, 1700, 0.03, 'triangle', 0.025, 0.07); noise(0.02, 0.05, 3500, 'highpass'); noise(0.03, 0.04, 700); },
+  // Quiet brass ratchet click while the repair count-up ticks.
+  ratchet() { duck(0.7, 0.05); tone(1400, 1000, 0.02, 'square', 0.02); noise(0.015, 0.03, 3500, 'highpass'); },
   pickup() { tone(520, 1040, 0.09, 'triangle', 0.1); tone(780, 1560, 0.12, 'triangle', 0.08, 0.07); },
   // A machine has noticed you: two brass ratchet teeth and a short rising chirp, from its side. Machines waking
   // together (one gunshot) share a chirp so they don't stack into a loud one.
@@ -1268,10 +1270,15 @@ function updateWorld(dt) {
   }
   for (let i = 0; i < doorMoving.length; i++) if (doorMoving[i] && doorOpen[i] < 1) doorOpen[i] = Math.min(1, doorOpen[i] + dt * 1.4);
 
+  if (healT < 0.4) {
+    healT += dt;
+    const shown = healShown();
+    if (shown - healTick >= 5) { healTick = shown - (shown % 5); sfx.ratchet(); }
+  }
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
     if ((it.x - P.x) ** 2 + (it.y - P.y) ** 2 > 0.5 * 0.5) continue;
-    if (it.kind === 'h') { if (P.hp >= 100) continue; P.hp = Math.min(100, P.hp + 25); say('Repair kit +25'); }
+    if (it.kind === 'h') { if (P.hp >= 100) continue; healFrom = healT < 0.4 ? healShown() : P.hp; healT = 0; healTick = healFrom; P.hp = Math.min(100, P.hp + 25); say('Repair kit +25'); }
     else if (it.kind === 'a') { if (P.shells >= 50) continue; P.shells = Math.min(50, P.shells + 6); say('Scatter shells +6'); }
     else if (it.kind === 'k') { P.key = true; say('Gear key. Locked doors will open now. Checkpoint saved.'); }
     else if (it.kind === 'w') { P.scatter = true; P.weapon = 1; P.shells = Math.min(50, P.shells + 8); say(coarse ? 'Scatter cannon! Tap SWAP to switch.' : 'Scatter cannon! Press 1 / 2 to switch.'); }
@@ -1364,11 +1371,18 @@ $('mute').addEventListener('click', () => { muted = !muted; $('mute').textConten
 // ---------- HUD ----------
 function say(text) { const m = $('msg'); m.textContent = text; m.hidden = false; msgTime = 2.4; }
 let hudKey = '';
+// Repair kit pickup: the Integrity number counts up over ~0.4 s (display only; P.hp is already the new value).
+let healFrom = 0, healT = 1, healTick = 0;
+function healShown() {
+  if (healT >= 0.4) return P.hp;
+  return Math.min(P.hp, Math.round(healFrom + (P.hp - healFrom) * (healT / 0.4)));
+}
 function updateHud() {
-  const k = `${P.hp}|${P.weapon}|${P.shells}|${P.key}|${kills}|${level}`;
+  const hpShown = healShown();
+  const k = `${hpShown}|${P.hp}|${P.weapon}|${P.shells}|${P.key}|${kills}|${level}`;
   if (k === hudKey) return;
   hudKey = k;
-  $('hp').textContent = String(P.hp);
+  $('hp').textContent = String(hpShown);
   $('hpbar').style.width = `${P.hp}%`;
   $('hpbox').classList.toggle('low', P.hp <= 30);
   $('wname').textContent = P.weapon ? 'Scatter cannon' : 'Hand cannon';
