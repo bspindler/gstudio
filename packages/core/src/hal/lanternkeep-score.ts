@@ -66,7 +66,13 @@ export function lanternkeepProblems(level: Level): string[] {
     if (!(c0 < 0 || c0 >= COLS || r0 < 0 || r0 >= ROWS)) out.push(`path ${i + 1} does not start off the board`);
     for (let k = 1; k < p.length; k++) if (p[k]![0] !== p[k - 1]![0] && p[k]![1] !== p[k - 1]![1]) out.push(`path ${i + 1} has a diagonal step at point ${k + 1}`);
     const cells = pathCells(p).map(([c, r]) => `${c},${r}`);
-    if (new Set(cells).size !== cells.length) out.push(`path ${i + 1} crosses itself`);
+    // A road may pass one declared bridge tile twice (level.bridge = [col, row]); any other repeat is still a crossing.
+    const bridge = (level as { bridge?: [number, number] }).bridge;
+    const bridgeKey = bridge ? `${bridge[0]},${bridge[1]}` : '';
+    const seenCells = new Map<string, number>();
+    for (const k of cells) seenCells.set(k, (seenCells.get(k) ?? 0) + 1);
+    const badRepeat = [...seenCells].some(([k, n]) => n > 1 && !(k === bridgeKey && n === 2));
+    if (badRepeat) out.push(`path ${i + 1} crosses itself`);
   });
   if (!level.waves?.length) out.push('no waves');
   for (const w of level.waves ?? []) {

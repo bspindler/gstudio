@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.13.0 (2026-12-27)
+- New night 23, Mill Bridge: the road passes one stone bridge twice, so plants near the crossing guard both passes.
+
 ## 0.12.2 (2026-12-27)
 - Plant cards now line up their night and cost labels, even when a plant's name takes two lines.
 

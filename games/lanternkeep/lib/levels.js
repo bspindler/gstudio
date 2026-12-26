@@ -331,4 +331,18 @@ export const LEVELS = [
       [['toad', 3, 3], ['wisp', 16, 0.4, 2], ['beetle', 14, 0.5, 4], ['mossback', 4, 1.5, 5]],
     ],
   }),
+  L('Mill Bridge', 'The road crosses one old stone bridge, then loops back and passes under it again. Plant near the bridge and both passes fall under your guard.', {
+    region: 'ember', towers: ALL, gold: 460, hpMul: 1.15, bridge: [4, 3], // bridge: the one tile the road passes twice
+    paths: [[[-1, 3], [7, 3], [7, 1], [4, 1], [4, 5], [1, 5], [1, 8], [7, 8], [7, 11], [4, 11]]],
+    waves: [
+      [['moth', 18, 0.4], ['beetle', 4, 1.4, 3]],
+      [['firefly', 30, 0.2], ['wisp', 8, 0.7, 2]],
+      [['beetle', 12, 0.75], ['mossback', 3, 2, 2]],
+      [['wisp', 16, 0.5], ['lampmoth', 4, 1, 3]],
+      [['toad', 2, 5], ['firefly', 26, 0.2, 2]],
+      [['beetle', 14, 0.6], ['twinwisp', 8, 0.7, 3], ['mossback', 3, 1.8, 4]],
+      [['mothmother', 1, 1], ['moth', 30, 0.22, 2], ['shadebearer', 6, 0.9, 4]],
+      [['toad', 3, 3], ['wisp', 16, 0.4, 2], ['beetle', 14, 0.5, 4], ['mossback', 4, 1.5, 5]],
+    ],
+  }),
 ];
