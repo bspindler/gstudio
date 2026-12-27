@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.12.1 (2026-12-26)
+- The lantern flame now gutters low for a moment when a creature reaches it, so each lost life is readable on the board.
+
 ## 0.12.0 (2026-12-22)
 - New night 22, Lantern Lane: a moonlit switchback road up the hill to the lantern.
 
