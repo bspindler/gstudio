@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.17 (2026-12-26)
+- The runner's cyan glow trail is now a smooth tapering ribbon instead of a jagged staircase of squares, with the same length and fade.
+
 ## 0.25.16 (2026-12-25)
 - Tall track obstacles now keep their magenta tip instead of glowing white, so hazards read at once.
 

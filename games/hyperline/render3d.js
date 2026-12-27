@@ -533,22 +533,25 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
   };
 
   // ---------- ribbons (trails, light trail) ----------
-  const ribbons = pool(() => {
+  const makeRibbon = (blending) => () => {
     const geo = new T.BufferGeometry();
     const cap = 64;
     geo.setAttribute('position', new T.BufferAttribute(new Float32Array(cap * 2 * 3), 3));
     geo.setAttribute('color', new T.BufferAttribute(new Float32Array(cap * 2 * 4), 4));
     const idx = []; for (let i = 0; i < cap - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     geo.setIndex(idx);
-    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, toneMapped: false }));
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending, side: T.DoubleSide, toneMapped: false }));
     m.frustumCulled = false; world.add(m);
     return { root: m, geo, cap };
-  });
+  };
+  const ribbons = pool(makeRibbon(T.AdditiveBlending));
+  // Ordinary (non-additive) blending, for the classic trail: overlapping strokes don't pile up to white under bloom.
+  const ribbonsN = pool(makeRibbon(T.NormalBlending));
   /** A strip through pts [{x, y, w (half width), c, a}] in the track plane z = 0. */
-  function ribbon(pts) {
+  function ribbon(pts, normal = false) {
     pts = pts.filter((p) => lensFade(p.x, p.y) > 0).map((p) => ({ ...p, a: p.a * lensFade(p.x, p.y) }));
     if (pts.length < 2) return;
-    const r = ribbons.next(), n = Math.min(pts.length, r.cap);
+    const r = (normal ? ribbonsN : ribbons).next(), n = Math.min(pts.length, r.cap);
     const P = r.geo.attributes.position.array, C = r.geo.attributes.color.array;
     for (let i = 0; i < n; i++) {
       const p = pts[pts.length - n + i];
@@ -614,7 +617,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
 
     renderer.info.reset();
     E[0] = c2.eye[0]; E[1] = c2.eye[1]; E[2] = c2.eye[2]; F[0] = c2.f[0]; F[1] = c2.f[1]; F[2] = c2.f[2];
-    batchesBegin(); lines.begin(); ribbons.begin(); pN = 0;
+    batchesBegin(); lines.begin(); ribbons.begin(); ribbonsN.begin(); pN = 0;
 
     // backdrop
     skyMat.uniforms.c0.value.set(pal.sky[0]); skyMat.uniforms.c1.value.set(pal.sky[1]); skyMat.uniforms.c2.value.set(pal.sky[2]);
@@ -831,7 +834,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
     for (const k of ['position', 'color', 'size', 'alpha']) pGeo.attributes[k].needsUpdate = true;
     pMat.uniforms.scale.value = (H * DPR) / 2 / Math.tan((cam.fov * Math.PI) / 360);
 
-    flushSegs(); batchesEnd(); lines.end(); ribbons.end();
+    flushSegs(); batchesEnd(); lines.end(); ribbons.end(); ribbonsN.end();
 
     // screen layer
     ortho.left = 0; ortho.right = W; ortho.top = H; ortho.bottom = 0; ortho.updateProjectionMatrix();
@@ -878,7 +881,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
   function drawTrail(id, pts, sk, t) {
     if (!pts || pts.length < 2) return;
     const [a, b] = skinColors(sk, t), n = pts.length;
-    if (id === 'classic') { pts.forEach((q, i) => { const k = i / n; pt(q.x, q.y, 0, a, PS * 0.28 * (0.4 + k * 0.6), k * 0.8); }); return; }
+    if (id === 'classic') { ribbon(pts.map((q, i) => { const k = i / n; return { x: q.x, y: q.y, w: PS * 0.14 * (0.4 + k * 0.6), c: a, a: k * 0.8 }; }), true); return; }
     if (id === 'binary') return; // digits: drawn on the overlay
     if (id === 'ribbon' || id === 'prism') {
       ribbon(pts.map((q, i) => ({ x: q.x, y: q.y, w: 0.18, c: id === 'prism' ? `hsl(${(t * 120 + i * 14) % 360},100%,60%)` : b, a: (i / n) * 0.7 })));
@@ -931,8 +934,8 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
 
   // Warm-up: one of each pooled kind, then compile every shader now, so the first spike or sign on screen
   // doesn't stall a frame mid-run.
-  batchesBegin(); lines.begin(); ribbons.begin(); signs.begin();
-  box(0, 1, 0, 1, 0, 1, SAFE, 1, 1); segs([0, 0, 0, 1, 1, 1], SAFE, 1); mesh('pyramid', [0, 0, 0], [1, 1, 1], [0, 0, 0], HAZ, HAZ); ribbons.next();
+  batchesBegin(); lines.begin(); ribbons.begin(); ribbonsN.begin(); signs.begin();
+  box(0, 1, 0, 1, 0, 1, SAFE, 1, 1); segs([0, 0, 0, 1, 1, 1], SAFE, 1); mesh('pyramid', [0, 0, 0], [1, 1, 1], [0, 0, 0], HAZ, HAZ); ribbons.next(); ribbonsN.next();
   signs.next().root.material.map = signTexture(THEMES[0].words[0], THEMES[0].win[0]);
   // compile() skips hidden objects, and the trail, flash, vignette, speed lines and ghost are hidden on the menu
   // (each cost a 200 ms stall on a phone the first time it showed in a run), so show everything for the compile
@@ -942,7 +945,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
   try { renderer.compile(scene, cam); renderer.compile(screen, ortho); } catch { /* compiled lazily instead */ }
   renderer.setRenderTarget(null);
   for (const obj of hidden) obj.visible = false;
-  flushSegs(); batchesEnd(); lines.end(); ribbons.end(); signs.end();
+  flushSegs(); batchesEnd(); lines.end(); ribbons.end(); ribbonsN.end(); signs.end();
 
   let lastSize = null;
   return {
