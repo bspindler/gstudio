@@ -11,7 +11,10 @@ describe('lanternkeep night 23, Mill Bridge', () => {
     expect(lv.towers).toEqual(LEVELS[21]!.towers);
     expect(lv.intro.length).toBeGreaterThan(10);
     expect(lv.waves.length).toBeGreaterThan(0);
-    expect(lv.hpMul).toBeLessThanOrEqual(LEVELS[21]!.hpMul ?? 1);
+  });
+  it('sends Lantern Lane’s waves with tougher creatures, since one garden by the bridge guards two passes', () => {
+    expect(lv.waves).toEqual(LEVELS[21]!.waves);
+    expect(lv.hpMul).toBeGreaterThan(LEVELS[21]!.hpMul ?? 1);
   });
   it('is one road that passes exactly one tile twice and ends on the lantern', () => {
     expect(lv.paths).toHaveLength(1);
