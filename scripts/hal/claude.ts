@@ -124,6 +124,52 @@ export function roleAllowedTools(role: ClaudeRole): string[] {
 // `rate limit.*subscription` is kept from the plan for older wordings.
 export const LIMIT_RE = /you['’]ve (?:hit|reached) your .*?(?:limit|budget)|usage limit reached|spend limit reached|out of usage credits|rate limit.*subscription/i;
 
+/**
+ * Login wording, from the claude 2.1.358 binary and a live logged-out call: "Not logged in · Please run /login",
+ * "Login expired · ...", "Your session has expired. Please run /login ...", "OAuth token revoked. Log in again.".
+ */
+export const LOGIN_RE = /not logged in|please run \/login|login (?:has )?expired|oauth token (?:has )?(?:expired|been revoked|revoked)/i;
+/** A failed call Claude refused because this Mac's login is missing, expired or revoked. */
+export function isLoginFailure(r: ClaudeResult): boolean {
+  return !r.ok && !r.timedOut && (LOGIN_RE.test(r.text) || LOGIN_RE.test(r.stderrTail));
+}
+
+const FAILURE_TEXT_MAX = 300;
+/**
+ * Why a call failed, in one short line for warnings. An error Claude Code reports itself has subtype "success" with
+ * is_error set and the message in `result`, so the subtype alone would read "failed (success)".
+ */
+export function failureText(r: ClaudeResult): string {
+  if (r.timedOut) return 'timed out';
+  if (r.limitHit) return 'usage limit';
+  const detail = (r.text || r.stderrTail).replace(/\s+/g, ' ').trim();
+  const s = r.subtype === 'success' ? detail || 'no error message' : [r.subtype, detail].filter(Boolean).join(': ');
+  return s.length > FAILURE_TEXT_MAX ? `${s.slice(0, FAILURE_TEXT_MAX - 1)}…` : s;
+}
+
+export type LoginStatus = { loggedIn: boolean; /** ISO time the login ends, when the CLI knows it. */ expiresAt?: string };
+/**
+ * The subscription login on this Mac, from `claude auth status` (free: no model call). null when it cannot tell, which
+ * is never treated as logged out. A saved login can still be refused, so isLoginFailure on real calls backs this up.
+ */
+export function claudeLogin(deps: Pick<ClaudeDeps, 'spawn' | 'env'>, timeoutMs = 20_000): Promise<LoginStatus | null> {
+  const env = childEnv(deps.env, 'subscription');
+  delete env.HAL_TOKEN;
+  return new Promise((resolve) => {
+    const child = deps.spawn('claude', ['auth', 'status'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+    let out = '';
+    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve(null); }, timeoutMs);
+    child.stdout?.on('data', (d: Buffer | string) => { out += d.toString(); });
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', () => { // exits 1 when logged out, with the same JSON
+      clearTimeout(timer);
+      const j = lastJsonObject(out);
+      if (typeof j?.loggedIn !== 'boolean') return resolve(null);
+      resolve({ loggedIn: j.loggedIn, ...(typeof j.loginExpiresAt === 'string' ? { expiresAt: j.loginExpiresAt } : {}) });
+    });
+  });
+}
+
 const STDERR_TAIL_MAX = 4000;
 const KILL_GRACE_MS = 10_000;
 const POST_KILL_WAIT_MS = 2_000;

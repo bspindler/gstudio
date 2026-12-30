@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tmpdir } from 'node:os';
-import { ALWAYS_DISALLOWED, NODE_MODULES_WRITE_DENY, buildArgs, SANDBOX_DENIED_ENV, implementerSandboxSettings, killLiveClaudeChildren, roleAllowedTools, roleTools, runClaude, type ClaudeCall, type SpawnFn } from './claude.js';
+import { ALWAYS_DISALLOWED, NODE_MODULES_WRITE_DENY, buildArgs, claudeLogin, failureText, isLoginFailure, SANDBOX_DENIED_ENV, implementerSandboxSettings, killLiveClaudeChildren, roleAllowedTools, roleTools, runClaude, type ClaudeCall, type SpawnFn } from './claude.js';
 
 const KEY = 'sk-ant-test-FAKE123';
 
@@ -476,5 +476,55 @@ describe('private temp dir per call (fix round 3)', () => {
     const f2 = fake(finish(json({ subtype: 'success', result: 'x', total_cost_usd: 0 })));
     await runClaude({ ...base, cwd: '/wt' }, deps(f2.spawn));
     expect(f2.calls[0]!.opts.env.TMPDIR).not.toBe(env.TMPDIR); // per call
+  });
+});
+
+describe('a call that fails on login says so', () => {
+  // What claude 2.1.358 prints when logged out: subtype "success" with is_error set, $0, exit 1.
+  const loggedOut = finish(json({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login', total_cost_usd: 0 }), 1);
+  it('reports the message, not the "success" subtype', async () => {
+    const r = await runClaude(base, deps(fake(loggedOut).spawn));
+    expect(r.ok).toBe(false);
+    expect(failureText(r)).toBe('Not logged in · Please run /login');
+    expect(isLoginFailure(r)).toBe(true);
+  });
+  const failed = { ok: false, text: '', costUsd: 0, subtype: 'success', limitHit: false, timedOut: false, stderrTail: '' };
+  it('knows the other login wordings, and does not mistake other failures or good answers for one', () => {
+    for (const text of ['Login expired · Please run /login', 'Failed to authenticate: OAuth token revoked. Log in again.', 'Your session has expired. Please run /login to sign in again.', 'OAuth token has expired']) {
+      expect(isLoginFailure({ ...failed, text })).toBe(true);
+    }
+    expect(isLoginFailure({ ...failed, text: 'API Error: 529 Overloaded' })).toBe(false);
+    expect(isLoginFailure({ ...failed, text: 'Please run /login', timedOut: true })).toBe(false);
+    expect(isLoginFailure({ ...failed, ok: true, text: 'The page says "Please run /login"' })).toBe(false);
+  });
+  it('failureText: timeouts, limits, other subtypes, stderr, one capped line', () => {
+    expect(failureText({ ...failed, timedOut: true })).toBe('timed out');
+    expect(failureText({ ...failed, limitHit: true, text: 'x' })).toBe('usage limit');
+    expect(failureText({ ...failed, subtype: 'error_max_budget_usd' })).toBe('error_max_budget_usd');
+    expect(failureText({ ...failed, subtype: 'exit_1', stderrTail: 'bad\nflag' })).toBe('exit_1: bad flag');
+    expect(failureText(failed)).toBe('no error message');
+    expect(failureText({ ...failed, text: 'a'.repeat(900) }).length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe('claudeLogin (claude auth status)', () => {
+  it('logged in, with the expiry; runs without any key or token', async () => {
+    const f = fake(finish(JSON.stringify({ loggedIn: true, loginExpiresAt: '2027-01-28T15:16:53.039Z' }, null, 2)));
+    expect(await claudeLogin(deps(f.spawn))).toEqual({ loggedIn: true, expiresAt: '2027-01-28T15:16:53.039Z' });
+    expect([f.calls[0]!.cmd, ...f.calls[0]!.args]).toEqual(['claude', 'auth', 'status']);
+    expect(f.calls[0]!.opts.env).not.toHaveProperty('ANTHROPIC_API_KEY');
+    expect(f.calls[0]!.opts.env).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN');
+  });
+  it('logged out: exit 1 with JSON', async () => {
+    expect(await claudeLogin(deps(fake(finish(JSON.stringify({ loggedIn: false, loginExpiresAt: null }), 1)).spawn))).toEqual({ loggedIn: false });
+  });
+  it('cannot tell (no JSON, spawn error): null, never "logged out"', async () => {
+    expect(await claudeLogin(deps(fake(finish('unknown command', 1)).spawn))).toBeNull();
+    expect(await claudeLogin(deps(fake((c) => c.emit('error', new Error('ENOENT'))).spawn))).toBeNull();
+  });
+  it('a hung check is killed and gives null', async () => {
+    const f = fake(() => {});
+    expect(await claudeLogin(deps(f.spawn), 5)).toBeNull();
+    expect(f.calls[0]!.child.signals).toEqual(['SIGKILL']);
   });
 });

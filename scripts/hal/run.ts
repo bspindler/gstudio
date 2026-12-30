@@ -5,6 +5,7 @@
 //                pid's lock is taken over. The stop flag is cleared. SIGINT/SIGTERM/exit kill live Claude children
 //                and remove the lock; the lock is always removed in finally.
 //   2. preflight ensureMainWorktree (refs/hal/main, never Brian's branches), push checks (diverged -> replay Hal's commits onto origin/main + ci:local, else report-only, R22; --dry-run),
+//                the Claude login (missing: the run stops here and pushes nothing; ending soon: a warning),
 //                last run's ci:local results, pending undos from feedback.json (same path as `hal undo`)
 //   3. play      every scorer of every game in scope, screens and controls once, on Hal's main -> runs/<id>/play/
 //   4. plan      planner Claude -> validateTickets -> --kind filter -> splitLiability (calls) -> --max-tickets
@@ -33,7 +34,7 @@ import {
 } from '@studio/core/hal';
 import { secretReadPaths } from './env.js';
 import { isHalFault, runCandidate, scorersFor, type CandidateCtx, type CandidateResult } from './candidate.js';
-import { killLiveClaudeChildren, roleAllowedTools, type ClaudeCall, type ClaudeResult } from './claude.js';
+import { failureText, isLoginFailure, killLiveClaudeChildren, roleAllowedTools, type ClaudeCall, type ClaudeResult, type LoginStatus } from './claude.js';
 import type { ControlCheck } from './controls.js';
 import {
   changedPaths, commitTree, ensureMainWorktree, extendTree, HAL_MAIN, mainWorktreeDir, pushHalMain, replayHalOnto, adoptHeld, dropHeld, listHeld, type Held, runGit, safeGit, type GitRunner,
@@ -107,6 +108,8 @@ export type RunDeps = {
    * fallback itself, so that every spawn, the retry included, is reserved in spend.json before it starts (R19).
    */
   claude: (call: ClaudeCall) => Promise<ClaudeResult>;
+  /** The subscription login, checked before a subscription run does anything; null = cannot tell. Default: no check. */
+  login?: () => Promise<LoginStatus | null>;
   play: PlayPort;
   ciLocal: CiLocal;
   git?: GitRunner;
@@ -563,6 +566,8 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
     pushSkippedReason: undefined as string | undefined, noKeyWarned: false, spendBroken: false, trustRoot: false, spendSeq: 0,
     /** R21: during the build loop the director's slice is held back from the implementers. */
     holdDirector: false,
+    /** Claude refused this Mac's login: no more calls, no empty note, exit 1. */
+    loginFailed: false,
   };
   const changes: CandidateResult[] = [];
   let calls: Ticket[] = [];
@@ -619,7 +624,10 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
   /** One reserved spawn. */
   const once = async (call: ClaudeCall): Promise<ClaudeResult> => {
     budget.reserve(call.role, call.billing, call.maxBudgetUsd);
-    return d.claude(call);
+    const r = await d.claude(call);
+    // Never falls back to the API: that would spend real money without Brian knowing.
+    if (call.billing === 'subscription' && isLoginFailure(r)) st.loginFailed = true;
+    return r;
   };
   /** The ClaudePort every role uses: a subscription limit hit switches the run to the API and retries there (if a key). */
   const claude: ClaudePort = async (call, apiSlice) => {
@@ -632,6 +640,7 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
     }
   };
   const canCall = () => {
+    if (st.loginFailed) return false;
     if (st.billing !== 'api' || d.hasApiKey) return true;
     if (!st.noKeyWarned) { st.noKeyWarned = true; warn('no API key in .hal.env: API-billed Claude calls were not made'); }
     return false;
@@ -656,7 +665,7 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
     budget.record(role, call.billing, out.first.costUsd);
     if (out.retry) budget.record(role, 'api', out.retry.costUsd);
     const final = out.retry ?? out.first;
-    if (!final.ok) { warn(`${role} failed (${final.timedOut ? 'timed out' : final.limitHit ? 'usage limit' : final.subtype})`); return null; }
+    if (!final.ok) { warn(`${role} failed (${failureText(final)})`); return null; }
     return final.text;
   };
 
@@ -668,6 +677,13 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
   try {
     // 2. Preflight.
     setPhase('preflight');
+    // First, before anything changes: without a login every Claude call fails, and the night would look merely quiet.
+    if (st.billing === 'subscription' && d.login) {
+      const login = await d.login().catch(() => null);
+      if (login && !login.loggedIn) { st.loginFailed = true; throw new Error(`Claude is not logged in on this Mac. ${LOGIN_FIX}`); }
+      const left = login?.expiresAt ? Date.parse(login.expiresAt) - startedAt.getTime() : NaN;
+      if (left < LOGIN_WARN_MS) warn(`Claude's login expires on ${login!.expiresAt!.slice(0, 10)}, and Hal cannot work without it. It needs you: ${LOGIN_FIX}`);
+    }
     // Fail closed before any git in Hal's trees: no filter driver / attributes file / include in the repo's config.
     await assertNoRepoFilters(repo, existsSync(mainWorktreeDir(repo)) ? mainWorktreeDir(repo) : repo, git);
     let main = await ensureMainWorktree(repo, { git: raw });
@@ -786,7 +802,7 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
           const skip = (why: string) => { changes.push({ pass: '', ticket: t, verdict: 'skipped', reasons: [why], scoresBefore: {}, scoresAfter: {}, costUsd: 0 }); };
           if (st.trustRoot) { skip('stopped: trust root modified'); continue; }
           if (existsSync(stopPath)) { skip('stopped'); continue; }
-          if (!canCall()) { skip('no API key'); continue; }
+          if (!canCall()) { skip(st.loginFailed ? 'Claude login' : 'no API key'); continue; }
           if (!(budget.slice('implementer') > 0)) { st.capReached = true; skip('budget'); continue; }
           const pass = nextPassId(ledger, gitPass);
           setPhase(`build ${pass} (${i + 1}/${ordered.length})`);
@@ -877,9 +893,9 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
     }
     if (dir) directorPerGame = dir.perGame;
     if (directorText !== null && !dir) warn("the director's reply did not match its contract: Hal wrote the note");
-    noteText = dir?.note ?? fallbackNote(st.capReached, changes);
+    noteText = dir?.note ?? fallbackNote(st.loginFailed ? `Claude refused this Mac's login. ${LOGIN_FIX}` : st.capReached ? "the daily API cap was reached before the director's turn." : 'the director did not run.', changes);
     await writeText(join(runDir, 'note.md'), `# Hal, night of ${night} (${runId})\n\n${noteText.trim()}\n`);
-    if (!reportOnly) {
+    if (!reportOnly && !(st.loginFailed && changes.length === 0)) { // a night that never started has no history
       try {
         const files = historyFiles(o.games, mainDir, night, runId, dir?.perGame ?? {}, changes, finalScores, d.now().toISOString()).map((f) => ({ ...f, text: R.str(f.text) }));
         const commit = await commitHistory(files);
@@ -903,6 +919,7 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
       if (p.reason) st.pushSkippedReason = p.reason;
       for (const w of p.warnings) warn(w);
     }
+    if (st.loginFailed) code = 1; // a series stops too: the next run would fail the same way
   } catch (e) {
     code = 1;
     warn(`run failed in ${phase}: ${errMsg(e)}`);
@@ -965,10 +982,15 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
     code = 1;
     log(`report not written: ${errMsg(e)}`);
   }
-  const alert = runAlert({ code, phase, trigger: o.trigger, pushed: st.pushed, pushSkippedReason: st.pushSkippedReason, warnings, changes });
+  const alert = runAlert({ code, phase, trigger: o.trigger, pushed: st.pushed, pushSkippedReason: st.pushSkippedReason, warnings, changes, loginFailed: st.loginFailed });
   if (alert && d.notify) { try { d.notify(alert.title, alert.body); } catch { /* a notification is a convenience */ } }
   return code;
 }
+
+/** What Brian does about a missing or ending login. */
+const LOGIN_FIX = 'Open Claude Code in a terminal and run /login.';
+/** How long before the login ends the report starts saying so. */
+const LOGIN_WARN_MS = 5 * 86_400_000;
 
 /** Push outcomes Brian chose or that need nothing from him. */
 const QUIET_PUSH = ['--no-push', '--report-only', 'nothing new to push'];
@@ -978,10 +1000,11 @@ const QUIET_PUSH = ['--no-push', '--report-only', 'nothing new to push'];
  * a reason Brian didn't choose, or a warning says it needs him. A clean run notifies only when he started it (he is
  * waiting); a clean nightly run stays quiet.
  */
-export function runAlert(r: { code: number; phase: string; trigger: 'nightly' | 'manual'; pushed: boolean; pushSkippedReason?: string | undefined; warnings: string[]; changes: Array<{ verdict: string }> }): { title: string; body: string } | null {
+export function runAlert(r: { code: number; phase: string; trigger: 'nightly' | 'manual'; pushed: boolean; pushSkippedReason?: string | undefined; warnings: string[]; changes: Array<{ verdict: string }>; loginFailed?: boolean }): { title: string; body: string } | null {
   const merged = r.changes.filter((c) => c.verdict === 'merged').length, held = r.changes.filter((c) => c.verdict === 'held').length;
   const dropped = r.changes.filter((c) => c.verdict === 'discarded').length;
   const tally = `${merged} merged, ${held ? `${held} waiting for your OK, ` : ''}${dropped} dropped`;
+  if (r.loginFailed) return { title: 'Hal needs you to log in', body: `Claude is logged out on this Mac, so Hal can't work. ${LOGIN_FIX} ${tally}.` };
   if (r.code !== 0) return { title: 'Hal: the run failed', body: `It stopped in ${r.phase}. ${tally}. Open the report for details.` };
   if (!r.pushed && r.pushSkippedReason && !QUIET_PUSH.includes(r.pushSkippedReason)) return { title: "Hal: nothing was pushed", body: `${r.pushSkippedReason}. ${tally}; the commits wait on Hal's branch.` };
   const needs = r.warnings.find((w) => /needs you/i.test(w));
@@ -1147,9 +1170,8 @@ const plannedBrief = (t: Ticket) => ({ id: t.id, game: t.game, kind: t.kind, tit
 const line = (r: CandidateResult) =>
   `- ${r.pass || '(not built)'} ${r.ticket.kind}(${r.ticket.game}): ${oneLine(r.ticket.title)}: **${r.verdict}**${r.version ? ` (${r.version})` : ''}${r.reasons.length ? ` (${oneLine(r.reasons.join('; ')).slice(0, 300)})` : ''}`;
 
-function fallbackNote(capReached: boolean, changes: CandidateResult[]): string {
-  const why = capReached ? "the daily API cap was reached before the director's turn" : 'the director did not run';
-  return [`Hal wrote this note itself: ${why}.`, '', changes.length ? changes.map(line).join('\n') : 'No changes were attempted.'].join('\n');
+function fallbackNote(why: string, changes: CandidateResult[]): string {
+  return [`Hal wrote this note itself: ${why}`, '', changes.length ? changes.map(line).join('\n') : 'No changes were attempted.'].join('\n');
 }
 
 function historyFiles(games: string[], mainDir: string, night: string, runId: string, perGame: Record<string, string>, changes: CandidateResult[], finalScores: Record<string, ScoreReport<unknown>>, at: string): { path: string; text: string }[] {

@@ -1112,3 +1112,80 @@ describe('final review fixes', () => {
     expect(readReport().spend.api).toBe(4.5);
   }, 60_000);
 });
+
+describe('the Claude login', () => {
+  const sub = (over: Partial<RunOptions> = {}) => opts({ billing: 'subscription', ...over });
+  const NO_LOGIN: ClaudeResult = { ok: false, text: 'Not logged in · Please run /login', costUsd: 0, subtype: 'success', limitHit: false, timedOut: false, stderrTail: '' };
+  const inDays = (n: number) => new Date(NOW.getTime() + n * 86_400_000).toISOString();
+
+  it('logged out at the start: stops before playing or calling Claude, pushes nothing, tells Brian what to do', async () => {
+    const before = originMain();
+    const notify = vi.fn(), score = vi.fn(async () => BEFORE.hyperline!);
+    expect(await runNight(sub(), deps({ login: async () => ({ loggedIn: false }), notify, play: fakePlay({ score }) }))).toBe(1);
+    expect(calls).toEqual([]);
+    expect(score).not.toHaveBeenCalled();
+    expect(originMain()).toBe(before);
+    expect(gitIn(repo, 'for-each-ref', 'refs/hal')).toBe(''); // stopped before Hal touched git at all
+    const r = readReport();
+    expect(r.pushed).toBe(false);
+    expect(r.warnings.join('\n')).toMatch(/not logged in.*\/login/i);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0]![0]).toBe('Hal needs you to log in');
+    expect(notify.mock.calls[0]![1]).toMatch(/\/login/);
+  }, 60_000);
+
+  it('the check passes but the planner is refused: no builds, no director, no empty note, not billed to the API', async () => {
+    const before = originMain();
+    const notify = vi.fn();
+    const claude: RunDeps['claude'] = async (call) => { calls.push(call); return NO_LOGIN; };
+    expect(await runNight(sub(), deps({ login: async () => ({ loggedIn: true }), claude, notify }))).toBe(1);
+    expect(calls.map((c) => [c.role, c.billing])).toEqual([['planner', 'subscription']]);
+    expect(originMain()).toBe(before);
+    expect(halHead()).toBe(before);
+    expect(readReport().warnings).toContain('planner failed (Not logged in · Please run /login)');
+    expect(notify.mock.calls[0]![0]).toBe('Hal needs you to log in');
+  }, 60_000);
+
+  it('the login dies mid-run: what merged is still pushed, the rest is skipped', async () => {
+    const good = fakeClaude({ tickets: [GOOD, THIRD, T('T4', 'Smoother jumps again')] });
+    let builds = 0;
+    const claude: RunDeps['claude'] = async (call) => {
+      if (call.role === 'implementer' && ++builds > 1) { calls.push(call); return NO_LOGIN; }
+      return good(call);
+    };
+    expect(await runNight(sub(), deps({ login: async () => ({ loggedIn: true }), claude }))).toBe(1);
+    const r = readReport();
+    expect(r.changes.map((c) => c.verdict)).toEqual(['merged', 'discarded', 'skipped']);
+    expect(r.changes[1]!.reasons).toEqual(['implementer failed (Not logged in · Please run /login)']);
+    expect(r.changes[2]!.reasons).toEqual(['Claude login']);
+    expect(calls.filter((c) => c.role === 'director')).toEqual([]);
+    expect(r.pushed).toBe(true);
+    expect(originMain()).toBe(halHead());
+    const ledger = JSON.parse(read(halDir, 'ledger.json')) as { passes: { halFault?: boolean }[] };
+    expect(ledger.passes[1]!.halFault).toBe(true); // not the game's fault
+  }, 60_000);
+
+  it('expiring within 5 days: the run goes on, and the report and a notification say so', async () => {
+    const notify = vi.fn();
+    expect(await runNight(sub(), deps({ login: async () => ({ loggedIn: true, expiresAt: inDays(3) }), notify }))).toBe(0);
+    const r = readReport();
+    expect(r.pushed).toBe(true);
+    expect(r.warnings.join('\n')).toMatch(/login expires on 2026-11-15.*needs you.*\/login/i);
+    expect(notify.mock.calls[0]![0]).toBe('Hal needs you');
+  }, 60_000);
+
+  it('far from expiry, unknown, or a check that throws: a normal quiet run', async () => {
+    for (const login of [async () => ({ loggedIn: true, expiresAt: inDays(20) }), async () => null, async () => { throw new Error('x'); }] as NonNullable<RunDeps['login']>[]) {
+      const notify = vi.fn();
+      expect(await runNight(sub({ reportOnly: true }), deps({ login, notify }))).toBe(0);
+      expect(readReport().warnings).toEqual([]);
+      expect(notify).not.toHaveBeenCalled();
+    }
+  }, 60_000);
+
+  it('--billing api never checks the login', async () => {
+    const login = vi.fn(async () => ({ loggedIn: false }));
+    expect(await runNight(opts({ reportOnly: true }), deps({ login }))).toBe(0);
+    expect(login).not.toHaveBeenCalled();
+  }, 60_000);
+});

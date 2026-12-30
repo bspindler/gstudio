@@ -30,7 +30,7 @@ import {
 } from '@studio/core/hal';
 import { secretReadPaths } from './env.js';
 import { asFingerprint, firstChanged } from './focus.js';
-import { roleAllowedTools, type ClaudeCall, type ClaudeResult } from './claude.js';
+import { failureText, LOGIN_RE, roleAllowedTools, type ClaudeCall, type ClaudeResult } from './claude.js';
 import type { ControlCheck } from './controls.js';
 import {
   addFileToTree, blobBytes, blobText, changedPaths, collectTreeDiff, commitTree, extendTree, linkNodeModules, trustRootDigest, newCandidateWorktree, removeWorktree, runGit, snapshotTree,
@@ -252,11 +252,11 @@ class Discard extends Error {
 const discard = (...reasons: string[]): never => { throw new Discard(reasons); };
 
 /**
- * Discards that say nothing about the ticket's idea: Hal could not read the reply, or the call itself failed or hit a
- * usage limit. The ledger records them but does not count them toward a game's stagnation streak.
+ * Discards that say nothing about the ticket's idea: Hal could not read the reply, or the call itself failed, hit a
+ * usage limit or was refused for its login (isHalFault). The ledger records them but does not count them toward a game's stagnation streak.
  */
 export const HAL_FAULT = [/^implementer output does not match the contract/, /^implementer call failed/, /^implementer hit a usage limit/];
-export const isHalFault = (reasons: string[]): boolean => reasons.some((r) => HAL_FAULT.some((x) => x.test(r)));
+export const isHalFault = (reasons: string[]): boolean => reasons.some((r) => HAL_FAULT.some((x) => x.test(r)) || (r.startsWith('implementer failed (') && LOGIN_RE.test(r)));
 const msg = (e: unknown) => String((e as Error)?.message ?? e).trim();
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 const GAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -463,7 +463,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       checkGitPtr();
       const fresh = await takeAsksPatch();
       const final = out.retry ?? out.first;
-      if (!final.ok) discard(final.timedOut ? 'implementer timed out' : final.limitHit ? 'implementer hit a usage limit' : `implementer failed (${final.subtype})`);
+      if (!final.ok) discard(final.timedOut ? 'implementer timed out' : final.limitHit ? 'implementer hit a usage limit' : `implementer failed (${redact(failureText(final))})`);
       const parsed = parseImplementerOutput(final.text);
       // Say how the reply ended: the reason is the only record (no session persistence), and a miss is otherwise opaque.
       if (!parsed) discard(`implementer output does not match the contract (its reply ended: ${JSON.stringify(redact(final.text.replace(/\s+/g, ' ').trim()).slice(-400) || '(empty)')})`);

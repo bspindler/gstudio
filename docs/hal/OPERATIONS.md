@@ -37,6 +37,11 @@ npm run hal -- uninstall    # removes both launchd jobs
 first and falls back to API credits only when the subscription hits a usage limit; `--billing api` forces credits.
 The fallback needs `ANTHROPIC_API_KEY=...` in `.hal.env`. The key never goes anywhere else.
 
+**The Claude login.** Subscription runs use this Mac's Claude Code login, which ends after about a month. Every run
+checks it first (`claude auth status`, free). If it is missing, or Claude refuses it later in the run, Hal stops, pushes
+no empty note, and sends a "Hal needs you to log in" notification: open Claude Code in a terminal and run `/login`. The
+report and a notification also warn during the last 5 days. A login problem never switches the run to API credits.
+
 **Models.** The implementer, which builds the tickets and is almost all of a run's cost, runs on Sonnet. The planner
 and director run on Opus. Set `HAL_IMPLEMENTER_MODEL` or `HAL_MODEL` in `.hal.env` to change either one.
 
