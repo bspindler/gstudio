@@ -305,6 +305,11 @@ const SPECIAL = {
     { tide: T(5, 3, 'right'), exit: 'down',
       intro: 'A seahorse pool! Untangle the three nets on its back and belly, and clear the pals under the stranded one so it sinks out through the curled tail. At low tide the water pulls right.' }),
     pool: poolOf(38) },
+  39: { ...L(39, 18, 5, [LITTER, C(4, 18)],
+    ['xx...xx', 'x.....x', '.......', '.......', 'x.lll.x', 'xx.l.xx', 'x.....x', '..xxx..'],
+    { tide: T(5, 3, 'up'),
+      intro: 'A whale pool! Clean the litter off its belly and fill the kelp goal. The tide pulls up like a spout, so pals rise toward its head.' }),
+    pool: poolOf(39) },
 };
 /** The highest hand-built level; the Hal scorer's default range follows it. */
 export const LAST_HAND_LEVEL = Math.max(AUTHORED.length, ...Object.keys(SPECIAL).map(Number));
