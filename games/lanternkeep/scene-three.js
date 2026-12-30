@@ -8,6 +8,7 @@ import { createSwell } from './swell.js';
 import { createFootprints } from './footprints.js';
 import { createRouteGlow } from './routeglow.js';
 import { hintMotes } from './hintmotes.js';
+import { hintPulse, hintTexel } from './hinttile.js';
 import { entryGlow } from './roadentry.js';
 import { creatureModel, glow, hash, lanternModel, mat, plantModel, rockGeometry, treeModel } from './models-three.js';
 
@@ -127,6 +128,18 @@ function makeTextures() {
 }
 let TEX = null;
 
+function hintTexture() {
+  const t = new THREE.CanvasTexture(noiseCanvas(128, (x, n) => {
+    const img = x.createImageData(n, n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      img.data.set(hintTexel(((i + 0.5) / n) * 2 - 1, ((j + 0.5) / n) * 2 - 1).map((c) => Math.round(c * 255)), (j * n + i) * 4);
+    }
+    x.putImageData(img, 0, 0);
+  }));
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // ---------- the renderer ----------
 export function createRendererThree(canvas, overlay, opts = {}) {
   let renderer;
@@ -219,7 +232,8 @@ export function createRendererThree(canvas, overlay, opts = {}) {
   const addMat = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const square = (inner, outer) => { const g = new THREE.RingGeometry(inner, outer, 4, 1); g.rotateZ(Math.PI / 4); g.rotateX(-Math.PI / 2); return g; };
   const selMesh = new THREE.Mesh(square(0.6, 0.68), addMat(new THREE.Color(2.4, 1.9, 1)));
-  const hintMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), addMat(new THREE.Color(1.4, 1.1, 0.4), 0.5));
+  const hintMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), addMat(new THREE.Color(1.3, 1.3, 1.3), 0.6));
+  hintMesh.material.map = hintTexture();
   const ringGeo = new THREE.RingGeometry(0.965, 1, 96).rotateX(-Math.PI / 2);
   const discGeo = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2);
   const rangeRing = new THREE.Mesh(ringGeo, addMat(0xffffff, 0.8));
@@ -681,7 +695,7 @@ export function createRendererThree(canvas, overlay, opts = {}) {
 
     // selection, hint, range
     hintMesh.visible = !!view.hint;
-    if (view.hint) { hintMesh.position.set(view.hint.c + 0.5, 0.035, view.hint.r + 0.5); hintMesh.material.opacity = 0.35 + 0.25 * Math.sin(t * 4); }
+    if (view.hint) { hintMesh.position.set(view.hint.c + 0.5, 0.035, view.hint.r + 0.5); hintMesh.material.opacity = hintPulse(t, reduced); }
     // night 1: a soft steady moonlit glow on the road's first stone
     if (view.entry) { const eg = entryGlow(t, reduced); glowP.add(view.entry.c + 0.5, 0.12, view.entry.r + 0.5, 1.5, 0.45 * eg, 0.55 * eg, 0.75 * eg, 0.5); }
     // slow moonlit motes drift up from the hint tile
