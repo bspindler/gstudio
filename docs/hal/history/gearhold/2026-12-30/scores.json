@@ -16,6 +16,22 @@
           }
         }
       }
+    },
+    {
+      "run": "run-2026-12-30T12-12-30-924Z",
+      "at": "2026-12-30T12:29:02.326Z",
+      "scorers": {
+        "gearhold-play": {
+          "fitness": 99.9,
+          "measures": {
+            "winnable": 100,
+            "fairDamage": 99.65,
+            "pace": 100,
+            "feel": 99.96,
+            "tension": 40.27
+          }
+        }
+      }
     }
   ]
 }

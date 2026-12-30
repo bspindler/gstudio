@@ -15,6 +15,21 @@
           }
         }
       }
+    },
+    {
+      "run": "run-2026-12-30T12-12-30-924Z",
+      "at": "2026-12-30T12:29:02.326Z",
+      "scorers": {
+        "lanternkeep": {
+          "fitness": 97.03,
+          "measures": {
+            "inBand": 95.65,
+            "noSpikes": 95.45,
+            "watch": 100,
+            "tension": 92.09
+          }
+        }
+      }
     }
   ]
 }
