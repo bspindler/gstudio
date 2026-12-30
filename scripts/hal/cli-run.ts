@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Billing, ScoreReport, TicketKind } from '@studio/core/hal';
 import { CHECK_TIMEOUT_MS, defaultCommands, resolveTools } from './candidate.js';
-import { runClaude, type ClaudeDeps } from './claude.js';
+import { claudeLogin, runClaude, type ClaudeDeps } from './claude.js';
 import type { ControlCheck } from './controls.js';
 import { loadHalEnv } from './env.js';
 import { runSeries, seriesStopReason, takeTimes } from './series.js';
@@ -140,6 +140,7 @@ export function realRunDeps(repo: string, halDir: string): RunDeps {
     ...(existsSync(join(repo, 'CLAUDE.md')) ? { appendSystemPromptFile: join(repo, 'CLAUDE.md') } : {}),
     // One spawn per call; run.ts reserves spend first and does the subscription -> API fallback itself.
     claude: (call) => runClaude(call, claudeDeps),
+    login: () => claudeLogin(claudeDeps),
     notify: macNotify,
     play: realPlay(repo, secrets),
     ciLocal: realCiLocal(repo, secrets),
