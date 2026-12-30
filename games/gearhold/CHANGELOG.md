@@ -2,6 +2,21 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.15.0 (2026-12-25)
+- New level 12, Pendulum Hall: short brass halls crossed by swinging pendulums, so you time your move past each swing on the way to the gear key and the sealed exit.
+
+## 0.14.2 (2026-12-25)
+- Picking up a repair kit now counts your Integrity up over a moment, with a soft brass ratchet click.
+
+## 0.14.1 (2026-12-24)
+- Defeated machines now slump and sag before settling into their wreck, as the scattered brass cogs roll out.
+
+## 0.14.0 (2026-12-16)
+- New level 11, Escapement Yard: fetch the gear key from the far end of short brass halls, then fight back through the lower halls to the sealed exit.
+
+## 0.13.0 (2026-12-12)
+- New brass pendulum hazard for future halls: a heavy bob swings across a corridor on a slow, learnable beat and blocks sight and shots while it is in the way.
+
 ## 0.12.14 (2026-12-10)
 - Starting or restarting a level now draws the hall before the gun and HUD appear, to avoid a flash of black.
 

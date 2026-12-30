@@ -13,10 +13,11 @@
 //           g steam regulator (a brass drum: wreck every one to unseal the exit; it never moves or shoots)
 //           (on level 10, Bellworks, the one b is a bell-golem instead: its eye glows, then a slow shockwave arc rolls out; wreck it to unseal the exit)
 //           t brass turret (fixed; sweeps its hall, glows, then fires a three-shot volley along a locked line; shootable)
+//           q brass pendulum (pivot cell; the bob swings across its hall and blocks sight and shots; see pendulum.js)
 // packages/core/test/gearhold-levels.test.ts checks that every level is sealed and finishable.
 
 export const WALLS = '#MPX';
-export const FLOOR_THINGS = 'khawdcbourgtm';
+export const FLOOR_THINGS = 'khawdcbourgtmq';
 
 export const LEVELS = [
   {
@@ -248,6 +249,52 @@ export const LEVELS = [
       '#.a...#.......a....#..h........P.............#',
       '#.....#............#...a.....................#',
       '##############################################',
+    ],
+  },
+  {
+    name: 'Escapement Yard',
+    hint: 'The gear key waits at the far end of the yard. Work down the short brass halls to it, then take the lower halls back to the sealed exit.',
+    mood: {
+      skyTop: [0.14, 0.24, 0.44], skyHorizon: [0.98, 0.72, 0.38], cloud: [0.9, 0.78, 0.62],
+      sunDir: [-0.45, 0.34, -0.4], sunColor: [1.6, 1.1, 0.65],
+      ambient: [0.42, 0.44, 0.58], ground: [0.38, 0.28, 0.16], lamp: [1.0, 0.72, 0.34], crystal: [0.95, 0.7, 0.3],
+      fog: 0.018, stars: 0,
+    },
+    map: [
+      '#################################',
+      '#.......#.......#.......#.......#',
+      '#.a.....#...P...#...P...#.......#',
+      '#S.w....D..d.c..D..c.d..D..c.d.k#',
+      '#.......#...P...#...P...#..h....#',
+      '#MMMMMMMMMMMMMMMMMMMMMMMMMMMDMMM#',
+      '#.....#.......#.......#.........#',
+      '#..h..#...P...#...P...#..a......#',
+      'X.....K...d...D.c.....D.....c...#',
+      '#.....#...P...#...P...#.....d...#',
+      '#################################',
+    ],
+  },
+  {
+    name: 'Pendulum Hall',
+    hint: 'Brass pendulums swing across the halls and block your sight and your shots. Learn the beat, then move past a swing. Fetch the gear key from the far end, then take the lower halls back to the sealed exit.',
+    mood: {
+      skyTop: [0.12, 0.2, 0.4], skyHorizon: [0.96, 0.74, 0.44], cloud: [0.88, 0.78, 0.66],
+      sunDir: [0.4, 0.36, -0.42], sunColor: [1.55, 1.1, 0.68],
+      ambient: [0.42, 0.44, 0.56], ground: [0.38, 0.28, 0.17], lamp: [1.0, 0.72, 0.36], crystal: [0.95, 0.72, 0.32],
+      fog: 0.018, stars: 0,
+    },
+    map: [
+      '#################################',
+      '#.......#.......#.....d.#.......#',
+      '#.a.....#...P...#...P...#.......#',
+      '#S.w....D..q.c..D..q.d..D..c.d.k#',
+      '#.......#...P...#...P...#..h....#',
+      '#MMMMMMMMMMMMMMMMMMMMMMMMMMMDMMM#',
+      '#.....#.......#.......#.........#',
+      '#..h..#...P...#...P...#..a......#',
+      'X.....K.d.q...D.c.q...D.....c...#',
+      '#.....#.c.P...#.d.P...#.....d...#',
+      '#################################',
     ],
   },
 ];

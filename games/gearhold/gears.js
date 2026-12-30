@@ -43,6 +43,16 @@ export function gearPose(g, age) {
   };
 }
 
+export const SLUMP_TIME = 0.4; // seconds for a wrecked body to sag from upright to its settled wreck
+
+/** How far a wreck has slumped, 0 (still upright) to 1 (settled), `age` seconds after the kill. Eases out. Draw only. */
+export function slump(age) {
+  if (!Number.isFinite(age) || age >= SLUMP_TIME) return 1;
+  if (age <= 0) return 0;
+  const u = age / SLUMP_TIME;
+  return 1 - (1 - u) * (1 - u);
+}
+
 /** Advance a list of { g, age } debris by dt and drop the finished ones. */
 export function stepGears(list, dt) {
   const out = [];

@@ -8,6 +8,7 @@ import { createSwell } from './swell.js';
 import { createFootprints } from './footprints.js';
 import { createRouteGlow } from './routeglow.js';
 import { hintMotes } from './hintmotes.js';
+import { entryGlow } from './roadentry.js';
 import { creatureModel, glow, hash, lanternModel, mat, plantModel, rockGeometry, treeModel } from './models-three.js';
 
 const TAU = Math.PI * 2;
@@ -131,6 +132,7 @@ export function createRendererThree(canvas, overlay, opts = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    renderer.localClippingEnabled = true; // the lantern's flare ring is clipped to the board
   } catch { return null; }
   if (!renderer.capabilities.isWebGL2) { renderer.dispose(); return null; }
   const reduced = !!opts.reducedMotion;
@@ -225,6 +227,11 @@ export function createRendererThree(canvas, overlay, opts = {}) {
   const flareRing = new THREE.Mesh(ringGeo, addMat(new THREE.Color(1.6, 1, 0.4), 0.3));
   const moonRing = new THREE.Mesh(ringGeo, addMat(new THREE.Color(0.7, 0.78, 1.2), 0.3));
   const moonDisc = new THREE.Mesh(discGeo, addMat(new THREE.Color(0.7, 0.78, 1.2), 0.04));
+  // the flare ring stops at the board's edge instead of arcing off the card
+  flareRing.material.clippingPlanes = [
+    new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), COLS),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(0, 0, -1), ROWS),
+  ];
   moonRing.visible = moonDisc.visible = false;
   for (const m of [selMesh, hintMesh, rangeRing, rangeDisc, flareRing, moonRing, moonDisc]) { m.renderOrder = 2; scene.add(m); }
   const ringPool = Array.from({ length: 18 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 64).rotateX(-Math.PI / 2), addMat(0xffffff, 1)); m.visible = false; m.renderOrder = 3; scene.add(m); return m; });
@@ -563,7 +570,7 @@ export function createRendererThree(canvas, overlay, opts = {}) {
   }
 
   // ---------- effects ----------
-  let fx = [], fired = new Map(), leakT = 0;
+  let fx = [], fired = new Map(), leakT = 0, dipT = 0;
   function addEvents(events) {
     for (const ev of events) {
       if (ev.e === 'bolt') { fx.push({ k: 'bolt', x1: ev.x1, z1: ev.y1, x2: ev.x2, z2: ev.y2, t: 0, life: 0.18, heavy: ev.heavy }); fired.set(ev.id, 0); }
@@ -585,10 +592,12 @@ export function createRendererThree(canvas, overlay, opts = {}) {
         if (big) { shakeT = 1; shakeAmp = 0.18; }
       } else if (ev.e === 'leak') { leakT = 0.5; shakeT = 1; shakeAmp = 0.08; }
       else if (ev.e === 'flare') { fx.push({ k: 'flare', x: ev.x, z: ev.y, r: ev.r, t: 0, life: 1 }); shakeT = 1; shakeAmp = 0.22; }
+      if (ev.e === 'leak') dipT = 0.55; // the lantern flame gutters low, then recovers
     }
   }
   function tickFx(dt) {
     leakT = Math.max(0, leakT - dt);
+    dipT = Math.max(0, dipT - dt);
     shakeT = Math.max(0, shakeT - dt * 3);
     if (introT < 1) introT = Math.min(1, introT + dt / 2.4);
     focusK = focus ? Math.min(1, focusK + dt * 2.5) : Math.max(0, focusK - dt * 3);
@@ -599,7 +608,7 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     }
     fx = fx.filter((f) => f.t < f.life);
   }
-  function clearFx() { fx = []; fired = new Map(); leakT = 0; shakeT = 0; prints.clear(); for (const [, c] of creatures) creatureRoot.remove(c.root); creatures.clear(); }
+  function clearFx() { fx = []; fired = new Map(); leakT = 0; dipT = 0; shakeT = 0; prints.clear(); for (const [, c] of creatures) creatureRoot.remove(c.root); creatures.clear(); }
 
   // ---------- frame ----------
   const formOf = (t) => (t.tier < 2 ? t.tier : t.branch);
@@ -636,7 +645,9 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     ensureWorld(g);
     placeCamera(t);
     const life = g.lives / g.maxLives;
-    const flick = reduced ? 1 : 0.92 + 0.08 * Math.sin(t * 9) * Math.sin(t * 5.3) + (life < 0.35 ? 0.14 * Math.sin(t * 31) : 0);
+    const dipK = dipT / 0.55;
+    const dip = dipK > 0 ? Math.min(1, (1 - dipK) / 0.12) * dipK : 0; // quick drop, slow recovery
+    const flick = (reduced ? 1 : 0.92 + 0.08 * Math.sin(t * 9) * Math.sin(t * 5.3) + (life < 0.35 ? 0.14 * Math.sin(t * 31) : 0)) * (1 - 0.6 * dip);
     glowP.begin(); smokeP.begin();
     // the creature path glows faintly like moonlit stone, with a slow breath (steady if reduced motion)
     // and swells a little for a couple of seconds when a wave starts, showing the route ahead
@@ -659,7 +670,7 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     glowP.add(lanternWorld.x, lanternWorld.y, lanternWorld.z, (1.6 + 1.4 * life) * flick * (1 + 0.4 * sw), 0.7, 0.32, 0.08, 0.8);
     // the flame itself: a small warm core that settles lower, smaller and dimmer as lives are lost (eased, never flashing)
     flameLife += (life - flameLife) * (reduced ? 1 : 0.06);
-    const fl = Math.max(0.05, flameLife), flameDim = 0.35 + 0.65 * fl;
+    const fl = Math.max(0.05, flameLife * (1 - 0.7 * dip)), flameDim = 0.35 + 0.65 * fl;
     glowP.add(lanternWorld.x, lanternWorld.y - 0.09 * (1 - fl) * 1.6, lanternWorld.z, (0.35 + 0.5 * fl) * (0.97 + 0.03 * flick), 1 * flameDim, 0.62 * flameDim, 0.25 * flameDim, 0.55 * flameDim + 0.25);
     const charge = flareCharge(g);
     flareRing.visible = g.phase === 'wave' || g.phase === 'ready';
@@ -671,6 +682,8 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     // selection, hint, range
     hintMesh.visible = !!view.hint;
     if (view.hint) { hintMesh.position.set(view.hint.c + 0.5, 0.035, view.hint.r + 0.5); hintMesh.material.opacity = 0.35 + 0.25 * Math.sin(t * 4); }
+    // night 1: a soft steady moonlit glow on the road's first stone
+    if (view.entry) { const eg = entryGlow(t, reduced); glowP.add(view.entry.c + 0.5, 0.12, view.entry.r + 0.5, 1.5, 0.45 * eg, 0.55 * eg, 0.75 * eg, 0.5); }
     // slow moonlit motes drift up from the hint tile
     if (view.hint) for (const m of hintMotes(t, reduced)) glowP.add(view.hint.c + 0.5 + m.dx, 0.1 + m.up * 1.1, view.hint.r + 0.5 + m.dz, 0.13, 0.8 * m.a, 0.95 * m.a, 1.25 * m.a, 1);
     selMesh.visible = !!view.sel;

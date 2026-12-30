@@ -234,6 +234,8 @@ export function createAudio(opts = {}) {
       if (!play('chip', { vol: 0.5, rate: r })) tone(988 * r, 0.12, { type: 'sine', vol: 0.16 });
     },
     near() { if (!play('near', { vol: 0.55 })) hiss(0.28, { vol: 0.22, f0: 600, f1: 5000, q: 2.5 }); },
+    /** A soft, high graze tick: a very short sine blip, quieter than the near-miss blip it sits under. */
+    tick() { tone(2400, 0.04, { type: 'sine', vol: 0.05, to: 3000, attack: 0.002 }); },
     /** A quiet synth whoosh under the near-miss blip: a short band sweep, well under 0.3 s. */
     whoosh() { hiss(0.22, { vol: 0.07, f0: 3200, f1: 500, q: 0.9 }); },
     /** Gravity flip: rising into the ceiling, falling back out. */

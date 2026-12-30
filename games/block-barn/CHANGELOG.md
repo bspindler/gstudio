@@ -2,6 +2,15 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.11.20 (2026-12-22)
+- Tapping the weathervane now makes the one or two hay animals nearest it slowly look up at the spinning arrow, then drift back.
+
+## 0.11.19 (2026-12-21)
+- The barn door now eases to rest with one slow, tiny settle when it opens or closes.
+
+## 0.11.18 (2026-12-19)
+- Tapping the bare hay bale now makes the peeking animal take turns popping up from the left edge, the right edge and over the top.
+
 ## 0.11.17 (2026-12-16)
 - The roof weathervane now stays clear of the grown-up corner's ring all the way through its spin.
 

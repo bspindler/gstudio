@@ -1,0 +1,39 @@
+{
+  "night": "2026-12-30",
+  "runs": [
+    {
+      "run": "run-2026-12-30T11-25-18-228Z",
+      "at": "2026-12-30T11:41:03.892Z",
+      "scorers": {
+        "hyperline": {
+          "fitness": 97.75,
+          "measures": {
+            "inBand": 100,
+            "noSpikes": 100,
+            "reach": 100,
+            "fair": 100,
+            "bites": 88.77,
+            "tension": 47.95
+          }
+        }
+      }
+    },
+    {
+      "run": "run-2026-12-30T12-12-30-924Z",
+      "at": "2026-12-30T12:29:02.326Z",
+      "scorers": {
+        "hyperline": {
+          "fitness": 97.75,
+          "measures": {
+            "inBand": 100,
+            "noSpikes": 100,
+            "reach": 100,
+            "fair": 100,
+            "bites": 88.77,
+            "tension": 47.95
+          }
+        }
+      }
+    }
+  ]
+}

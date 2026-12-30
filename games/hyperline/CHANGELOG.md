@@ -2,6 +2,24 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.25.17 (2026-12-26)
+- The runner's cyan glow trail is now a smooth tapering ribbon instead of a jagged staircase of squares, with the same length and fade.
+
+## 0.25.16 (2026-12-25)
+- Tall track obstacles now keep their magenta tip instead of glowing white, so hazards read at once.
+
+## 0.25.15 (2026-12-24)
+- A narrow obstacle graze now gives a tiny cyan spark at your feet and a soft high tick.
+
+## 0.25.14 (2026-12-20)
+- The sector banner title now has wider word spacing, so NEON DISTRICT no longer runs together.
+
+## 0.25.13 (2026-12-19)
+- The 'TAP TO RUN' title on the ready screen now has wider gaps between words, so it no longer reads as one word.
+
+## 0.25.12 (2026-12-18)
+- The 'TAP TO RUN' title on the ready screen now has a soft dark glow behind it, so it's easier to read over the sun and city.
+
 ## 0.25.11 (2026-12-17)
 - The jump hint on the ready screen now sits a little lower, with clear space between it and the sector title.
 

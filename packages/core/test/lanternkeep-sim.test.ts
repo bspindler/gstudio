@@ -191,7 +191,9 @@ describe('lanternkeep: levels', () => {
       expect(c0 < 0 || c0 >= COLS || r0 < 0 || r0 >= ROWS, 'starts off the board').toBe(true);
       for (let i = 1; i < p.length; i++) expect(p[i]![0] === p[i - 1]![0] || p[i]![1] === p[i - 1]![1], 'axis-aligned').toBe(true);
       const cells = pathCells(p).map(([c, r]) => `${c},${r}`);
-      expect(new Set(cells).size, 'a path never crosses itself').toBe(cells.length);
+      // Only Mill Bridge crosses itself, at its one declared bridge tile.
+      const bridges = level.name === 'Mill Bridge' ? 1 : 0;
+      expect(new Set(cells).size, 'a path never crosses itself').toBe(cells.length - bridges);
     }
     for (const w of level.waves) for (const [type] of w) expect(Object.keys(ENEMIES)).toContain(type);
     for (const t of level.towers) expect(TOWER_ORDER).toContain(t);

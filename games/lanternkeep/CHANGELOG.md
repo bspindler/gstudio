@@ -2,6 +2,27 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.13.0 (2026-12-27)
+- New night 23, Mill Bridge: the road passes one stone bridge twice, so plants near the crossing guard both passes.
+
+## 0.12.2 (2026-12-27)
+- Plant cards now line up their night and cost labels, even when a plant's name takes two lines.
+
+## 0.12.1 (2026-12-26)
+- The lantern flame now gutters low for a moment when a creature reaches it, so each lost life is readable on the board.
+
+## 0.12.0 (2026-12-22)
+- New night 22, Lantern Lane: a moonlit switchback road up the hill to the lantern.
+
+## 0.11.8 (2026-12-22)
+- Night 1: a soft moonlit glow now marks the first stone where the road enters the garden.
+
+## 0.11.7 (2026-12-19)
+- On night 1, the lantern's gold flare ring now stops at the garden's edge instead of arcing off the board.
+
+## 0.11.6 (2026-12-18)
+- Night Watch's deep nights now press harder from the 24th night, so the endless garden reaches a real end.
+
 ## 0.11.5 (2026-12-17)
 - Long plant names on the locked cards now wrap only between words, so 'Thornbriar' no longer drops a lone letter onto a second line.
 

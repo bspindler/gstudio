@@ -6,6 +6,7 @@ import { createSwell } from './swell.js';
 import { createFootprints } from './footprints.js';
 import { createRouteGlow } from './routeglow.js';
 import { hintMotes } from './hintmotes.js';
+import { entryGlow } from './roadentry.js';
 
 export const COLOR = {
   night: '#1b1530',
@@ -412,6 +413,8 @@ export function createRenderer(canvas, opts = {}) {
   let ground = null, dark = null, dctx = null;
   let fx = [];
   let flameLife = 1; // eased copy of lives/maxLives for the lantern flame
+  const DIP_LIFE = 0.55;
+  let dipT = 0; // the lantern flame gutters low for about half a second after a creature reaches it
   let leakT = 0; // one red edge glow when creatures reach the lantern, restarted by each leak
   const prevHeading = new Map();
   const prints = createFootprints({ life: reduced ? 1.5 : 1.8 });
@@ -536,13 +539,14 @@ export function createRenderer(canvas, opts = {}) {
           const a = hash(i, 77 + ev.reward) * TAU, d = 0.03 + hash(i, 31) * 0.14;
           fx.push({ k: 'mote', x: ev.x + Math.cos(a) * d, y: ev.y + Math.sin(a) * d, rise: (reduced ? 0.15 : 0.25) + hash(i, 9) * 0.2, ph: hash(i, 13) * TAU, t: 0, life: reduced ? 1.5 : 1.9 + hash(i, 17) * 0.8 });
         }
-      } else if (ev.e === 'leak') leakT = 0.5;
+      } else if (ev.e === 'leak') { leakT = 0.5; dipT = DIP_LIFE; }
       else if (ev.e === 'flare') fx.push({ k: 'pulse', x: ev.x, y: ev.y, r: ev.r, t: 0, life: 0.8, flare: true });
     }
   }
 
   function tickFx(dt) {
     leakT = Math.max(0, leakT - dt);
+    dipT = Math.max(0, dipT - dt);
     for (const f of fx) {
       f.t += dt;
       if (f.k === 'spark') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.92; f.vy *= 0.92; }
@@ -550,7 +554,7 @@ export function createRenderer(canvas, opts = {}) {
     fx = fx.filter((f) => f.t < f.life);
   }
 
-  function clearFx() { fx = []; leakT = 0; prevHeading.clear(); prints.clear(); }
+  function clearFx() { fx = []; leakT = 0; dipT = 0; prevHeading.clear(); prints.clear(); }
 
   // view: { alpha, prev: Map<id,{x,y}>, time, sel: {c,r}|null, selTower, hint: {c,r}|null, ghost: tower type | null }
   function draw(g, view) {
@@ -606,7 +610,9 @@ export function createRenderer(canvas, opts = {}) {
     const lx = (g.lantern.c + 0.5) * s, ly = (g.lantern.r + 0.5) * s;
     const life = g.lives / g.maxLives;
     const sw = swell.update(g, t, reduced);
-    const flick = reduced ? 1 : 0.92 + 0.08 * Math.sin(t * 9) * Math.sin(t * 5.3) + (life < 0.35 ? 0.1 * Math.sin(t * 31) : 0);
+    const dipK = dipT / DIP_LIFE;
+    const dip = dipK > 0 ? Math.min(1, (1 - dipK) / 0.12) * dipK : 0; // quick drop, slow recovery
+    const flick = (reduced ? 1 : 0.92 + 0.08 * Math.sin(t * 9) * Math.sin(t * 5.3) + (life < 0.35 ? 0.1 * Math.sin(t * 31) : 0)) * (1 - 0.6 * dip);
     ctx.fillStyle = '#2d2416';
     ctx.fillRect(lx - s * 0.04, ly - s * 0.1, s * 0.08, s * 0.5);
     ctx.fillStyle = '#4a3a22';
@@ -617,7 +623,7 @@ export function createRenderer(canvas, opts = {}) {
     ctx.fill();
     // the flame inside: lower, smaller and dimmer as lives are lost (eased, never flashing)
     flameLife += (life - flameLife) * (reduced ? 1 : 0.06);
-    const fl = Math.max(0.05, flameLife);
+    const fl = Math.max(0.05, flameLife * (1 - 0.7 * dip));
     ctx.fillStyle = rgba('#ffe2a0', 0.35 + 0.55 * fl);
     ctx.beginPath();
     ctx.ellipse(lx, ly - s * (0.14 + 0.06 * fl), s * (0.03 + 0.04 * fl), s * (0.04 + 0.09 * fl), 0, 0, TAU);
@@ -734,6 +740,8 @@ export function createRenderer(canvas, opts = {}) {
       ctx.restore();
     };
     pathGlow();
+    // night 1: a soft steady moonlit glow on the road's first stone
+    if (view.entry) glow((view.entry.c + 0.5) * s, (view.entry.r + 0.5) * s, s * 0.85, '#cfe0ff', 0.3 * entryGlow(t, reduced));
     // slow moonlit motes drift up from the hint tile (drawn above the darkness so they read clearly)
     if (view.hint) {
       for (const m of hintMotes(t, reduced)) glow((view.hint.c + 0.5 + m.dx) * s, (view.hint.r + 0.8 + m.dz * 0.5 - m.up * 0.9) * s, s * 0.11, '#cfe0ff', 0.75 * m.a);
