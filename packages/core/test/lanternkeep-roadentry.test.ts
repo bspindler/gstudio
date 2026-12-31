@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { entryGlow, entryTile } from '../../../games/lanternkeep/roadentry.js';
@@ -13,6 +14,11 @@ describe('lanternkeep road entry glow', () => {
   it('handles a side entry and a missing path', () => {
     expect(entryTile(toPath([[-1, 3], [4, 3]]))).toEqual({ c: 0, r: 3 });
     expect(entryTile(undefined)).toBeNull();
+  });
+
+  it('is passed to the renderers only on night 1 before a wave is running', () => {
+    const html = readFileSync(new URL('../../../games/lanternkeep/index.html', import.meta.url), 'utf8');
+    expect(html).toContain("entry: levelIndex === 0 && g.phase === 'ready' ? entryTile(g.paths[0]) : null");
   });
 
   it('stays steady and soft, with no breath under reduced motion', () => {

@@ -1079,7 +1079,7 @@ function frame(now) {
   if (selTowerId != null && !g.towers.some((t) => t.id === selTowerId)) selTowerId = null;
   if (selTile && !canBuild(g, selTile.c, selTile.r)) selTile = null;
   const selTower = selTowerId != null ? g.towers.find((t) => t.id === selTowerId) : null;
-  renderer.draw(g, { alpha: modal ? 1 : Math.min(1, acc / DT), prev, time, sel: selTile, selTower, hint: hintTile(), entry: levelIndex === 0 ? entryTile(g.paths[0]) : null, ghost: null, previewType: selTile && g.level.towers.includes(chosenCard) ? chosenCard : null });
+  renderer.draw(g, { alpha: modal ? 1 : Math.min(1, acc / DT), prev, time, sel: selTile, selTower, hint: hintTile(), entry: levelIndex === 0 && g.phase === 'ready' ? entryTile(g.paths[0]) : null, ghost: null, previewType: selTile && g.level.towers.includes(chosenCard) ? chosenCard : null });
   refreshHud();
   refreshTray();
   refreshBar();
