@@ -145,6 +145,20 @@ describe('gearhold levels', () => {
     for (const ch of 'bgmrtu') expect(find(l.map, ch), ch).toHaveLength(0);
   });
 
+  it('Mainspring Ring (level 13) offers an upper and a lower way round the core to the gear key', () => {
+    const l = LEVELS[12]!;
+    expect(l.name).toBe('Mainspring Ring');
+    expect(find(l.map, 'K')).toHaveLength(1);
+    expect(find(l.map, 'k')).toHaveLength(1);
+    for (const ch of 'bgmrtuq') expect(find(l.map, ch), ch).toHaveLength(0);
+    const [[kx, ky]] = find(l.map, 'k') as [[number, number]];
+    // with either half of the ring walled off, the key is still reachable from the start
+    for (const rows of [[1, 4], [8, 11]] as const) {
+      const cut = l.map.map((row, y) => (y >= rows[0] && y <= rows[1] ? '#'.repeat(row.length) : row));
+      expect(reach(cut, false).has(`${kx},${ky}`), `without rows ${rows.join('-')}`).toBe(true);
+    }
+  });
+
   it('places explosive canisters (o) somewhere in the campaign', () => {
     expect(FLOOR_THINGS).toContain('o');
     expect(LEVELS.some((l) => l.map.some((row) => row.includes('o')))).toBe(true);

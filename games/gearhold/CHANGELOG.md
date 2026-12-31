@@ -2,8 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
-## 0.15.1 (2026-12-30)
+## 0.16.0 (2026-12-30)
 - On phones, the green health bar now sits centred beside your Integrity number instead of hugging the top of its panel.
+- New level 13, Mainspring Ring: take the upper or lower halls round a solid clock core to the gear key, then pick a way home to the sealed exit beside the start.
 
 ## 0.15.0 (2026-12-25)
 - New level 12, Pendulum Hall: short brass halls crossed by swinging pendulums, so you time your move past each swing on the way to the gear key and the sealed exit.
