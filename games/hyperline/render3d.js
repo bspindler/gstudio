@@ -714,7 +714,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
           const rise = o.f === undefined ? 1 : Math.max(0.02, Math.min(1, 1 - (o.f - r.x) / 1.6));
           if (rise < 1) box(o.x + 0.04, o.x + 0.76, 0, 0.04, -1, 1, HAZ, 0.35, 1);
           for (const zz of [-0.52, 0.52]) mesh('pyramid', [o.x + 0.4, o.inv ? o.y - 0.4 * rise : o.y + 0.4 * rise, zz], [0.76, 0.8 * rise, 0.92], [o.inv ? Math.PI : 0, 0, 0], mixHex(HAZ, '#12051F', 0.55), mixHex(HAZ, '#12051F', 0.85), 1, false, HAZ);
-          if (o.lee) segs(leeMark(o.x + 0.4), HAZ, 3.4, 0.8 + 0.2 * Math.sin(t * 9)); // a block in front hides it: mark it above the block line
+          if (o.lee) segs(leeMark(o.x + 0.4), HAZ, 3.4, 0.8 + 0.2 * Math.sin(t * 9), false); // a block in front hides it: mark it above the block line; not additive, or the strokes over cyan sum to white
           break;
         }
         case 'bar': {
