@@ -70,6 +70,9 @@ const _WINDOW_ROWS := 16
 const _WINDOW_PX := 32
 const _WINDOW_M := 2.0
 const _WINDOW_SEED := 7
+# Bare wall between neighbouring windows: flats, then the slim piers of a shopfront.
+const _PIER_M := 0.8
+const _SHOP_PIER_M := 0.3
 
 # Tints of the fetched metals for awnings, containers and cranes, and plain materials for the rest.
 const _TINTED := {
@@ -335,7 +338,7 @@ static func shopfront(batch: Batch, plot: Rect2, lot: Rect2, rng: Rng) -> void:
 	for side in 4:
 		if not _on_lot_edge(plot, lot, side):
 			continue
-		_window_strip(batch, plot, side, 0.7, 2.3, rng, 3.0)
+		_window_strip(batch, plot, side, 0.7, 2.3, rng, 3.0, _SHOP_PIER_M)
 		awning(batch, plot, side, colour)
 
 
@@ -478,7 +481,8 @@ static func _wall_run(batch: Batch, east_west: bool, line: float, from: float, t
 			cursor = stops[i + 1]
 
 
-static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height: float, rng: Rng, window_m: float) -> void:
+## One window to a bay about `window_m` wide, with `pier_m` of bare wall between neighbours.
+static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height: float, rng: Rng, window_m: float, pier_m: float = _PIER_M) -> void:
 	var margin := 1.0
 	var length := _side_length(plot, side) - margin * 2.0
 	if length < window_m:
@@ -490,10 +494,15 @@ static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height
 	var uv := Rect2(
 		float(rng.randi_range(0, _WINDOW_COLS - 1)) / _WINDOW_COLS,
 		float(rng.randi_range(0, _WINDOW_ROWS - 1)) / _WINDOW_ROWS,
-		length / window_m / _WINDOW_COLS,
+		1.0 / _WINDOW_COLS,
 		1.0 / _WINDOW_ROWS,
 	)
-	batch.add_quad("windows", origin, along * length, Vector3(0.0, height, 0.0), uv)
+	# Whole bays only, stretched to fill the side. Each shows the next cell along the texture's row.
+	var bays := int(length / window_m)
+	var bay := length / bays
+	for i in bays:
+		batch.add_quad("windows", origin + along * (i * bay + pier_m * 0.5), along * (bay - pier_m), Vector3(0.0, height, 0.0), uv)
+		uv.position.x += uv.size.x
 
 
 # Sides are 0 north (-z), 1 east (+x), 2 south (+z), 3 west (-x).
