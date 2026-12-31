@@ -1,6 +1,6 @@
 // Getaway is a native Godot game: games/getaway/ has a game.yaml (with `engine: godot`) and no index.html.
-// The studio's web pipeline (Pages build, dev server, registry seed) and Hal work on HTML5 games only,
-// so each of them must pass over a folder like that instead of failing on it or picking it up.
+// The studio's web pipeline (Pages build, dev server, registry seed) works on HTML5 games only,
+// so each part of it must pass over a folder like that instead of failing on it or picking it up.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

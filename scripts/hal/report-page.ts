@@ -4,7 +4,7 @@
 // Every action is a same-origin form POST that carries the run id. The only script is Hal's own /hal.js (live status),
 // and everything works without it.
 // Every user and Claude string goes through esc. Fields added by plan 3 (perGame, Vote.comment) are optional.
-import type { Ticket } from '@studio/core/hal';
+import { isNativeGame, type Ticket } from '@studio/core/hal';
 import type { CandidateResult } from './candidate.js';
 import { esc, noteHtml, pageHead } from './page-style.js';
 import { phaseProgress, spendLine } from './status-client.js';
@@ -268,7 +268,9 @@ function heldCard(v: ReportView, c: CandidateResult, run = v.report.runId): stri
 <h3>${esc(t.title)}</h3>
 ${lead ? `<p class="lead">${esc(clip(lead, 700))}</p>` : ''}
 ${c.asks ? asksBlock(c) : ''}
-<a class="btn tonal try" href="/preview/${esc(encodeURIComponent(c.pass))}/${esc(encodeURIComponent(t.game))}/index.html" target="_blank" rel="noopener">▶ Try it</a>
+${isNativeGame(t.game)
+    ? `<p class="small try-native">To try it, on the Mac: <code>./hal.sh play ${esc(c.pass)}</code></p>`
+    : `<a class="btn tonal try" href="/preview/${esc(encodeURIComponent(c.pass))}/${esc(encodeURIComponent(t.game))}/index.html" target="_blank" rel="noopener">▶ Try it</a>`}
 ${c.shots ? `<div class="grid2 shots">${shot('before')}${shot('after')}</div>${c.shotsOf ? `<p class="shots-of small muted">Showing ${esc(clip(c.shotsOf, 80))}, the part this change touched</p>` : ''}` : ''}
 ${scoreLine(c)}
 ${c.scoreNotes?.length ? `<p class="small delta warn score-notes">Scores to know before you decide: ${esc(c.scoreNotes.map((n) => clip(n, 160)).join('; '))}. Hal kept it anyway: new content is your call.</p>` : ''}

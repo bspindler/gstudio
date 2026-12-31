@@ -1,5 +1,5 @@
 // Hal's role prompts: plain Markdown in scripts/hal/prompts/ with {{placeholders}}. Secrets and env values never go in.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** `implementer-fix` is appended to the implementer prompt for a fix round after failed checks (candidate.ts). */
@@ -7,8 +7,8 @@ export type PromptRole = 'planner' | 'implementer' | 'implementer-fix' | 'direct
 
 /** The inputs each template takes. Callers must supply every one. */
 export const ROLE_PLACEHOLDERS: Record<PromptRole, readonly string[]> = {
-  planner: ['games', 'scores', 'ledger', 'screens', 'controls', 'consoleErrors', 'changelogs', 'notes', 'feedback', 'approvals', 'stagnation', 'lessons', 'held', 'budget'],
-  implementer: ['game', 'scorers', 'ticket'],
+  planner: ['games', 'gameBriefs', 'scores', 'ledger', 'screens', 'controls', 'consoleErrors', 'changelogs', 'notes', 'feedback', 'approvals', 'stagnation', 'lessons', 'held', 'budget'],
+  implementer: ['game', 'gameBrief', 'scorers', 'ticket'],
   'implementer-fix': ['round', 'rounds', 'failure'],
   director: ['results', 'notes', 'stagnation', 'feedback', 'lessons'],
 };
@@ -27,6 +27,13 @@ export function renderPrompt(template: string, vars: Record<string, string>): st
 
 export const loadPrompt = (role: PromptRole): string =>
   readFileSync(fileURLToPath(new URL(`./prompts/${role}.md`, import.meta.url)), 'utf8');
+
+/** What a role must know about one game that is unlike the others (prompts/games/<slug>.md); empty for the rest. */
+export function gameBrief(game: string): string {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(game)) return '';
+  const f = fileURLToPath(new URL(`./prompts/games/${game}.md`, import.meta.url));
+  return existsSync(f) ? readFileSync(f, 'utf8').trim() : '';
+}
 
 /**
  * `asks`: "Hal asks" (asks.ts). The game change is built, and the implementer wrote the protected (judge) change it

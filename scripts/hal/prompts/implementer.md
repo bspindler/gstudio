@@ -23,6 +23,8 @@ Read-only git history: `npm run hal -- git log ...`, `npm run hal -- git show ..
 - Nothing else: not another game, not `games/sdk`, `packages/sdk`, `packages/core/src`, `adapters`, `services`, `scripts` or `docs`. A change to any other path discards your work automatically (rule `outside-scope`). `docs/hal/history` is written by Hal, not you.
 - Do not edit versions or `CHANGELOG.md`. Hal does that.
 
+{{gameBrief}}
+
 ## Protected: never edit, create or delete any of these
 
 - `packages/core/src/hal/**`, `packages/core/test/hal-*.test.ts`, `scripts/hal.ts`, `scripts/hal/**`

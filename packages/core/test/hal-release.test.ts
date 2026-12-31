@@ -16,7 +16,7 @@ const load = (slug: string): ReleaseFiles => {
 function check(slug: string, f: ReleaseFiles) {
   const yaml = f.yaml.match(/^version:\s*(\S+)\s*$/m)?.[1];
   expect(yaml).toMatch(/^\d+\.\d+\.\d+$/);
-  const sdk = f.html.match(new RegExp(`createStudio\\(\\{[^}]*game: '${slug}', version: '([^']+)'`))?.[1];
+  const sdk = f.html!.match(new RegExp(`createStudio\\(\\{[^}]*game: '${slug}', version: '([^']+)'`))?.[1];
   expect(sdk).toBe(yaml);
   const versions = [...f.changelog.matchAll(/^## (\d+\.\d+\.\d+)\b/gm)].map((m) => m[1]!);
   expect(versions[0]).toBe(yaml);
@@ -102,7 +102,7 @@ describe.each(slugs)('applyRelease on %s', (slug) => {
     const input = { slug, version: planVersion({ current: cur, kind: 'fix' }), night, entry: { kind: 'fix' as const, text: 'x' } };
     expect(() => applyRelease({ ...files, yaml: 'name: x\n' }, input)).toThrow(/game\.yaml/);
     expect(() => applyRelease({ ...files, html: '<html></html>' }, input)).toThrow(/index\.html/);
-    expect(() => applyRelease({ ...files, html: files.html.replace(`game: '${slug}'`, "game: 'other'") }, input)).toThrow(/index\.html/);
+    expect(() => applyRelease({ ...files, html: files.html!.replace(`game: '${slug}'`, "game: 'other'") }, input)).toThrow(/index\.html/);
     expect(() => applyRelease({ ...files, changelog: '# Changelog\n\nnothing\n' }, input)).toThrow(/CHANGELOG/);
     expect(() => applyRelease(files, { ...input, version: 'x' })).toThrow();
     expect(() => applyRelease(files, { ...input, version: cur })).toThrow(/not newer/);

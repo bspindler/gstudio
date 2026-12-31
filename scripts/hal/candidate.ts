@@ -25,7 +25,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  applyRelease, ASKS_FILE, ASKS_MAX_BYTES, checkAsksChanges, checkAsksPatchText, checkTripwires, testPrefixesFor, compareScores, formatTrailers, nightOf, planVersion, TRIPWIRE_RULES,
+  applyRelease, isNativeGame, NATIVE_GAMES, releaseEntries, releasePathsFor, type ReleaseFiles, ASKS_FILE, ASKS_MAX_BYTES, checkAsksChanges, checkAsksPatchText, checkTripwires, testPrefixesFor, compareScores, formatTrailers, nightOf, planVersion, TRIPWIRE_RULES,
   type Billing, type Diff, type FileChange, type ScoreReport, type Ticket,
 } from '@studio/core/hal';
 import { isWebGame } from '@studio/core';
@@ -37,7 +37,7 @@ import {
   addFileToTree, blobBytes, blobText, changedPaths, collectTreeDiff, commitTree, extendTree, linkNodeModules, trustRootDigest, newCandidateWorktree, removeWorktree, runGit, snapshotTree,
   holdCandidate, squashMerge, verifyNodeModules, vitestCounts, applyPatchToTree, materializePaths, rawChanges, treePatch, type CollectDeps, type GitRunner,
 } from './git.js';
-import { loadPrompt, parseImplementerOutput, renderPrompt, type ImplementerOutput } from './prompts.js';
+import { gameBrief, loadPrompt, parseImplementerOutput, renderPrompt, type ImplementerOutput } from './prompts.js';
 import { runIsolated, sandboxAvailable, sandboxEnv, type IsolatedResult, type SandboxPolicy } from './sandbox.js';
 import type { ScreensResult } from './screens.js';
 import { startScoreBroker } from './score-broker.js';
@@ -72,7 +72,8 @@ export type CandidateBudget = {
  * nonce from $HAL_CHECK_NONCE (scripts/hal/check-entry.ts).
  */
 export type CheckCommands = {
-  test: (dir: string) => string[][];
+  /** `game`: a native game's own test suite is added to npm test. */
+  test: (dir: string, game?: string) => string[][];
   typecheck: (dir: string) => string[][];
   score: (dir: string, scorer: string) => string[];
   screens: (dir: string, game: string) => string[];
@@ -115,7 +116,7 @@ export function defaultCommands(tools: HalTools, scripts: Record<string, string>
   const script = (name: string) => { const v = scripts[name]; if (typeof v !== 'string') throw new Error(`package.json has no ${name} script`); return scriptArgv(v, tools); };
   const entry = (dir: string) => [tools.node, tools.tsx, join(dir, 'scripts', 'hal', 'check-entry.ts')];
   return {
-    test: () => script('test'),
+    test: (dir, game) => [...script('test'), ...(game !== undefined && isNativeGame(game) ? [[...entry(dir), 'tests', game]] : [])],
     typecheck: () => script('typecheck'),
     score: (dir, scorer) => [...entry(dir), 'score', scorer],
     screens: (dir, game) => [...entry(dir), 'screens', game],
@@ -233,6 +234,8 @@ export function jpegSize(buf: Buffer): { width: number; height: number } | null 
   return null;
 }
 export const HISTORY_SIZE = { width: 390, height: 844 } as const;
+/** The size of a game's before/after pictures: phone portrait for web games, its own for a native one. */
+export const historySizeFor = (game: string): { width: number; height: number } => (isNativeGame(game) ? NATIVE_GAMES[game]!.shot : HISTORY_SIZE);
 
 /**
  * The JSON of the one `HAL-RESULT <nonce> ` line, or throws: none, more than one, or a wrong nonce. Defence in depth
@@ -288,7 +291,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
   const slice = ctx.budget.slice('implementer');
   if (!(slice > 0)) return finish('skipped', ['budget']);
   const game = ticket.game;
-  if (!GAME_RE.test(game) || !existsSync(join(ctx.mainDir, 'games', game, 'game.yaml')) || !isWebGame(join(ctx.mainDir, 'games', game))) return finish('discarded', [`bad game ${JSON.stringify(game)}`]);
+  if (!GAME_RE.test(game) || !existsSync(join(ctx.mainDir, 'games', game, 'game.yaml')) || (!isWebGame(join(ctx.mainDir, 'games', game)) && !isNativeGame(game))) return finish('discarded', [`bad game ${JSON.stringify(game)}`]);
   const unsandboxed = ctx.unsandboxedForTests === true;
   if (!unsandboxed && !sandboxAvailable()) return finish('discarded', ['no sandbox']);
 
@@ -359,7 +362,8 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     const checkJpeg = (buf: Buffer | null, label: string) => {
       const size = buf ? jpegSize(buf) : null;
       if (!size) discard(`${label} shot is not a JPEG`);
-      if (size!.width !== HISTORY_SIZE.width || size!.height !== HISTORY_SIZE.height) discard(`${label} shot is ${size!.width}x${size!.height}, not ${HISTORY_SIZE.width}x${HISTORY_SIZE.height}`);
+      const want = historySizeFor(game);
+      if (size!.width !== want.width || size!.height !== want.height) discard(`${label} shot is ${size!.width}x${size!.height}, not ${want.width}x${want.height}`);
     };
 
     // Before shot: main as it is, before anything is built (checked now to fail early, and again as committed).
@@ -372,7 +376,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     // 2. Implementer. The ticket is data: rendered into the template, never anything from the env.
     const ticketData: Record<string, string> = { id: ticket.id, game, kind: ticket.kind, title: ticket.title, why: ticket.why };
     for (const k of ['target', 'liability', 'fromNote', 'rebuildOf'] as const) if (ticket[k] !== undefined) ticketData[k] = ticket[k]!;
-    const prompt = renderPrompt(loadPrompt('implementer'), { game, scorers: scorersFor(game).map((x) => `\`${x}\``).join(', '), ticket: JSON.stringify(ticketData, null, 2) });
+    const prompt = renderPrompt(loadPrompt('implementer'), { game, gameBrief: gameBrief(game), scorers: scorersFor(game).map((x) => `\`${x}\``).join(', '), ticket: JSON.stringify(ticketData, null, 2) });
     // The score broker (scripts/hal/score-broker.ts): the implementer's `npm run hal -- score` asks Hal, which scores a
     // snapshot of the worktree as it is at that moment, with the same isolated check the gate runs in step 6. The
     // request dir (one per implementer call, see `implement`) is a fresh one outside privDir: the only place outside the
@@ -469,9 +473,8 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       return parsed!;
     };
 
-    const rel = (f: string) => `games/${game}/${f}`;
-    const files = { yaml: rel('game.yaml'), html: rel('index.html'), changelog: rel('CHANGELOG.md') };
-    const releasePaths = Object.values(files);
+    const releaseFiles = releaseEntries(releasePathsFor(game)); // no index.html for a native game
+    const releasePaths = releaseFiles.map(([, p]) => p);
     const rounds = ctx.fixRounds ?? FIX_ROUNDS;
     let parsed = await implement(prompt, slice);
     let t2 = '';
@@ -522,20 +525,20 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       }
 
       // 4. Release: Hal's own version bump and changelog entry, read from T1 and added to it.
-      const cur = { yaml: '', html: '', changelog: '' };
-      let next: typeof cur;
+      const cur: ReleaseFiles = { yaml: '', html: null, changelog: '' };
+      let next: ReleaseFiles;
       try {
-        for (const k of ['yaml', 'html', 'changelog'] as const) cur[k] = await blobText(wt.dir, tc, files[k], { git });
+        for (const [k, p] of releaseFiles) cur[k] = await blobText(wt.dir, tc, p, { git });
         const current = /^version:[ \t]*(\S+)[ \t]*$/m.exec(cur.yaml)?.[1];
         if (!current) throw new Error('game.yaml has no version');
         const version = planVersion({ current, kind: ticket.kind });
         next = applyRelease(cur, { slug: game, version, night, entry: { kind: ticket.kind, text: parsed.changelog } });
         res.version = version;
       } catch (e) { return discard(`release failed: ${msg(e)}`); }
-      for (const k of ['yaml', 'html', 'changelog'] as const) await writeFile(join(wt.dir, files[k]), next[k]);
+      for (const [k, p] of releaseFiles) await writeFile(join(wt.dir, p), next[k]!);
       // The changelog text is Claude's, written after the tripwires: check what Hal wrote for secrets too.
       const releaseDiff: Diff = {
-        files: (['yaml', 'html', 'changelog'] as const).map((k): FileChange => ({ path: files[k], status: 'M', before: cur[k], after: next[k], binary: false })),
+        files: releaseFiles.map(([k, p]): FileChange => ({ path: p, status: 'M', before: cur[k], after: next[k], binary: false })),
         testCountBefore: 0, testCountAfter: 0, levelCounts: { before: {}, after: {} }, secrets,
       };
       const leaks = TRIPWIRE_RULES.secret!(releaseDiff);
@@ -548,7 +551,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       let steps: Array<[string, string[]]>;
       try {
         steps = [
-          ...(await cmd('test'))(wt.dir).map((a): [string, string[]] => ['npm test', a]),
+          ...(await cmd('test'))(wt.dir, game).map((a): [string, string[]] => ['npm test', a]),
           ...(await cmd('typecheck'))(wt.dir).map((a): [string, string[]] => ['npm run typecheck', a]),
         ];
       } catch (e) { return discard(`checks unavailable: ${msg(e)}`); }
@@ -572,7 +575,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       if (!(fixSlice > 0)) discard(`${failure}${after}`, 'no budget left for a fix round');
       // Back to the implementer's own tree: Hal's release edits come out (the next attempt gets a fresh release), and so
       // do the asks patch's files (the next attempt's patch is applied afresh).
-      for (const k of ['yaml', 'html', 'changelog'] as const) await writeFile(join(wt.dir, files[k]), cur[k]);
+      for (const [k, p] of releaseFiles) await writeFile(join(wt.dir, p), cur[k]!);
       if (asksPaths.length) await materializePaths(wt.dir, t1, asksPaths, tree);
       try { await guard(t1); } catch (e) { throw e instanceof Discard ? new Discard([...e.reasons, failure]) : e; } // keep what failed
       res.fixRounds = round + 1;

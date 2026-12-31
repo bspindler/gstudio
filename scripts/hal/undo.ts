@@ -12,7 +12,7 @@
 import { writeFileSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { formatTrailers, nightOf, parseTrailers, undoEntry } from '@studio/core/hal';
+import { formatTrailers, nightOf, parseTrailers, releaseEntries, releasePathsFor, undoEntry, type ReleaseFiles } from '@studio/core/hal';
 import { blobText, commitTree, HAL_MAIN, mainWorktreeDir, revertPass, runGit, safeGit, snapshotTree, type GitRunner } from './git.js';
 import { defaultCommands, resolveTools } from './candidate.js';
 import { assertNoRepoFilters, dotGit, errMsg, isolatedCheck, redactor, scriptsOf, tail } from './run-util.js';
@@ -98,7 +98,8 @@ export async function applyUndo(pass: string, reason: string, ctx: UndoCtx): Pro
     // Fail closed before touching anything: the tests must be able to run sandboxed.
     if (ctx.unsandboxedForTests !== true && !sandboxAvailable()) return fail('no sandbox: refusing to run npm test unsandboxed');
 
-    const files = { yaml: `games/${game}/game.yaml`, html: `games/${game}/index.html`, changelog: `games/${game}/CHANGELOG.md` };
+    const files = releasePathsFor(game);
+    const releaseFiles = releaseEntries(files);
     const history = `docs/hal/history/`;
     const resolvable = (p: string) => p === files.yaml || p === files.html || p === files.changelog || p.startsWith(history);
     touched = true;
@@ -117,15 +118,12 @@ export async function applyUndo(pass: string, reason: string, ctx: UndoCtx): Pro
     if (hist.length) await git(['checkout', head, '--', history], dir);
     const current = /^version:[ \t]*(\S+)[ \t]*$/m.exec(await blobText(repo, head, files.yaml, { git: raw }))?.[1];
     if (!current) return fail(`${files.yaml} has no version at ${HAL_MAIN}`);
-    const cur = {
-      yaml: await readFile(join(dir, files.yaml), 'utf8'),
-      html: await readFile(join(dir, files.html), 'utf8'),
-      changelog: await readFile(join(dir, files.changelog), 'utf8'),
-    };
+    const cur: ReleaseFiles = { yaml: '', html: null, changelog: '' };
+    for (const [k, p] of releaseFiles) cur[k] = await readFile(join(dir, p), 'utf8');
     const night = nightOf(ctx.now(), ctx.tzOffsetMinutes ?? -ctx.now().getTimezoneOffset());
-    let next: typeof cur;
+    let next: ReleaseFiles;
     try { next = undoEntry(cur, { slug: game, current, night, title, pass, reason: why }); } catch (e) { return fail(`release failed: ${errMsg(e)}`); }
-    for (const k of ['yaml', 'html', 'changelog'] as const) await writeFile(join(dir, files[k]), next[k]);
+    for (const [k, p] of releaseFiles) await writeFile(join(dir, p), next[k]!);
     const version = /^version:[ \t]*(\S+)/m.exec(next.yaml)![1]!;
 
     const tmpRoot = join(repo, '.data', 'hal', 'tmp', 'undo'); // Hal's private index files: not writable by the checks
@@ -138,7 +136,7 @@ export async function applyUndo(pass: string, reason: string, ctx: UndoCtx): Pro
 
     let steps: string[][];
     try {
-      steps = ctx.testCommand ? ctx.testCommand(dir) : defaultCommands(resolveTools(repo), scriptsOf(await blobText(repo, head, 'package.json', { git: raw }))).test(dir);
+      steps = ctx.testCommand ? ctx.testCommand(dir) : defaultCommands(resolveTools(repo), scriptsOf(await blobText(repo, head, 'package.json', { git: raw }))).test(dir, game);
     } catch (e) { return fail(`npm test: ${errMsg(e)}`); }
     for (const argv of steps) {
       if ((await snap()) !== tree) return fail('the worktree changed while the tests ran');

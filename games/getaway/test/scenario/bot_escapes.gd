@@ -4,8 +4,9 @@ extends GutTest
 ##
 ## It is left out of the default test run by its file name. Run it with:
 ##     tools/test.sh -gprefix=bot_
-## In the environment, for a quick look: ESCAPE_RUNS sets the runs per route (default 20), ESCAPE_ONLY names
-## the one route to run, and ESCAPE_TRACE prints where each run stands every two seconds.
+## In the environment, for a quick look: ESCAPE_RUNS sets the runs per route (default 20), ESCAPE_FIRST the
+## number of the first (default 0), ESCAPE_ONLY names the one route to run, ESCAPE_OUT the file to write, and
+## ESCAPE_TRACE prints where each run stands every two seconds.
 ##
 ## Each run: the job at the dock office goes loud, so dispatch knows where the car is at once. The bot drives
 ## one of four escapes:
@@ -72,8 +73,11 @@ func test_escapes():
 	var runs := DEFAULT_RUNS
 	if OS.has_environment("ESCAPE_RUNS"):
 		runs = maxi(OS.get_environment("ESCAPE_RUNS").to_int(), 1)
+	var first := OS.get_environment("ESCAPE_FIRST").to_int()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	var path := OUT_DIR.path_join(OUT_FILE)
+	if OS.has_environment("ESCAPE_OUT"):
+		path = OS.get_environment("ESCAPE_OUT")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	assert_not_null(file, "could not write %s" % path)
 	if file == null:
@@ -82,7 +86,7 @@ func test_escapes():
 	for route in ROUTES:
 		if OS.has_environment("ESCAPE_ONLY") and OS.get_environment("ESCAPE_ONLY") != route:
 			continue
-		for run in runs:
+		for run in range(first, first + runs):
 			var row: Array = await _escape(route, Harbor.HARBOR_SEED + run, LEVEL_2_START_HEAT if run % 2 == 1 else 0.0)
 			file.store_line(",".join(row))
 			# Keep what is done if the run is stopped early.

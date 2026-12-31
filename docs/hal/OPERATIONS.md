@@ -106,6 +106,26 @@ These checks live in the scorer because Hal may edit `packages/core/test/lantern
 `npm run hal` is `node --import tsx`, not the `tsx` command, because the tsx command opens a socket in the temp
 folder, and the sandbox allows none.
 
+### Getaway (added 2026-12-31)
+
+Getaway is a native Godot game, so its checks run in Godot and not a browser (`scripts/hal/getaway.ts`). Each works in a
+throwaway copy with its own home folder, so your save is never touched, and in the same sandbox as every other game.
+
+- **Score** (`npm run hal -- score --game getaway`, about two minutes): the whole test suite (a failing test is a hard
+  failure), 32 bot escapes and a frame-time sample. `coldEscapes`: each route works against level 1 police 50-90% of the
+  time. `hotEscapes`: 10-60% get away from level 2. `smooth`: 60 frames a second. 32 escapes are few, so the first two
+  are noisy, and the gate widens its tolerance to match.
+- **What Hal may do**: small polish in the design's layers (look, feel, hunt, content, performance). New features are held
+  for you as usual. The jobs, new districts and new downloaded art stay in working sessions. The brief both roles
+  get is `scripts/hal/prompts/games/getaway.md`.
+- **Playing it**: the report's Try button can't open a native game. `./hal.sh play HAL-xxx` plays a held change, and
+  `./hal.sh play` plays the game as Hal left it. Both use a throwaway save.
+- **What must be on the Mac**: the pinned Godot and the downloaded art, in the main checkout. After a fresh clone or a
+  change to `assets.lock.json`, run `games/getaway/tools/fetch_assets.sh`, then `games/getaway/tools/import.sh`. Without
+  the art Hal still works, but judges the plain stand-ins.
+- A small game window opens for some seconds while Hal takes pictures and frame times: that needs you logged in to the
+  Mac (a locked screen has not been tried).
+
 ### Paused games
 
 `HAL_PAUSED` in `scripts/hal/cli-run.ts` lists the games Hal leaves alone. The nightly run and any run without

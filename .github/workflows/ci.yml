@@ -37,12 +37,23 @@ jobs:
       - run: npm test
   # Getaway is a native Godot game with its own GUT tests (games/getaway/README.md). Not a required check yet.
   # tools/godot.sh downloads the pinned Godot into ~/.cache/getaway-godot; the cache key follows the pin.
+  # The tests run only when the push or pull request changes the game (or when that cannot be told).
   getaway:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+        with: { fetch-depth: 0 }
+      - id: changed
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- games/getaway .github/workflows/ci.yml; then
+            echo "Getaway did not change"
+          else echo "run=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.changed.outputs.run
+        uses: actions/cache@v4
         with:
           path: ~/.cache/getaway-godot
           key: getaway-godot-${{ runner.os }}-${{ hashFiles('games/getaway/GODOT_VERSION') }}
-      - run: games/getaway/tools/test.sh
+      - if: steps.changed.outputs.run
+        run: games/getaway/tools/test.sh

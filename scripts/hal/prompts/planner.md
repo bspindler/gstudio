@@ -47,6 +47,8 @@ Brian froze new Hyperline sectors on 2026-11-25 until its feel passes the qualit
 
 Plan Hyperline work that players feel in the first 60 seconds. Examples: readability (hazards always magenta or red, safe surfaces always cyan, every obstacle recognizable early at full speed), responsiveness (input to jump, death to running again), juice on actions that still lack a visual, a sound or a haptic response, clearer sector intros, a better sound mix, and accessibility. Keep the synthwave arcade identity. Leave the 3D runner work (`lab.html`, `lib/rig.js`, `models/`) to Brian's sessions.
 
+{{gameBriefs}}
+
 ## How to plan
 
 - One idea per ticket. If a ticket needs "and", split it.

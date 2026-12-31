@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { loadPrompt, parseImplementerOutput, placeholders, renderPrompt, ROLE_PLACEHOLDERS, type PromptRole } from './prompts.js';
+import { gameBrief, loadPrompt, parseImplementerOutput, placeholders, renderPrompt, ROLE_PLACEHOLDERS, type PromptRole } from './prompts.js';
 
 const roles = Object.keys(ROLE_PLACEHOLDERS) as PromptRole[];
+
+describe('gameBrief', () => {
+  it('is getaway\'s own page, and empty for games without one or odd names', () => {
+    expect(gameBrief('getaway')).toMatch(/^## Getaway/);
+    expect(gameBrief('getaway')).not.toMatch(/\{\{/);
+    for (const g of ['hyperline', '../planner', '']) expect(gameBrief(g)).toBe('');
+  });
+});
 
 describe('renderPrompt', () => {
   it('fills every placeholder, once, without re-expanding values', () => {

@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseTrailers, type ScoreReport, type Ticket } from '@studio/core/hal';
 import { secretReadPaths } from './env.js';
-import { defaultCommands, FEATURE_IMPLEMENTER_TIMEOUT_MS, implementerTimeoutFor, isHalFault, HISTORY_SIZE, IMPLEMENTER_TIMEOUT_MS, jpegSize, parseResult, runCandidate, scriptArgv, scorersFor, type CandidateCtx, type CandidateResult, type CheckCommands } from './candidate.js';
+import { defaultCommands, FEATURE_IMPLEMENTER_TIMEOUT_MS, implementerTimeoutFor, isHalFault, HISTORY_SIZE, historySizeFor, IMPLEMENTER_TIMEOUT_MS, jpegSize, parseResult, runCandidate, scriptArgv, scorersFor, type CandidateCtx, type CandidateResult, type CheckCommands } from './candidate.js';
 import type { ClaudeCall, ClaudeResult } from './claude.js';
 import { ensureMainWorktree, HAL_MAIN, runGit, type GitRunner } from './git.js';
 import { sandboxAvailable } from './sandbox.js';
@@ -691,7 +691,7 @@ describe('runCandidate (temp git repo)', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('a native game (game.yaml, no index.html) is discarded the same way: Hal works on web games only', async () => {
+  it('a native game Hal has no checks for (game.yaml, no index.html) is discarded the same way', async () => {
     const old = halHead();
     const native = join(mainDir, 'games', 'native-one');
     mkdirSync(native, { recursive: true });
@@ -701,6 +701,45 @@ describe('runCandidate (temp git repo)', () => {
       expect(calls).toHaveLength(0);
     } finally {
       rmSync(native, { recursive: true, force: true });
+    }
+  });
+
+  it('getaway, a native game, releases without an index.html, runs its own test suite and has landscape pictures', () => {
+    expect(historySizeFor('getaway')).toEqual({ width: 960, height: 540 });
+    expect(historySizeFor('hyperline')).toEqual(HISTORY_SIZE);
+    const cmds = defaultCommands({ node: 'node', vitest: 'v', tsc: 't', tsx: 'x' }, { test: 'vitest run', typecheck: 'tsc -b' });
+    expect(cmds.test('/wt', 'hyperline')).toEqual(cmds.test('/wt'));
+    expect(cmds.test('/wt', 'getaway').at(-1)).toEqual(['node', 'x', join('/wt', 'scripts/hal/check-entry.ts'), 'tests', 'getaway']);
+  });
+
+  it('getaway goes through the whole pipeline: version, changelog and pictures land in one commit', async () => {
+    put(repo, 'games/getaway/game.yaml', 'slug: getaway\nversion: 0.1.0\nengine: godot\n');
+    put(repo, 'games/getaway/CHANGELOG.md', '# Getaway\n\n## 0.1.0 (2026-11-10)\n- First.\n');
+    put(repo, 'games/getaway/src/car.gd', 'var grip := 1.0\n');
+    gitIn(repo, 'add', '-A', 'games/getaway');
+    gitIn(repo, 'commit', '-q', '-m', 'getaway');
+    const sha = gitIn(repo, 'rev-parse', 'HEAD').trim();
+    const was = halHead();
+    gitIn(repo, 'update-ref', 'refs/hal/main', sha);
+    gitIn(mainDir, 'checkout', '-q', '--detach', sha);
+    try {
+      const scores = { getaway: report('getaway', 66, { coldEscapes: 37 }) };
+      const r = await runCandidate(ticket({ game: 'getaway', kind: 'polish', target: undefined }), ctx({
+        baseline: { sha, scores },
+        cmds: {
+          score: () => result(scores.getaway),
+          screens: () => result({ game: 'getaway', shots: [], errors: [], reached: true, notes: [], blockedRequests: [] }),
+          controls: () => result([{ game: 'getaway', check: 'drives', ok: true, detail: '' }]),
+          shoot: (_d, _g, out) => result({ ok: true }, writeJpeg(out, fakeJpeg(960, 540))),
+        },
+      }, (cwd) => put(cwd, 'games/getaway/src/car.gd', 'var grip := 1.1\n')));
+      expect(r.reasons).toEqual([]);
+      expect(r).toMatchObject({ verdict: 'merged', version: '0.1.1' });
+      expect(gitIn(repo, 'show', `${r.commit}:games/getaway/CHANGELOG.md`)).toMatch(/## 0\.1\.1 /);
+      expect(gitIn(repo, 'show', '--name-only', '--format=', r.commit!).trim().split('\n').filter((f) => f.startsWith('games/')).sort()).toEqual(['games/getaway/CHANGELOG.md', 'games/getaway/game.yaml', 'games/getaway/src/car.gd']);
+    } finally {
+      gitIn(repo, 'update-ref', 'refs/hal/main', was);
+      gitIn(mainDir, 'checkout', '-q', '--detach', '--force', was);
     }
   });
 

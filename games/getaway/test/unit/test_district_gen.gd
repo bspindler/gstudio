@@ -1,4 +1,5 @@
 extends GutTest
+# test.sh: real time (waits for the walking map, which is baked in real time)
 
 const FEATURE_KEYS: Array[String] = [
 	"garage", "narrow_alley", "tunnel", "crossing", "hideout", "dock_office", "swap_spots",

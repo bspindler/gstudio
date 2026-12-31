@@ -8,7 +8,7 @@ Getaway is a native game. It differs from the other games in this repo in three 
 - **It has no `index.html`.** The studio's web tools take a game folder with an `index.html` to be an HTML5 game and
   skip every other folder. So the Pages build, `npm run dev`, `npm run seed` and the per-game tests leave Getaway
   alone. The check is `isWebGame` in `packages/core/src/library/web-game.ts`.
-- **Hal skips it.** Hal has no scorer for Getaway, and discards any ticket for a game that isn't a web game.
+- **Hal polishes it at night.** It runs the tests, bot escapes, pictures and key presses in Godot (`scripts/hal/getaway.ts`), not a browser. See `docs/hal/OPERATIONS.md`.
 - **It does not use the studio SDK.** The game has no network code: no events, no purchases, no feedback calls.
 
 `game.yaml` carries `engine: godot` to mark it.
@@ -404,6 +404,9 @@ games/getaway/tools/test.sh -gunit_test_name=jolt  # tests whose name contains "
 ```
 
 A test file that fails to parse, or a run that matches no test, fails the run. GUT on its own would pass both.
+
+The full run steps game time as fast as the machine can, except in scripts marked `# test.sh: real time`: they wait
+for work done in real time (the walking map's bake).
 
 Tests that need fetched assets are reported as pending when `assets_cache/` is missing; everything else runs.
 

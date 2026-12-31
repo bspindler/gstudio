@@ -1,5 +1,7 @@
 // Hal release edits: version bump in three places, CHANGELOG entry, commit trailers. Pure string in, string out.
 
+import { isNativeGame } from './native.js';
+
 export type ChangeKind = 'fix' | 'tuning' | 'polish' | 'feature';
 export type BumpKind = 'patch' | 'minor';
 
@@ -39,7 +41,8 @@ export function runIdDate(run: string): Date | null {
 
 export interface ReleaseFiles {
   yaml: string;
-  html: string;
+  /** null for a native game (native.ts), which has no index.html. */
+  html: string | null;
   changelog: string;
 }
 export interface ReleaseInput {
@@ -59,6 +62,23 @@ export function topEntry(changelog: string): { version: string; date: string } |
   return m ? { version: m[1]!, date: m[2]! } : null;
 }
 
+/** index.html with its createStudio version set; a native game's stays null. Throws if a web game's page lacks the call. */
+function setHtmlVersion(html: string | null, slug: string, version: string): string | null {
+  if (html === null && isNativeGame(slug)) return null;
+  const re = htmlVersionRe(slug);
+  if (html === null || !re.test(html)) throw new Error(`release: index.html has no createStudio({ game: '${slug}', version: '...' })`);
+  return html.replace(re, (_m, a: string, b: string) => `${a}${version}${b}`);
+}
+/** The files a release edits, by repo path: index.html only for a web game. */
+export type ReleasePaths = { yaml: string; html: string | null; changelog: string };
+export function releasePathsFor(game: string): ReleasePaths {
+  const at = (f: string) => `games/${game}/${f}`;
+  return { yaml: at('game.yaml'), html: isNativeGame(game) ? null : at('index.html'), changelog: at('CHANGELOG.md') };
+}
+/** The release files that exist for this game, as [key, path]. */
+export const releaseEntries = (p: ReleasePaths): Array<['yaml' | 'html' | 'changelog', string]> =>
+  (['yaml', 'html', 'changelog'] as const).flatMap((k) => (p[k] === null ? [] : [[k, p[k]!] as ['yaml' | 'html' | 'changelog', string]]));
+
 /** Edits game.yaml, index.html and CHANGELOG.md. Throws if any file lacks the expected shape. */
 export function applyRelease(files: ReleaseFiles, r: ReleaseInput): ReleaseFiles {
   parseSemver(r.version);
@@ -70,9 +90,7 @@ export function applyRelease(files: ReleaseFiles, r: ReleaseInput): ReleaseFiles
   if (!yamlRe.test(files.yaml)) throw new Error('release: game.yaml has no version: line');
   const yaml = files.yaml.replace(yamlRe, () => `version: ${r.version}`);
 
-  const htmlRe = new RegExp(`(createStudio\\(\\{[^}]*game: '${escapeRe(r.slug)}', version: ')[^']+(')`);
-  if (!htmlRe.test(files.html)) throw new Error(`release: index.html has no createStudio({ game: '${r.slug}', version: '...' })`);
-  const html = files.html.replace(htmlRe, (_m, a: string, b: string) => `${a}${r.version}${b}`);
+  const html = setHtmlVersion(files.html, r.slug, r.version);
 
   const top = HEADING.exec(files.changelog);
   if (!top) throw new Error('release: CHANGELOG.md has no "## x.y.z (date)" heading');
@@ -92,9 +110,7 @@ export const yamlVersion = (yaml: string): string | null => yamlVersionRe.exec(y
 /** game.yaml and index.html set to `version` (the CHANGELOG untouched); throws if either lacks the expected shape. */
 function setVersion(files: ReleaseFiles, slug: string, version: string): ReleaseFiles {
   if (!yamlVersionRe.test(files.yaml)) throw new Error('release: game.yaml has no version: line');
-  const re = htmlVersionRe(slug);
-  if (!re.test(files.html)) throw new Error(`release: index.html has no createStudio({ game: '${slug}', version: '...' })`);
-  return { ...files, yaml: files.yaml.replace(yamlVersionRe, () => `version: ${version}`), html: files.html.replace(re, (_m, a: string, b: string) => `${a}${version}${b}`) };
+  return { ...files, yaml: files.yaml.replace(yamlVersionRe, () => `version: ${version}`), html: setHtmlVersion(files.html, slug, version) };
 }
 
 /**

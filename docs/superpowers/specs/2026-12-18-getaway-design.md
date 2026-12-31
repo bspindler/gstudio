@@ -219,7 +219,7 @@ The job can be replayed. Its outcome changes heat, reputation, the state of your
 
 ## After the slice: improvement loops
 
-The operator wants recurring loops that improve the game layer by layer. They are designed after the slice works, and each gets its own plan. Expected layers:
+The operator wants recurring loops that improve the game layer by layer. Since 2026-12-31 Hal polishes these layers a small change at a time each night (its brief: `scripts/hal/prompts/games/getaway.md`); anything bigger gets its own plan and a working session. Expected layers:
 
 - **Look:** replace stand-ins with real-looking cars, buildings and props; better lighting and weather.
 - **Feel:** driving handling, gunplay feedback, camera, sound.
@@ -245,7 +245,7 @@ The operator wants recurring loops that improve the game layer by layer. They ar
   - Before each checkpoint, Claude makes a short gameplay video of that stage, so the operator knows what he's looking at before he plays.
   - Between checkpoints, scripted bots and logged numbers stand in for play.
 - **Studio automation:**
-  - Hal skips Getaway for now. Studio tools must tolerate or skip a game folder that has no `index.html`.
+  - Hal skipped Getaway until 2026-12-31, when the operator asked for it in the nightly loop. Studio tools must tolerate or skip a game folder that has no `index.html`.
   - Getaway's improvement loops are designed after the slice works.
 
 ## Calls made after the builder check (Claude's, for the operator to check)

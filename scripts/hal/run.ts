@@ -39,7 +39,7 @@ import type { ControlCheck } from './controls.js';
 import {
   changedPaths, commitTree, ensureMainWorktree, extendTree, HAL_MAIN, mainWorktreeDir, pushHalMain, replayHalOnto, adoptHeld, dropHeld, listHeld, type Held, runGit, safeGit, type GitRunner,
 } from './git.js';
-import { loadPrompt, renderPrompt } from './prompts.js';
+import { gameBrief, loadPrompt, renderPrompt } from './prompts.js';
 import { assertNoRepoFilters, errMsg, extractJson, redactor, type Redactor } from './run-util.js';
 import { defaultAlive, defaultStartTime, lockLive } from './lock-live.js';
 import { killLiveGroups } from './sandbox.js';
@@ -1073,6 +1073,7 @@ function plannerVars(o: RunOptions, d: RunDeps, c: Common, p: PlanInputs): Recor
   const errors = Object.values(p.screens).flatMap((s) => [...s.errors.map((e) => `${s.game}: ${e}`), ...s.blockedRequests.map((u) => `${s.game}: blocked request ${u}`)]);
   return {
     games: o.games.join(', ') + (o.kinds.length ? ` (kinds in scope: ${o.kinds.join(', ')})` : ''),
+    gameBriefs: o.games.map(gameBrief).filter(Boolean).join('\n\n'),
     scores: '```json\n' + J(scoreView) + '\n```',
     ledger: p.ledger ? ledgerMarkdown(p.ledger, 20) : '(the ledger is unreadable)',
     screens: shots.length ? shots.map((s) => `- ${s}`).join('\n') : '(none)',

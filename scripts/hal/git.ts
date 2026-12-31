@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symli
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { bumpKind, parseTrailers, reRelease, stripRelease, yamlVersion, type Diff, type FileChange, type ReleaseFiles } from '@studio/core/hal';
+import { bumpKind, parseTrailers, releaseEntries, releasePathsFor, reRelease, stripRelease, yamlVersion, type Diff, type FileChange, type ReleaseFiles } from '@studio/core/hal';
 
 const exec = promisify(execFile);
 
@@ -581,7 +581,6 @@ export async function adoptHeld(repo: string, passId: string, deps: GitDeps = {}
   }
 }
 
-const releasePaths = (game: string) => ({ yaml: `games/${game}/game.yaml`, html: `games/${game}/index.html`, changelog: `games/${game}/CHANGELOG.md` });
 /**
  * adoptHeld's second try: the held commit with its release edits undone (release.ts stripRelease) merged onto `head`,
  * then released again at the next version after head's (the feature's own CHANGELOG section, Hal-Version updated).
@@ -590,10 +589,12 @@ const releasePaths = (game: string) => ({ yaml: `games/${game}/game.yaml`, html:
 async function rereleased(git: GitRunner, root: string, c: { base: string; head: string; held: string; message: string }): Promise<{ tree: string; version: string; message: string } | null> {
   const t = parseTrailers(c.message);
   if (!t || t.undo || !/^[a-z0-9-]+$/.test(t.game)) return null;
-  const paths = releasePaths(t.game);
+  const paths = releaseEntries(releasePathsFor(t.game));
   const read = async (rev: string): Promise<ReleaseFiles | null> => {
     try {
-      return { yaml: await blobText(root, rev, paths.yaml, { git }), html: await blobText(root, rev, paths.html, { git }), changelog: await blobText(root, rev, paths.changelog, { git }) };
+      const f: ReleaseFiles = { yaml: '', html: null, changelog: '' };
+      for (const [k, p] of paths) f[k] = await blobText(root, rev, p, { git });
+      return f;
     } catch { return null; }
   };
   const [heldFiles, baseFiles] = await Promise.all([read(c.held), read(c.base)]);
@@ -602,8 +603,8 @@ async function rereleased(git: GitRunner, root: string, c: { base: string; head:
   if (!stripped) return null;
   const withFiles = async (tree: string, f: ReleaseFiles) => {
     const entries = new Map<string, TreeEntry>();
-    for (const k of ['yaml', 'html', 'changelog'] as const) {
-      entries.set(paths[k], { mode: '100644', sha: (await git(['hash-object', '-w', '--no-filters', '--stdin'], root, { input: f[k] })).trim() });
+    for (const [k, p] of paths) {
+      entries.set(p, { mode: '100644', sha: (await git(['hash-object', '-w', '--no-filters', '--stdin'], root, { input: f[k]! })).trim() });
     }
     return writeTree(git, root, entries, tree, undefined);
   };

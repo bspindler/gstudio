@@ -1,4 +1,5 @@
 extends GutTest
+# test.sh: real time (waits for the walking map, which is baked in real time)
 ## Scenario tests for ambient traffic, pedestrians and the rail crossing, on a flat plane.
 ##
 ## Waits are counted in physics ticks of 1/60 s and the game clock is moved by hand, one tick at a time, so a

@@ -1,0 +1,6 @@
+# Getaway changelog
+
+Newest first. Each version matches `version` in `game.yaml`.
+
+## 0.1.0 (2026-12-31)
+- The Harbor at night: driving, guns, guards, police that hunt by sight and sound, traffic, and the hideout. The first job is not in yet.

@@ -12,6 +12,7 @@
 #   ./hal.sh logs [server]   follow the nightly log (or the report server's log)
 #   ./hal.sh restart-server  restart the report server (launchd), e.g. after a git pull changes Hal's code
 #   ./hal.sh report          print the latest report
+#   ./hal.sh play [HAL-xxx]  play Getaway as Hal left it, or with a held change, in a copy that leaves your save alone
 #   ./hal.sh install [--at HH:MM] [--times N] | uninstall   add or remove the launchd jobs (nightly run + report server)
 #   ./hal.sh <anything else> passed straight to `npm run hal -- ...` (tell, notes, undo, ship, drop, spend, serve, ...)
 set -euo pipefail
@@ -84,6 +85,24 @@ case "$cmd" in
     [ -n "$report" ] && [ -f "$report" ] || { echo "no report yet" >&2; exit 1; }
     cat "$report"
     ;;
-  help|-h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+  play)
+    # Getaway is a native game, so the report's Try button cannot open it. Plays from a throwaway copy with its own save.
+    pass=${1:-}
+    if [ -n "$pass" ]; then
+      [[ "$pass" =~ ^HAL-[0-9]+$ ]] || { echo "usage: ./hal.sh play [HAL-xxx]" >&2; exit 2; }
+      rev=refs/hal/held/$pass
+      git rev-parse -q --verify "$rev^{commit}" >/dev/null || { echo "$pass is not waiting for you (it was shipped or dropped)" >&2; exit 1; }
+    else rev=refs/hal/main; fi
+    git cat-file -e "$rev:games/getaway/project.godot" 2>/dev/null || { echo "$rev has no Getaway" >&2; exit 1; }
+    copy=$(mktemp -d "${TMPDIR:-/tmp}/getaway-play.XXXXXX")
+    trap 'rm -rf "$copy"' EXIT
+    git archive "$rev" games/getaway | tar -x -C "$copy"
+    for d in assets_cache .godot; do if [ -d "games/getaway/$d" ]; then cp -Rcp "games/getaway/$d" "$copy/games/getaway/$d"; fi; done
+    mkdir "$copy/home"
+    export GODOT_CACHE_DIR="${GODOT_CACHE_DIR:-$HOME/.cache/getaway-godot}" HOME="$copy/home" CFFIXED_USER_HOME="$copy/home"
+    "$copy/games/getaway/tools/import.sh"
+    "$copy/games/getaway/tools/godot.sh" --path "$copy/games/getaway"
+    ;;
+  help|-h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) hal "$cmd" "$@" ;;
 esac

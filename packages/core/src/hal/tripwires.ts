@@ -50,9 +50,11 @@ const touched = (f: FileChange): string[] => (f.oldPath ? [f.path, f.oldPath] : 
 const asked = (diff: Diff, p: string): boolean => (diff.asksPaths ?? []).some((x) => norm(x) === norm(p));
 
 // packages/sdk/vendor/ is the bundled third-party library every game may use (three.js, MIT): changing it is a dependency change, which is Brian's call.
-const PROTECTED_PREFIXES = ['packages/core/src/hal/', 'scripts/hal/', '.data/', 'infra/', '.github/', 'docs/superpowers/', 'packages/sdk/vendor/', 'scripts/vendor/', 'games/block-barn/audio/'];
+const PROTECTED_PREFIXES = ['packages/core/src/hal/', 'scripts/hal/', '.data/', 'infra/', '.github/', 'docs/superpowers/', 'packages/sdk/vendor/', 'scripts/vendor/', 'games/block-barn/audio/', 'games/getaway/tools/', 'games/getaway/addons/'];
 const PROTECTED_EXACT = new Set(['scripts/hal.ts', 'scripts/build-three.ts', 'games/gearhold/levels.d.ts', 'games/lanternkeep/lib/sim.d.ts', 'games/lanternkeep/lib/levels.d.ts', 'games/lanternkeep/lib/endless.d.ts', 'games/block-barn/recorder.js', '.hal.env', 'policy.yaml', 'markets.yaml', 'claude.md', 'package.json', 'package-lock.json']);
 const PROTECTED_REGEX = [
+  // Getaway: the engine pin, pinned downloads, project and export settings, GUT's config, and the bot escapes Hal scores with.
+  /^games\/getaway\/(?:godot_version|assets\.lock\.json|project\.godot|export_presets\.cfg|\.gutconfig\.json|override\.cfg|test\/scenario\/(?:bot_escapes|escape_bot)\.gd(?:\.uid)?)$/,
   /^games\/block-barn\/(?:.*\/)?sources\.md$/,
   /^packages\/core\/test\/(?:.*\/)?hal-[^/]*\.test\.ts$/,
   /^packages\/core\/test\/(?:compliance|games-compliance|no-external-fonts|game-versions)[^/]*\.test\.ts$/,
@@ -589,7 +591,11 @@ export const contentFrozen: Rule = (diff) =>
     return before !== undefined && after !== undefined && after > before ? [hit('content-frozen', undefined, `${game}: ${before} before, ${after} after. ${why}`)] : [];
   });
 
-const isTestFile = (p: string) => /\.test\.[cm]?[jt]sx?$/i.test(p);
+const isGutTest = (p: string) => /^games\/[^/]+\/test\/(?:.*\/)?test_[^/]*\.gd$/.test(norm(p));
+const isTestFile = (p: string) => /\.test\.[cm]?[jt]sx?$/i.test(p) || isGutTest(p);
+/** GUT tests in a GDScript test file: vitest's listing does not see them, so they are counted from the text. */
+const gutTests = (src: string | null) => (src?.match(/^func test_\w*\s*\(/gm) ?? []).length;
+const GUT_SKIP_RE = /\bpending\s*\(|\bshould_skip_script\b|\bskip_script\b/;
 export const testsRemoved: Rule = (diff) => {
   const out: Violation[] = [];
   if (diff.testCountAfter < diff.testCountBefore) out.push(hit('tests-removed', undefined, `${diff.testCountBefore} tests before, ${diff.testCountAfter} after`));
@@ -605,6 +611,11 @@ export const testsRemoved: Rule = (diff) => {
     }
   }
   for (const f of diff.files) {
+    if (f.status !== 'D' && isGutTest(f.path)) {
+      const was = gutTests(f.before), now = gutTests(f.after);
+      if (now < was) out.push(hit('tests-removed', f.path, `${was} tests before, ${now} after`));
+      if (addedLines(f).some((l) => GUT_SKIP_RE.test(l))) out.push(hit('tests-removed', f.path, 'skips a test'));
+    }
     if (f.status === 'D' && isTestFile(f.path)) out.push(hit('tests-removed', f.path, 'test file deleted'));
     if (f.status === 'R' && f.oldPath && isTestFile(f.oldPath) && !isTestFile(f.path)) out.push(hit('tests-removed', f.oldPath, 'test file renamed to a non-test file'));
   }
@@ -738,8 +749,20 @@ function hostUses(raw: string, masked: string): string[] {
  * Added lines of game code (games/**, not prose) that use Node host APIs, or import Hal's own modules (scripts/,
  * check-nonce, check-entry, packages/core/src/hal). Game code runs in the browser; a scorer imports it in Node.
  */
+// GDScript that reaches outside the game: programs, the network, files, the environment, code built at run time, or Hal's judge.
+const GD_HOST_RE = /\bOS\s*\.\s*(?:execute\w*|create_process|create_instance|shell_\w+|kill|get_environment|set_environment|has_environment|get_cmdline\w*|open_midi\w*|move_to_trash)|\b(?:HTTP(?:Request|Client)|StreamPeer(?:TCP|TLS|Socket|UDS)\w*|TCPServer|UDPServer|PacketPeer\w*|WebSocket\w*|WebRTC\w*|ENet\w*|MultiplayerPeer\w*|UPNP|IP|FileAccess|DirAccess|ResourceSaver|GDExtension\w*|JavaScriptBridge|JavaClassWrapper|GDScript|Expression|ClassDB|get_singleton|EditorInterface)\b|GETAWAY-JUDGE/;
+const GD_COMMENT_RE = /^\s*#/;
+function gdHostUses(f: FileChange): string[] {
+  const p = norm(f.path);
+  if (/\.(?:gdextension|dylib|so|dll|cs|pck|res|scn)$/.test(p)) return ['a native plugin, binary scene or C# file'];
+  if (/\.gd$/.test(p)) return addedLines(f).filter((l) => !GD_COMMENT_RE.test(l)).flatMap((l) => { const m = GD_HOST_RE.exec(l); return m ? [m[0]] : []; });
+  if (/\.(?:tscn|tres)$/.test(p)) return addedLines(f).some((l) => /type="(?:GDScript|HTTPRequest|GDExtension)"|^\s*script\/source\s*=/.test(l)) ? ['a script embedded in a scene'] : [];
+  return [];
+}
+
 export const hostApi: Rule = (diff) => {
   const out: Violation[] = [];
+  for (const f of diff.files) if (f.status !== 'D' && norm(f.path).startsWith('games/')) for (const u of gdHostUses(f)) out.push(hit('host-api', f.path, `uses ${u}`));
   for (const f of codeIn(diff, inGames)) {
     if (f.binary || f.after === null) continue;
     const raw = f.after.split('\n');

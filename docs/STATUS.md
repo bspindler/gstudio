@@ -21,6 +21,8 @@ Phase 1 is split into three plans: 1a, 1b and 1c.
 
 **Block Barn (added 2026-11-13).** A toddler A-to-Z animal-blocks game, child-directed (`childDirected: true`: no events, no ingest, no prompts), on the shelf, and Hal scores it with five measures (responsive, noDeadEnds, bigTargets, alphabet, calm). Open: a real-iPhone check that speech and sound effects unlock on first tap; Brian's recordings (`docs/block-barn-recording.md`); in-game recording needs HTTPS hosting (a microphone is only offered on a secure page).
 
+**Getaway (added 2026-12-31).** A native Godot crime game, mature 17+, merged to `main` before its first slice is finished so Hal can polish it nightly. Not on the shelf or the test-build site (they list web games only). Still to do in working sessions: the Dock Office job, checkpoint 2 (the hunt video) and checkpoint 3 (`docs/superpowers/plans/2026-12-18-getaway-slice.md`). Known: the police are too hard to lose; 4 of 32 bot escapes got away, none through the tunnel.
+
 ## Picking back up
 
 1. **Decide where 1c runs.** Should Plan 1c deploy to Azure, or stay local until the startup credits land? My default: build the console and portal locally first (SQLite and filesystem adapters), then add the Azure adapters and deploy once the subscription exists.
