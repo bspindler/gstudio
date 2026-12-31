@@ -25,7 +25,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  applyRelease, ASKS_FILE, ASKS_MAX_BYTES, bumpedTonight, checkAsksChanges, checkAsksPatchText, checkTripwires, testPrefixesFor, compareScores, formatTrailers, halReleasedTonight, nightOf, planVersion, TRIPWIRE_RULES,
+  applyRelease, ASKS_FILE, ASKS_MAX_BYTES, checkAsksChanges, checkAsksPatchText, checkTripwires, testPrefixesFor, compareScores, formatTrailers, nightOf, planVersion, TRIPWIRE_RULES,
   type Billing, type Diff, type FileChange, type ScoreReport, type Ticket,
 } from '@studio/core/hal';
 import { secretReadPaths } from './env.js';
@@ -265,16 +265,6 @@ const newNonce = () => randomBytes(16).toString('hex');
 const readGitPtr = (dir: string): string => { try { return readFileSync(join(dir, '.git'), 'utf8'); } catch (e) { return `\0unreadable ${(e as NodeJS.ErrnoException).code ?? ''}`; } };
 function scriptsOf(packageJson: string): Record<string, string> {
   try { return (JSON.parse(packageJson) as { scripts?: Record<string, string> }).scripts ?? {}; } catch { return {}; }
-}
-
-/** Messages and committer dates of the newest 500 commits at `rev` (for R20's "Hal released this tonight" test). */
-export async function halCommits(repo: string, rev: string, git: GitRunner = runGit): Promise<Array<{ message: string; date: Date | null }>> {
-  const out = await git(['log', '-n', '500', '--format=%cI%x00%B%x1e', rev], repo);
-  return out.split('\x1e').map((rec) => rec.replace(/^\s+/, '')).filter((rec) => rec.includes('\0')).map((rec) => {
-    const i = rec.indexOf('\0');
-    const d = new Date(rec.slice(0, i).trim());
-    return { message: rec.slice(i + 1), date: Number.isFinite(d.getTime()) ? d : null };
-  });
 }
 
 /** Runs one ticket through the whole pipeline. Never throws: every failure is a `discarded` result. */
@@ -537,11 +527,8 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
         for (const k of ['yaml', 'html', 'changelog'] as const) cur[k] = await blobText(wt.dir, tc, files[k], { git });
         const current = /^version:[ \t]*(\S+)[ \t]*$/m.exec(cur.yaml)?.[1];
         if (!current) throw new Error('game.yaml has no version');
-        // R20: share tonight's version only with Hal's own release of it tonight (trailers on refs/hal/main), never with
-        // a version Brian released himself tonight, even though its CHANGELOG heading is dated tonight.
-        const shared = halReleasedTonight(await halCommits(ctx.repo, wt.base, git), game, current, night, tz) ? bumpedTonight(cur.changelog, night) : null;
-        const version = planVersion({ current, kind: ticket.kind, alreadyBumpedTonight: shared });
-        next = applyRelease(cur, { slug: game, version, night, entry: { kind: ticket.kind, text: parsed.changelog }, shareTonight: shared !== null });
+        const version = planVersion({ current, kind: ticket.kind });
+        next = applyRelease(cur, { slug: game, version, night, entry: { kind: ticket.kind, text: parsed.changelog } });
         res.version = version;
       } catch (e) { return discard(`release failed: ${msg(e)}`); }
       for (const k of ['yaml', 'html', 'changelog'] as const) await writeFile(join(wt.dir, files[k]), next[k]);
