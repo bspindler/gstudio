@@ -7,7 +7,7 @@
 //     Without them the game's plain stand-ins are drawn and the tests that need them are pending.
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,6 +119,16 @@ export const isBusyWarning = (failures: string[]): boolean => failures.length > 
 
 const gut = (script: string) => ['--headless', '-s', 'addons/gut/gut_cmdln.gd', `-gtest=res://test/${script}`, '-gexit', '-gdisable_colors'];
 
+/**
+ * Runs `fn` with Godot held to two worker threads. It starts one for every core otherwise, and eight Godots at once then
+ * swamp the Mac and starve each other's physics. Lifted again for pictures and frame times, which run alone.
+ */
+async function sideBySide<T>(p: Project, fn: () => Promise<T>): Promise<T> {
+  const f = join(p.dir, 'override.cfg');
+  writeFileSync(f, '[threading]\n\nworker_pool/max_threads=2\n');
+  try { return await fn(); } finally { rmSync(f, { force: true }); }
+}
+
 async function tests(p: Project): Promise<GetawayRun['tests']> {
   const scripts = testScripts(p.dir);
   const one = async (s: string) => readGut(s, await p.godot([...(REAL_TIME.test(readFileSync(join(p.dir, 'test', s), 'utf8')) ? [] : ['--fixed-fps', '60']), ...gut(s)]));
@@ -165,13 +175,13 @@ async function judge<T>(p: Project, op: string, o: { out?: string; fixed?: boole
 
 /** Tests, then escapes, then frame times: one after another, so a busy Mac never skews the frame times. */
 export const runGetaway = (tree: string): Promise<GetawayRun> => withProject(tree, async (p) => {
-  const t = await tests(p);
+  const t = await sideBySide(p, () => tests(p));
   if (t.failures.length) return { tests: t, escapes: ROUTES.map((route) => ({ route, seed: 0, startHeat: 0, secondsToLose: null, caught: false })), frames: { meanMs: 1000, p99Ms: 1000 } };
-  const e = await escapes(p);
+  const e = await sideBySide(p, () => escapes(p));
   return { tests: t, escapes: e, frames: (await judge<GetawayRun['frames']>(p, 'frames', { fixed: false })).answer };
 });
 
-export const getawayTests = (tree: string): Promise<GetawayRun['tests']> => withProject(tree, tests);
+export const getawayTests = (tree: string): Promise<GetawayRun['tests']> => withProject(tree, (p) => sideBySide(p, () => tests(p)));
 
 export const getawayScreens = (tree: string, outDir: string): Promise<ScreensResult> => withProject(tree, async (p) => {
   const dir = join(outDir, GAME);

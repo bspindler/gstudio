@@ -1,6 +1,7 @@
 // Getaway in Hal's loop: a native Godot game (no index.html), so its release, tripwires and score differ from the web games'.
 import { describe, expect, it } from 'vitest';
 import { getawayScorer, scoreGetaway, type GetawayRun } from '../src/hal/getaway-score.js';
+import { compareScores } from '../src/hal/gate.js';
 import { isNativeGame, NATIVE_GAMES } from '../src/hal/native.js';
 import { applyRelease, reRelease, stripRelease, undoEntry, type ReleaseFiles } from '../src/hal/release.js';
 import { checkTripwires, isProtectedPath, type Diff, type FileChange } from '../src/hal/tripwires.js';
@@ -87,9 +88,15 @@ describe('scoreGetaway', () => {
     expect(Object.keys(r.noise!)).toContain('coldEscapes');
   });
   it('scores police nobody can lose, and police everybody loses, below 100', () => {
-    expect(scoreGetaway(run(0, 0)).measures).toMatchObject({ coldEscapes: 0, hotEscapes: 0 });
+    expect(scoreGetaway(run(0, 0)).measures).toMatchObject({ coldEscapes: 0, hotEscapes: 40 });
     expect(scoreGetaway(run(4, 4)).measures.coldEscapes).toBeLessThan(100);
     expect(scoreGetaway(run(4, 4)).measures.hotEscapes).toBe(0);
+  });
+  it('luck alone (one hot escape, then none) stays inside the noise the gate allows for', () => {
+    const lucky = run(3, 0), none = scoreGetaway(run(3, 0));
+    for (const e of lucky.escapes.filter((x) => x.startHeat > 0).slice(0, 1)) Object.assign(e, { secondsToLose: 80, caught: false });
+    const r = compareScores(scoreGetaway(lucky), none, { mode: 'polish' });
+    expect(r.reasons).toEqual([]);
   });
   it('one route that always works does not make up for one that never does', () => {
     const r = run(3, 1);

@@ -29,10 +29,10 @@ const round2 = (x: number): number => Math.round(x * 100) / 100;
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const away = (e: GetawayEscape): boolean => e.secondsToLose !== null && !e.caught;
 const rate = (es: GetawayEscape[]): number => mean(es.map((e) => (away(e) ? 1 : 0)));
-/** 100 inside the band, falling to 0 at "never" below it; above it, down in proportion to 0 at the far end plus one band edge. */
-function band(x: number, [lo, hi]: readonly [number, number], floorAtOne: number): number {
-  if (x < lo) return (100 * x) / lo;
-  if (x > hi) return floorAtOne + (100 - floorAtOne) * ((1 - x) / (1 - hi));
+/** 100 inside the band, falling evenly to `atNever` when nobody gets away and to `atAlways` when everybody does. */
+function band(x: number, [lo, hi]: readonly [number, number], atNever: number, atAlways: number): number {
+  if (x < lo) return atNever + ((100 - atNever) * x) / lo;
+  if (x > hi) return atAlways + (100 - atAlways) * ((1 - x) / (1 - hi));
   return 100;
 }
 
@@ -45,31 +45,29 @@ export function scoreGetaway(run: GetawayRun): ScoreReport<GetawayRouteStats> {
   const routes = [...new Set(run.escapes.map((e) => e.route))];
   const isHot = (e: GetawayEscape) => e.startHeat > 0;
   const smooth = round2(100 * Math.min(1, GETAWAY_FRAMES.meanMs / run.frames.meanMs, GETAWAY_FRAMES.p99Ms / run.frames.p99Ms));
-  // Cold and hot runs are lists by seed, each entry holding that seed's run of every route: what the noise resamples.
-  const bySeed = (hot: boolean) => {
-    const es = run.escapes.filter((e) => isHot(e) === hot);
-    return [...new Set(es.map((e) => e.seed))].sort((a, b) => a - b).map((s) => es.filter((e) => e.seed === s));
-  };
-  const cold = bySeed(false), hot = bySeed(true);
+  // The noise resamples single escapes: the bot, the traffic and the police differ in each, whatever the seed.
+  const cold = run.escapes.filter((e) => !isHot(e)), hot = run.escapes.filter(isHot);
   const measure = (idx: number[]): { measures: Measures; fitness: number } => {
-    const pick = (list: GetawayEscape[][]) => idx.flatMap((i) => list[i] ?? []);
+    const pick = (list: GetawayEscape[]) => idx.flatMap((i) => list[i] ?? []);
     const c = pick(cold), h = pick(hot);
+    const drawn = routes.filter((r) => c.some((e) => e.route === r)); // a resample can miss a route
     const measures: Measures = {
-      // A route is always 'too easy' only mildly (a player who knows it should get away); a level 2 chase nobody loses is broken.
-      coldEscapes: round2(mean(routes.map((r) => band(rate(c.filter((e) => e.route === r)), GETAWAY_BANDS.cold, 70)))),
-      hotEscapes: round2(band(rate(h), GETAWAY_BANDS.hot, 0)),
+      // A cold route that always works is only mildly too easy; a level 2 chase everybody loses is broken. One hot
+      // escape in 16 is luck, so none at all still scores 40: the drop stays inside the measure's own noise.
+      coldEscapes: round2(mean(drawn.map((r) => band(rate(c.filter((e) => e.route === r)), GETAWAY_BANDS.cold, 0, 70)))),
+      hotEscapes: round2(band(rate(h), GETAWAY_BANDS.hot, 40, 0)),
       smooth,
     };
     return { measures, fitness: round2(mean(Object.values(measures))) };
   };
-  const seeds = Math.max(cold.length, hot.length);
-  const { measures, fitness } = measure(Array.from({ length: seeds }, (_, i) => i));
+  const n = Math.max(cold.length, hot.length);
+  const { measures, fitness } = measure(Array.from({ length: n }, (_, i) => i));
   const levels = routes.flatMap((route) => ([false, true] as const).map((h): GetawayRouteStats => {
     const es = run.escapes.filter((e) => e.route === route && isHot(e) === h);
     const secs = es.filter(away).map((e) => e.secondsToLose!).sort((a, b) => a - b);
     return { route, heat: h ? 'hot' : 'cold', runs: es.length, away: secs.length, medianSecondsToLose: secs[Math.floor(secs.length / 2)] ?? null };
   }));
-  return { game: 'getaway', levels, measures, fitness, hardFailures, noise: { ...bootstrapNoise(seeds, measure), smooth: 0 } };
+  return { game: 'getaway', levels, measures, fitness, hardFailures, noise: { ...bootstrapNoise(n, measure), smooth: 0 } };
 }
 
 /** Injected, so core never starts Godot. */
