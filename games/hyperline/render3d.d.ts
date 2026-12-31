@@ -12,4 +12,5 @@ export const THEMES: { name: string; until: number; facade: string; win: string[
 export function themeAt(x: number): { name: string; until: number; facade: string; win: string[]; hMin: number; hMax: number; words: string[] };
 export const CITY: Record<'large' | 'medium' | 'small', () => Promise<{ default: import('../../scripts/vendor/glb.js').RigData }>>;
 export const CITY_LOT: number;
+export function glowSurfaces(r: { x: number; y: number }, objs: { t: string; x: number; w?: number }[]): { floor: number; ceil: number };
 export const QUALITY: { street: number; bloom: number }[];

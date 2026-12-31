@@ -156,6 +156,9 @@ answers in the thread. It does not answer right away. A thread stays until you c
 
 The next run's planner and director also read your votes and comments.
 
+**Versions.** Every change Hal merges gets its own version number and CHANGELOG heading, several a night included: a
+feature bumps the minor number, a fix, tuning or polish the patch.
+
 **New features wait for you.** Fixes, tuning and polish ship on their own. A new feature passes the same checks
 but stays off `main`, under "Waiting for your OK" at the top of the report. **▶ Try it** opens the game as that
 feature built it, in a new tab. **👍 Ship it** puts it on `main`, runs ci:local and pushes. **👎 Drop it** throws it

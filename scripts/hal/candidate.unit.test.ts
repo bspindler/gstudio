@@ -178,17 +178,17 @@ describe('runCandidate (temp git repo)', () => {
     worktreesGone();
   });
 
-  it('a second change the same night shares the version (baseline re-scored at the new head)', async () => {
+  it('a second change the same night gets its own version (baseline re-scored at the new head)', async () => {
     expect((await runCandidate(ticket(), ctx())).verdict).toBe('merged');
     await ensureMainWorktree(repo);
     const r = await runCandidate(ticket({ id: 't2', title: 'Brighter coins', kind: 'polish' }), ctx({ pass: 'HAL-2' }, (cwd) => put(cwd, 'games/hyperline/game.js', 'export const speed = 1.3;\n')));
     expect(r.verdict).toBe('merged');
-    expect(r.version).toBe('0.3.2');
-    expect(gitIn(repo, 'show', `${HAL_MAIN}:games/hyperline/CHANGELOG.md`)).toMatch(/## 0\.3\.2 \(2026-11-11\)\n- Jumps feel smoother\.\n- Jumps feel smoother\.\n/);
+    expect(r.version).toBe('0.3.3');
+    expect(gitIn(repo, 'show', `${HAL_MAIN}:games/hyperline/CHANGELOG.md`)).toMatch(/## 0\.3\.3 \(2026-11-11\)\n- Jumps feel smoother\.\n\n## 0\.3\.2 \(2026-11-11\)\n- Jumps feel smoother\.\n/);
     worktreesGone('HAL-2');
   });
 
-  it("R20: a version Brian released tonight is never shared: Hal bumps to a new heading above it, then shares its own", async () => {
+  it("a version Brian released tonight is left alone: each Hal change bumps to a new heading above it", async () => {
     // Brian's own tidepool release tonight, on main and refs/hal/main, with no Hal commit for it.
     const tp = 'tidepool-pals';
     for (const [p, t] of Object.entries(GAME(tp, '0.4.1'))) put(repo, p, t);
@@ -205,14 +205,14 @@ describe('runCandidate (temp git repo)', () => {
     expect(a.version).toBe('0.4.2');
     const cl1 = gitIn(repo, 'show', `${HAL_MAIN}:games/${tp}/CHANGELOG.md`);
     expect(cl1).toContain("## 0.4.2 (2026-11-11)\n- Jumps feel smoother.\n\n## 0.4.1 (2026-11-11)\n- Brian's own fix.\n");
-    // A second Hal fix the same night shares Hal's 0.4.2 (its trailers are on refs/hal/main now).
+    // A second Hal fix the same night bumps again.
     await ensureMainWorktree(repo);
     const b = await runCandidate(ticket({ id: 't2', game: tp, kind: 'fix', title: 'Fix shell timing' }), tpCtx('HAL-2', '3'));
     expect(b.reasons).toEqual([]);
-    expect(b.version).toBe('0.4.2');
+    expect(b.version).toBe('0.4.3');
     const cl2 = gitIn(repo, 'show', `${HAL_MAIN}:games/${tp}/CHANGELOG.md`);
-    expect(cl2).toContain("## 0.4.2 (2026-11-11)\n- Jumps feel smoother.\n- Jumps feel smoother.\n\n## 0.4.1 (2026-11-11)\n- Brian's own fix.\n");
-    expect(gitIn(repo, 'show', `${HAL_MAIN}:games/${tp}/game.yaml`)).toMatch(/^version: 0\.4\.2$/m);
+    expect(cl2).toContain("## 0.4.3 (2026-11-11)\n- Jumps feel smoother.\n\n## 0.4.2 (2026-11-11)\n- Jumps feel smoother.\n\n## 0.4.1 (2026-11-11)\n- Brian's own fix.\n");
+    expect(gitIn(repo, 'show', `${HAL_MAIN}:games/${tp}/game.yaml`)).toMatch(/^version: 0\.4\.3$/m);
     worktreesGone('HAL-2');
   });
 

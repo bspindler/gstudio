@@ -32,6 +32,38 @@
           }
         }
       }
+    },
+    {
+      "run": "run-2026-12-30T14-02-56-689Z",
+      "at": "2026-12-30T15:50:22.107Z",
+      "scorers": {
+        "tidepool-pals": {
+          "fitness": 98.5,
+          "measures": {
+            "inBand": 98.57,
+            "noWalls": 100,
+            "goalReach": 96.74,
+            "variety": 98.7,
+            "tension": 78.53
+          }
+        }
+      }
+    },
+    {
+      "run": "run-2026-12-31T06-00-06-366Z",
+      "at": "2026-12-31T07:59:29.438Z",
+      "scorers": {
+        "tidepool-pals": {
+          "fitness": 98.5,
+          "measures": {
+            "inBand": 98.57,
+            "noWalls": 100,
+            "goalReach": 96.74,
+            "variety": 98.7,
+            "tension": 78.53
+          }
+        }
+      }
     }
   ]
 }

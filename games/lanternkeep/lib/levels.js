@@ -332,7 +332,7 @@ export const LEVELS = [
     ],
   }),
   L('Mill Bridge', 'The road crosses one old stone bridge, then loops back and passes under it again. Plant near the bridge and both passes fall under your guard.', {
-    region: 'ember', towers: ALL, gold: 460, hpMul: 1.15, bridge: [4, 3], // bridge: the one tile the road passes twice
+    region: 'ember', towers: ALL, gold: 460, hpMul: 1.28, bridge: [4, 3], // bridge: the one tile the road passes twice
     paths: [[[-1, 3], [7, 3], [7, 1], [4, 1], [4, 5], [1, 5], [1, 8], [7, 8], [7, 11], [4, 11]]],
     waves: [
       [['moth', 18, 0.4], ['beetle', 4, 1.4, 3]],

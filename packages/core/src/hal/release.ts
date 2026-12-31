@@ -22,25 +22,10 @@ export interface PlanVersionInput {
   /** The game's version now (game.yaml). */
   current: string;
   kind: ChangeKind;
-  /**
-   * The bump level Hal itself already used tonight AT `current`, or null if Hal has not released this game at `current`
-   * tonight (ruling R20). The caller derives it from git: a commit on refs/hal/main tonight whose trailers are
-   * Hal-Game=<game> and Hal-Version=<current> (see halReleasedTonight); then bumpedTonight tells patch from minor.
-   * A CHANGELOG heading dated tonight is not enough: it may be Brian's own release.
-   */
-  alreadyBumpedTonight: BumpKind | null;
 }
 
-/**
- * Hal's releases on the same night share one version, except a feature after patch-only changes upgrades to the next
- * minor. Anything else (a new night, or a version Brian released himself tonight) bumps from `current`.
- */
+/** Every change Hal ships gets a version of its own (Brian, N-015): a feature bumps the minor number, the rest the patch. */
 export function planVersion(i: PlanVersionInput): string {
-  parseSemver(i.current);
-  if (i.alreadyBumpedTonight !== null) {
-    if (bumpKind(i.kind) === 'minor' && i.alreadyBumpedTonight !== 'minor') return bump(i.current, 'minor');
-    return i.current;
-  }
   return bump(i.current, bumpKind(i.kind));
 }
 
@@ -50,20 +35,6 @@ export function runIdDate(run: string): Date | null {
   if (!m) return null;
   const d = new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
   return Number.isFinite(d.getTime()) ? d : null;
-}
-
-/**
- * R20: whether refs/hal/main has a Hal commit tonight for `game` at `version`. `commits` are the messages and committer
- * dates of the commits to search (newest first; any order works). A commit counts when its trailers parse, name the
- * game and the version, and its Hal-Run or its commit date falls on `night` (nightOf).
- */
-export function halReleasedTonight(commits: Array<{ message: string; date: Date | null }>, game: string, version: string, night: string, tzOffsetMinutes: number): boolean {
-  return commits.some((c) => {
-    const t = parseTrailers(c.message);
-    if (!t || t.game !== game || t.version !== version) return false;
-    const ran = runIdDate(t.run);
-    return (ran !== null && nightOf(ran, tzOffsetMinutes) === night) || (c.date !== null && Number.isFinite(c.date.getTime()) && nightOf(c.date, tzOffsetMinutes) === night);
-  });
 }
 
 export interface ReleaseFiles {
@@ -76,12 +47,6 @@ export interface ReleaseInput {
   version: string;
   night: string;
   entry: { kind: ChangeKind; text: string };
-  /**
-   * Add the bullet under tonight's top heading (renaming it on a minor upgrade) instead of a new heading. Only for a
-   * version Hal shares with its own earlier release tonight (planVersion with alreadyBumpedTonight set); default false,
-   * so a heading Brian wrote tonight is never merged into.
-   */
-  shareTonight?: boolean;
 }
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
@@ -94,28 +59,8 @@ export function topEntry(changelog: string): { version: string; date: string } |
   return m ? { version: m[1]!, date: m[2]! } : null;
 }
 
-/**
- * What tonight's top entry bumped: compares its version with the previous heading. null if the top entry is not tonight's.
- * Only meaningful once halReleasedTonight says that top entry is Hal's own: it then tells patch from minor among Hal's
- * bumps tonight. A heading dated tonight alone may be Brian's release, which Hal never shares.
- */
-export function bumpedTonight(changelog: string, night: string): BumpKind | null {
-  const heads = [...changelog.matchAll(new RegExp(HEADING.source, 'gm'))];
-  const top = heads[0];
-  if (!top || top[2] !== night) return null;
-  const prev = heads[1];
-  if (!prev) return 'minor';
-  const [a, b] = parseSemver(top[1]!);
-  const [pa, pb] = parseSemver(prev[1]!);
-  return a !== pa || b !== pb ? 'minor' : 'patch';
-}
-
 /** Edits game.yaml, index.html and CHANGELOG.md. Throws if any file lacks the expected shape. */
 export function applyRelease(files: ReleaseFiles, r: ReleaseInput): ReleaseFiles {
-  return apply(files, r, r.shareTonight !== true);
-}
-
-function apply(files: ReleaseFiles, r: ReleaseInput, forceNewHeading: boolean): ReleaseFiles {
   parseSemver(r.version);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.night)) throw new Error(`release: bad night ${JSON.stringify(r.night)}`);
   const text = oneLine(r.entry.text).replace(/^-\s+/, '');
@@ -131,28 +76,10 @@ function apply(files: ReleaseFiles, r: ReleaseInput, forceNewHeading: boolean): 
 
   const top = HEADING.exec(files.changelog);
   if (!top) throw new Error('release: CHANGELOG.md has no "## x.y.z (date)" heading');
-  const bullet = `- ${text}`;
-  const idx = top.index;
-  const rest = files.changelog.slice(idx + top[0].length);
-  const nextRel = rest.search(/^## /m);
-  const sectionEnd = nextRel === -1 ? files.changelog.length : idx + top[0].length + nextRel;
-  let changelog: string;
-  if (!forceNewHeading && top[2] !== r.night) throw new Error(`release: no heading dated ${r.night} to share (top is ${top[1]} (${top[2]}))`);
-  if (!forceNewHeading) {
-    // Tonight already has an entry: add a bullet, and rename the heading if the version was upgraded.
-    const [ca, cb, cc] = parseSemver(top[1]!);
-    const [na, nb, nc] = parseSemver(r.version);
-    if (na * 1e12 + nb * 1e6 + nc < ca * 1e12 + cb * 1e6 + cc) throw new Error(`release: version ${r.version} is older than tonight's ${top[1]}`);
-    const head = `## ${r.version} (${r.night})`;
-    const section = files.changelog.slice(idx + top[0].length, sectionEnd).replace(/\s+$/, '');
-    const tail = files.changelog.slice(sectionEnd);
-    changelog = `${files.changelog.slice(0, idx)}${head}${section}\n${bullet}\n${tail ? `\n${tail}` : ''}`;
-  } else {
-    const [ca, cb, cc] = parseSemver(top[1]!);
-    const [na, nb, nc] = parseSemver(r.version);
-    if (na * 1e12 + nb * 1e6 + nc <= ca * 1e12 + cb * 1e6 + cc) throw new Error(`release: version ${r.version} is not newer than ${top[1]}`);
-    changelog = `${files.changelog.slice(0, idx)}## ${r.version} (${r.night})\n${bullet}\n\n${files.changelog.slice(idx)}`;
-  }
+  const [ca, cb, cc] = parseSemver(top[1]!);
+  const [na, nb, nc] = parseSemver(r.version);
+  if (na * 1e12 + nb * 1e6 + nc <= ca * 1e12 + cb * 1e6 + cc) throw new Error(`release: version ${r.version} is not newer than ${top[1]}`);
+  const changelog = `${files.changelog.slice(0, top.index)}## ${r.version} (${r.night})\n- ${text}\n\n${files.changelog.slice(top.index)}`;
   return { yaml, html, changelog };
 }
 
@@ -219,7 +146,7 @@ export interface UndoInput {
 export function undoEntry(files: ReleaseFiles, u: UndoInput): ReleaseFiles {
   const version = bump(u.current, 'patch');
   const text = `Undone: ${oneLine(u.title)} (${oneLine(u.pass)}): ${oneLine(u.reason)}`;
-  return apply(files, { slug: u.slug, version, night: u.night, entry: { kind: 'fix', text } }, true);
+  return applyRelease(files, { slug: u.slug, version, night: u.night, entry: { kind: 'fix', text } });
 }
 
 export interface HalTrailers {

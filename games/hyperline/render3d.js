@@ -46,6 +46,14 @@ export const THEMES = [
 ];
 export const themeAt = (x) => { const i = sectorAt(x); return THEMES.find((t) => i < t.until); };
 const TZ = 1.15, FLOOR_Y = -3.2;
+/**
+ * The heights the runner's glow fades out at: the floor track, following the runner down into a pit, and the ceiling
+ * track where a flip zone draws one over the runner (far above otherwise).
+ */
+export function glowSurfaces(r, objs) {
+  const roofed = objs.some((o) => o.t === 'flip' && o.x <= r.x + PS && o.x + o.w >= r.x);
+  return { floor: Math.min(0, r.y), ceil: roofed ? Math.max(CEIL_Y, r.y + PS) : 1e4 };
+}
 const SHAPE_MESH = { square: 'cube', hex: 'hex', diamond: 'octa' };
 const hash = (i, k) => { const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -310,6 +318,14 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
     const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
   const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.3, toneMapped: false }));
+  // the sprite reaches below the track, where the depth test would slice it in a hard line: fade it to nothing at the
+  // track (and the ceiling track) instead. The depth test stays on, so blocks in front still hide it.
+  const glowSurf = { floor: { value: 0 }, ceil: { value: 1e4 } };
+  glow.material.onBeforeCompile = (sh) => {
+    sh.uniforms.glowFloor = glowSurf.floor; sh.uniforms.glowCeil = glowSurf.ceil;
+    sh.vertexShader = 'varying float vGlowY;\n' + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n  vGlowY = (transpose(mat3(viewMatrix)) * (mvPosition.xyz - viewMatrix[3].xyz)).y;');
+    sh.fragmentShader = 'uniform float glowFloor; uniform float glowCeil; varying float vGlowY;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.a *= smoothstep(0.0, ${(PS * 0.5).toFixed(3)}, vGlowY - glowFloor) * smoothstep(0.0, ${(PS * 0.5).toFixed(3)}, glowCeil - vGlowY);`);
+  };
   world.add(glow);
   const shadow = new T.Mesh(new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, side: T.DoubleSide }));
   world.add(shadow);
@@ -698,7 +714,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
           const rise = o.f === undefined ? 1 : Math.max(0.02, Math.min(1, 1 - (o.f - r.x) / 1.6));
           if (rise < 1) box(o.x + 0.04, o.x + 0.76, 0, 0.04, -1, 1, HAZ, 0.35, 1);
           for (const zz of [-0.52, 0.52]) mesh('pyramid', [o.x + 0.4, o.inv ? o.y - 0.4 * rise : o.y + 0.4 * rise, zz], [0.76, 0.8 * rise, 0.92], [o.inv ? Math.PI : 0, 0, 0], mixHex(HAZ, '#12051F', 0.55), mixHex(HAZ, '#12051F', 0.85), 1, false, HAZ);
-          if (o.lee) segs(leeMark(o.x + 0.4), HAZ, 3.4, 0.8 + 0.2 * Math.sin(t * 9)); // a block in front hides it: mark it above the block line
+          if (o.lee) segs(leeMark(o.x + 0.4), HAZ, 3.4, 0.8 + 0.2 * Math.sin(t * 9), false); // a block in front hides it: mark it above the block line; not additive, or the strokes over cyan sum to white
           break;
         }
         case 'bar': {
@@ -798,6 +814,7 @@ function build(T, renderer, canvas, overlay, kit, opts = {}) {
       if (lt.length > 1) { const [ca] = skinColors(st.skin, t); ribbon(lt.map((q) => { const al = lightTrailAlpha(q.age); return { x: q.x, y: q.y, w: PS * 0.25 * (al / 0.7), c: ca, a: al }; })); }
       const [ca] = skinColors(st.skin, t);
       glow.material.color.set(ca); glow.position.set(...rpos); glow.scale.setScalar(PS * 2.6);
+      const surf = glowSurfaces(r, objs); glowSurf.floor.value = surf.floor; glowSurf.ceil.value = surf.ceil;
       const sy = r.flip ? CEIL_Y : 0;
       shadow.visible = Math.abs(r.y - (r.flip ? CEIL_Y - PS : 0)) < 3;
       shadow.position.set(rpos[0], sy + (r.flip ? -0.003 : 0.003), 0); shadow.scale.set(PS * 0.6, 1, PS * 0.35);
