@@ -12,3 +12,15 @@ Lanternkeep is a quiet moonlit garden under real threat. The first change restor
 Changes:
 - HAL-475 fix(lanternkeep): Bring night 23, Mill Bridge, into its win-rate band: **merged** (0.13.1)
 - HAL-477 polish(lanternkeep): Give night 1's glowing hint tile a soft moonlit edge instead of a flat block: **merged** (0.13.1)
+
+## Run run-2026-12-31T06-00-06-366Z
+
+**Merged: night 1's entry glow hides during waves (HAL-481, 0.13.1).** It still shows where creatures will come from before the wave, then gets out of their way. Not yet seen on screen.
+
+**Held: night 24, Hedge Row (HAL-484).** Two roads run side by side past a single column of garden. Plants there reach both roads, but there are few tiles, so you choose what earns a place. It wins 60% of simulated runs after tuning creature health only, and results for nights 1-23 are identical.
+
+Both keep the calm moonlit garden, where thoughtful planting beats speed.
+
+Changes:
+- HAL-481 fix(lanternkeep): Hide night 1's road-entry glow while a wave is running: **merged** (0.13.1)
+- HAL-484 feature(lanternkeep): New night 24, Hedge Row: two roads run side by side past one planting strip: **held** (0.14.0)
