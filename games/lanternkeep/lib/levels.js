@@ -345,4 +345,21 @@ export const LEVELS = [
       [['toad', 3, 3], ['wisp', 16, 0.4, 2], ['beetle', 14, 0.5, 4], ['mossback', 4, 1.5, 5]],
     ],
   }),
+  L('Hedge Row', 'Two roads run side by side past one narrow bed. Plants there reach both, but room is short, so choose what earns a place.', {
+    region: 'ember', towers: ALL, gold: 460, hpMul: 1.4,
+    paths: [
+      [[1, -1], [1, 2], [3, 2], [3, 8], [1, 8], [1, 10], [4, 10], [4, 11]],
+      [[7, -1], [7, 2], [5, 2], [5, 8], [7, 8], [7, 10], [4, 10], [4, 11]],
+    ],
+    waves: [
+      [['moth', 18, 0.4], ['beetle', 4, 1.4, 3]],
+      [['firefly', 28, 0.22], ['wisp', 8, 0.7, 2]],
+      [['beetle', 12, 0.75], ['mossback', 3, 2, 2]],
+      [['wisp', 16, 0.5], ['moth', 16, 0.35, 3]],
+      [['toad', 2, 5], ['firefly', 26, 0.2, 2]],
+      [['beetle', 14, 0.6], ['wisp', 12, 0.5, 3], ['mossback', 3, 1.8, 4]],
+      [['mothmother', 1, 1], ['moth', 30, 0.22, 2], ['beetle', 8, 0.8, 4]],
+      [['toad', 3, 3], ['wisp', 16, 0.4, 2], ['beetle', 14, 0.5, 4], ['mossback', 4, 1.5, 5]],
+    ],
+  }),
 ];

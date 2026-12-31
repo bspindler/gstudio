@@ -2,10 +2,11 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
-## 0.13.1 (2026-12-30)
+## 0.14.0 (2026-12-30)
 - Night 23, Mill Bridge, is tougher: creatures there have more health, so the lantern is under real threat.
 - Night 1's glowing planting hint is now a soft pool of moonlight with a gentle rounded edge instead of a flat block.
 - On night 1, the glow where creatures enter now fades out of the way once a wave starts, so you can see the first moths clearly.
+- New night 24, Hedge Row: two roads run side by side past one narrow planting strip, so choose carefully which plants get a place there.
 
 ## 0.13.0 (2026-12-27)
 - New night 23, Mill Bridge: the road passes one stone bridge twice, so plants near the crossing guard both passes.
