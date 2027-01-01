@@ -1,0 +1,19 @@
+{
+  "night": "2027-01-01",
+  "runs": [
+    {
+      "run": "run-2027-01-01T12-18-34-303Z",
+      "at": "2027-01-01T13:39:06.487Z",
+      "scorers": {
+        "getaway": {
+          "fitness": 75.83,
+          "measures": {
+            "coldEscapes": 87.5,
+            "hotEscapes": 40,
+            "smooth": 100
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# getaway, night of 2027-01-01
+
+## Run run-2027-01-01T12-18-34-303Z
+
+**What makes it itself:** a getaway driver in a wet, sodium-lit harbor, hunted by police who only know what they see or hear.
+
+**Did tonight keep that?** Yes, in what was built, though nothing has merged. Police in the running game (HAL-502) restore the missing hunt without changing how police behave. The opening brief (HAL-500) is terse and fits the tone. Daylight (HAL-501) is the one to watch: it adds variety, but rainy night stays the default so the game keeps its look.
+
+**Lost tonight:** the hideout lamp (HAL-498) and the stop lines (HAL-499), both blocked by failures in Hal's own tests. The lamp matters most, because it helps the start read as home.
+
+**Still unchecked:** the brief's placement, the day look and daytime frame time, and frame time with police and traffic together on High.
+
+**Next:** rebuild the lamp and stop lines, then work towards a first job that starts and ends at the hideout.
+
+Changes:
+- HAL-498 polish(getaway): Hang a warm lamp over the hideout door so the start reads as home: **discarded** (0.1.10) (implementer blocked: Hal's full npm test fails in Hal's own tests, which this change does not touch: run.unit.test.ts timed out and score-broker.unit.test.ts hit a JSON parse error on 'original'; both pass when run alone here, and the other three of the five reported failures were not shown in full.)
+- HAL-499 polish(getaway): Paint worn stop lines where streets meet the signalled junctions: **discarded** (0.1.10) (implementer blocked: Not caused by this change: Hal's own test scripts/hal/candidate.unit.test.ts ('a gitignored file the candidate relies on is pruned before the checks') timed out after 60000ms; it uses its own temp repo and is outside what I may edit. The getaway change is complete, so rerunning )
+- HAL-500 feature(getaway): Open a new game with a short brief that says who you are and where home is: **held** (0.2.0)
+- HAL-501 feature(getaway): Lying low at the hideout bed wakes you to a dry, sunlit Harbor: **held** (0.2.0)
+- HAL-502 feature(getaway): Put the existing police force on the streets of the running game: **held** (0.2.0)
