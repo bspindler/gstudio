@@ -10,6 +10,7 @@ import { createRouteGlow } from './routeglow.js';
 import { hintMotes } from './hintmotes.js';
 import { hintPulse, hintTexel } from './hinttile.js';
 import { entryGlow } from './roadentry.js';
+import { patchTileEdge, TILE_EDGE_STRENGTH } from './tileedge.js';
 import { creatureModel, glow, hash, lanternModel, mat, plantModel, rockGeometry, treeModel } from './models-three.js';
 
 const TAU = Math.PI * 2;
@@ -29,21 +30,21 @@ export const REGIONS = {
   moon: {
     skyTop: 0x05061a, skyHorizon: 0x2b1d4a, aurora: 0x6a2a9a, fog: 0x120d26, fogDensity: 0.035,
     hemiSky: 0x5a5aa8, hemiGround: 0x1a1426, hemi: 0.55, moon: 0xb8c4ff, moonI: 0.9, moonDir: [-0.45, 0.62, -0.65],
-    tileA: 0x2f5c46, tileB: 0x285440, path: 0xcfc8b4, pathGlow: 0x8070b0, bed: 0x1c1a24, rim: 0x3a3646,
+    tileA: 0x2f5c46, tileB: 0x285440, tileEdge: 0x6a8ac8, path: 0xcfc8b4, pathGlow: 0x8070b0, bed: 0x1c1a24, rim: 0x3a3646,
     terrainLow: 0x1c3328, terrainHigh: 0x2c3a3c, grass: [0x3f7a54, 0x4f9060, 0x2f6a4a], flowers: [0xc8b0ff, 0xfff0c8, 0x90e0ff],
     motes: 0xb8ff90, trees: 'moon', env: 0.22,
   },
   frost: {
     skyTop: 0x03091a, skyHorizon: 0x1e3a5a, aurora: 0x20c8a0, fog: 0x101e30, fogDensity: 0.035,
     hemiSky: 0x7a9ad8, hemiGround: 0x1a2232, hemi: 0.6, moon: 0xc8e4ff, moonI: 0.95, moonDir: [0.45, 0.6, -0.65],
-    tileA: 0x8ea4b8, tileB: 0x7d95ab, path: 0xb8d8f4, pathGlow: 0x5090d0, bed: 0x162030, rim: 0x46566a,
+    tileA: 0x8ea4b8, tileB: 0x7d95ab, tileEdge: 0x9ac4ee, path: 0xb8d8f4, pathGlow: 0x5090d0, bed: 0x162030, rim: 0x46566a,
     terrainLow: 0x8ea0b4, terrainHigh: 0xc4d2e2, grass: [0x9ab8c8, 0xb8d0dc, 0x7a9cb0], flowers: [0xbfeaff, 0xffffff, 0x9ad0ff],
     motes: 0xe8f4ff, trees: 'frost', env: 0.3,
   },
   ember: {
     skyTop: 0x0c030a, skyHorizon: 0x5a1a14, aurora: 0xc04010, fog: 0x1e0a0c, fogDensity: 0.04,
     hemiSky: 0x9a5a5a, hemiGround: 0x2a1210, hemi: 0.55, moon: 0xffc0a0, moonI: 0.85, moonDir: [0.2, 0.55, -0.8],
-    tileA: 0x5a4a2a, tileB: 0x604428, path: 0xe0a880, pathGlow: 0xc04a20, bed: 0x22100e, rim: 0x4a2c26,
+    tileA: 0x5a4a2a, tileB: 0x604428, tileEdge: 0x8a7ca8, path: 0xe0a880, pathGlow: 0xc04a20, bed: 0x22100e, rim: 0x4a2c26,
     terrainLow: 0x2e1c14, terrainHigh: 0x3c2a22, grass: [0x8a7038, 0x9a6a30, 0x6a5a2a], flowers: [0xff9a50, 0xffd080, 0xff6040],
     motes: 0xff8a3a, trees: 'ember', env: 0.22,
   },
@@ -287,7 +288,10 @@ export function createRendererThree(canvas, overlay, opts = {}) {
     const tileGeo = new THREE.RoundedBoxGeometry(0.94, 0.36, 0.94, 3, 0.07);
     const free = [];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (!blocked.has(`${c},${r}`)) free.push([c, r]);
-    const tiles = new THREE.InstancedMesh(tileGeo, new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, map: TEX.moss, bumpMap: TEX.mossBump, bumpScale: 1.2 }), free.length);
+    const tileMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, map: TEX.moss, bumpMap: TEX.mossBump, bumpScale: 1.2 });
+    const tileEdge = col(R.tileEdge).multiplyScalar(TILE_EDGE_STRENGTH);
+    tileMat.onBeforeCompile = (shader) => patchTileEdge(shader, tileEdge);
+    const tiles = new THREE.InstancedMesh(tileGeo, tileMat, free.length);
     free.forEach(([c, r], i) => {
       T.position.set(c + 0.5, -0.18 + hash(c, r) * 0.035, r + 0.5); T.rotation.set(0, (hash(r, c) - 0.5) * 0.04, 0); T.scale.set(1, 1, 1); T.updateMatrix();
       tiles.setMatrixAt(i, T.matrix);

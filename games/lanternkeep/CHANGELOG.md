@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.14.2 (2026-12-31)
+- Planting squares now have a faint moonlit edge, so it is easier to see where your plants can go.
+
 ## 0.14.1 (2026-12-31)
 - The first night's moths now have soft moonlit lavender wings, so you can see them against the dark road.
 
