@@ -312,6 +312,7 @@ func _on_weapon_fired(weapon: WeakRef, muzzle: Variant) -> void:
 
 func _on_player_car_spawned(car: Car) -> void:
 	dress_car(car, true)
+	audio.watch_car(car)
 	# The garage keeps the car's damage: crashes add to the record it repairs and saves.
 	var kept := hideout.garage.damage_of(Garage.START_CARS[0])
 	if kept != null:
@@ -361,6 +362,9 @@ func _hear_the_players_guns() -> void:
 # The engine of the car the player is driving runs; the one they have left stops.
 func _on_player_mode_changed(mode: PlayerState.Mode) -> void:
 	var driven: Car = player.state.car if mode == PlayerState.Mode.DRIVING else null
+	# Whatever car the player takes, its crashes are heard.
+	if is_instance_valid(driven):
+		audio.watch_car(driven)
 	if is_instance_valid(driven) and not _engines.has(driven.get_instance_id()):
 		_engines[driven.get_instance_id()] = audio.attach_car(driven)
 	_forget_freed_engines()

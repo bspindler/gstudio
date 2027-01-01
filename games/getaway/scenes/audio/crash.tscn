@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[node name="Crash" type="AudioStreamPlayer3D"]
+unit_size = 20.0
+max_db = 3.0
+max_distance = 250.0
+bus = &"SFX"

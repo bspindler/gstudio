@@ -567,3 +567,59 @@ func test_attached_engine_follows_its_car():
 	engine.follow(1.0)
 	assert_true(car.damage.stalled())
 	assert_false(engine.get_node("Rev").playing, "a stalled engine is silent")
+
+
+# --- crashes ---
+
+
+func _parked_car() -> Car:
+	var car: Car = load("res://scenes/car_saloon.tscn").instantiate()
+	car.freeze = true
+	world_root.add_child(car)
+	return car
+
+
+## Crashes the car at this speed change and returns what was heard, clearing the voice away.
+func _crash(car: Car, speed_change: float) -> Dictionary:
+	car.crashed.emit(car.spec.mass * speed_change, null)
+	var voices := audio.voices()
+	assert_eq(voices.size(), 1, "one crash, one voice")
+	if voices.is_empty():
+		return {"db": 0.0, "pitch": 0.0, "at": Vector3.ZERO}
+	var heard := {"db": voices[0].volume_db, "pitch": voices[0].pitch_scale, "at": voices[0].global_position}
+	voices[0].free()
+	return heard
+
+
+func test_a_harder_crash_is_louder_and_deeper_up_to_a_cap():
+	var car := _parked_car()
+	audio.watch_car(car)
+	var soft := _crash(car, Car.CRASH_MIN_SPEED_CHANGE)
+	var hard := _crash(car, 8.0)
+	var full := _crash(car, Audio.CRASH_HEAVY_SPEED_CHANGE)
+	var over := _crash(car, Audio.CRASH_HEAVY_SPEED_CHANGE * 4.0)
+	assert_gt(hard["db"], soft["db"] + 6.0, "louder")
+	assert_lt(hard["pitch"], soft["pitch"], "deeper")
+	assert_almost_eq(over["db"], full["db"], 0.001, "and no louder than a heavy hit")
+
+
+func test_watching_a_car_twice_does_not_double_the_thud():
+	var car := _parked_car()
+	audio.watch_car(car)
+	audio.watch_car(car)
+	_crash(car, 5.0)
+
+
+func test_the_thud_is_at_the_side_that_was_hit():
+	var car := _parked_car()
+	audio.watch_car(car)
+	car.last_crash_from = Vector3.FORWARD * 500.0
+	var heard := _crash(car, 5.0)
+	var nose := car.to_global(Vector3(0.0, car.spec.height * 0.5, -car.spec.length * 0.5))
+	assert_almost_eq(heard["at"], nose, Vector3.ONE * 0.01)
+
+
+func test_the_thud_is_made_in_code():
+	var thud := audio.stream(Audio.CRASH_SOUND) as AudioStreamWAV
+	assert_not_null(thud)
+	assert_between(thud.get_length(), 0.2, 0.6, "short")

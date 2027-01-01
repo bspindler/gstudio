@@ -8,6 +8,7 @@ extends Node3D
 ##
 ##     audio.watch_weapon(weapon, muzzle_node)   # the gun's shot, or the suppressed shot, at the muzzle
 ##     audio.watch_throwable(throwable)          # the bang where it goes off
+##     audio.watch_car(car)                      # a thud of metal at each crash, harder for a harder hit
 ##     audio.watch_dispatcher(dispatcher)        # sirens while the police respond, and a radio call at each change
 ##
 ## Sounds that ride on something are fixed to it once, and go when it goes:
@@ -37,7 +38,22 @@ const SCENES := {
 	&"engine": "res://scenes/audio/engine.tscn",
 	&"rain": "res://scenes/audio/rain.tscn",
 	&"radio": "res://scenes/audio/radio.tscn",
+	&"crash": "res://scenes/audio/crash.tscn",
 }
+
+## The crash thud: not a file, so not in SOUNDS. stream() makes it in code.
+const CRASH_SOUND := &"crash"
+## The speed change in one hit, in m/s, at which a crash is at its loudest and deepest. The faintest is a hit of
+## Car.CRASH_MIN_SPEED_CHANGE.
+const CRASH_HEAVY_SPEED_CHANGE := 12.0
+const CRASH_FAINT_DB := -22.0
+const CRASH_FULL_DB := 2.0
+const CRASH_FAINT_PITCH := 1.25
+const CRASH_FULL_PITCH := 0.8
+const _CRASH_HZ := 22050
+const _CRASH_SECONDS := 0.4
+## The rattle of loose metal: partials that are not in tune with one another, in Hz.
+const _CRASH_RATTLE_HZ: Array[float] = [431.0, 787.0, 1293.0, 2137.0]
 
 ## Every sound that is a file. A fetched one names its `asset` (an id in assets.lock.json) and, for an asset that
 ## is a zip, the `file` inside it; one made in this repo names its `path`. One-off sounds also have:
@@ -139,6 +155,8 @@ var _radio: AudioStreamPlayer
 # The rain's level under an open sky: what its scene was made with.
 var _rain_open_db := 0.0
 var _rng := Rng.new(_SEED)
+# The cars whose crashes are heard already, by instance id.
+var _heard_cars := {}
 
 
 func _init() -> void:
@@ -179,7 +197,9 @@ func stream(sound: StringName) -> AudioStream:
 		return streams[sound]
 	var found: AudioStream = null
 	var entry: Dictionary = SOUNDS.get(sound, {})
-	if entry.has("asset"):
+	if sound == CRASH_SOUND:
+		found = _crash_sound()
+	elif entry.has("asset"):
 		found = AssetLib.audio(entry["asset"], entry.get("file", ""))
 	elif entry.has("path") and ResourceLoader.exists(entry["path"], "AudioStream"):
 		found = load(entry["path"]) as AudioStream
@@ -198,16 +218,20 @@ func play(sound: StringName, at: Vector3) -> AudioStreamPlayer3D:
 	var found := stream(sound)
 	if found == null or not is_inside_tree():
 		return null
-	var voice: AudioStreamPlayer3D = _scenes[entry["scene"]].instantiate()
+	return _voice(found, entry["scene"], at, entry.get("db", 0.0), entry.get("pitch", 1.0), entry.get("from", 0.0))
+
+
+# One one-off voice in the world, under the preset's limit, which removes itself when it is over.
+func _voice(found: AudioStream, scene: StringName, at: Vector3, db: float, pitch: float, from := 0.0) -> AudioStreamPlayer3D:
+	var voice: AudioStreamPlayer3D = _scenes[scene].instantiate()
 	voice.stream = found
-	voice.volume_db += entry.get("db", 0.0)
-	voice.pitch_scale = entry.get("pitch", 1.0) * (1.0 + (_rng.randf() * 2.0 - 1.0) * PITCH_JITTER)
+	voice.volume_db += db
+	voice.pitch_scale = pitch * (1.0 + (_rng.randf() * 2.0 - 1.0) * PITCH_JITTER)
 	_make_room()
 	add_child(voice)
 	voice.global_position = at
 	# Placed after joining the tree: without this it would be blended in from where it joined.
 	voice.reset_physics_interpolation()
-	var from: float = entry.get("from", 0.0)
 	voice.play(from)
 	_voices.append(voice)
 	voice.tree_exiting.connect(_voices.erase.bind(voice))
@@ -231,6 +255,15 @@ func watch_weapon(weapon: Weapon, muzzle: Node3D) -> void:
 ## The bang its kind makes (DETONATION_SOUNDS) where the throwable goes off.
 func watch_throwable(throwable: Throwable) -> void:
 	throwable.detonated.connect(_on_detonated.bind(throwable.kind))
+
+
+## A thud at the hit point each time the car crashes, louder and deeper the more the hit changed its speed.
+## Watching a car a second time changes nothing.
+func watch_car(car: Car) -> void:
+	if _heard_cars.has(car.get_instance_id()):
+		return
+	_heard_cars[car.get_instance_id()] = true
+	car.crashed.connect(_on_car_crashed.bind(car))
 
 
 ## Sirens while the dispatcher's response is a pursuit or a search, and a radio call each time its state changes
@@ -359,6 +392,61 @@ func _on_weapon_fired(weapon_ref: WeakRef, muzzle: Variant) -> void:
 	var reach := clampf(float(weapon.effective().noise_m) / REFERENCE_NOISE_M, 0.2, 3.0)
 	voice.unit_size *= reach
 	voice.max_distance *= reach
+
+
+func _on_car_crashed(impulse: float, _other: Node, car: Car) -> void:
+	var found := stream(CRASH_SOUND)
+	if found == null or not is_inside_tree() or not car.is_inside_tree():
+		return
+	var speed_change := impulse / car.spec.mass
+	var hard := clampf(inverse_lerp(Car.CRASH_MIN_SPEED_CHANGE, CRASH_HEAVY_SPEED_CHANGE, speed_change), 0.0, 1.0)
+	_voice(
+		found, CRASH_SOUND, _hit_point(car),
+		lerpf(CRASH_FAINT_DB, CRASH_FULL_DB, hard), lerpf(CRASH_FAINT_PITCH, CRASH_FULL_PITCH, hard)
+	)
+
+
+# Where on the car's sides the last crash came from, half way up. The middle of the car when that is not known
+# or the hit came from straight above or below.
+static func _hit_point(car: Car) -> Vector3:
+	var way := Vector3(car.last_crash_from.x, 0.0, car.last_crash_from.z)
+	var middle := Vector3(0.0, car.spec.height * 0.5, 0.0)
+	if way.is_zero_approx():
+		return car.to_global(middle)
+	way = way.normalized()
+	var reach := minf(
+		car.spec.width * 0.5 / maxf(absf(way.x), 0.001), car.spec.length * 0.5 / maxf(absf(way.z), 0.001)
+	)
+	return car.to_global(middle + way * reach)
+
+
+# A short low thump with a rattle of metal over it, made here, so no sound file is needed.
+static func _crash_sound() -> AudioStreamWAV:
+	var count := int(_CRASH_HZ * _CRASH_SECONDS)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var noise := Rng.new(_SEED)
+	var phase := 0.0
+	for i in count:
+		var t := float(i) / _CRASH_HZ
+		# The thump drops from 110 Hz toward 45 Hz as it dies away.
+		phase += TAU * (45.0 + 65.0 * exp(-t * 20.0)) / _CRASH_HZ
+		var thump := sin(phase) * exp(-t * 12.0)
+		var ring := 0.0
+		for hz in _CRASH_RATTLE_HZ:
+			ring += sin(TAU * hz * t)
+		# Shaken about 35 times a second, which makes it a rattle and not a chime.
+		var shake := 0.55 + 0.45 * sin(TAU * 35.0 * t)
+		var rattle := (ring / _CRASH_RATTLE_HZ.size() + (noise.randf() * 2.0 - 1.0) * 0.6) * shake * exp(-t * 14.0)
+		# Faded in over 2 ms and out over the last 20 ms, so that it does not click.
+		var edges := minf(minf(t / 0.002, (_CRASH_SECONDS - t) / 0.02), 1.0)
+		data.encode_s16(i * 2, int(clampf(thump * 0.75 + rattle * 0.45, -1.0, 1.0) * edges * 26000.0))
+	var made := AudioStreamWAV.new()
+	made.format = AudioStreamWAV.FORMAT_16_BITS
+	made.mix_rate = _CRASH_HZ
+	made.stereo = false
+	made.data = data
+	return made
 
 
 func _on_detonated(pos: Vector3, kind: StringName) -> void:

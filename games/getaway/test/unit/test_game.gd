@@ -334,6 +334,12 @@ func test_there_is_one_audio_node_on_the_games_settings():
 	assert_same(game.audio.settings, game.settings)
 
 
+func test_the_players_car_is_heard_when_it_crashes():
+	var links := game.player.car.crashed.get_connections().filter(
+		func(link: Dictionary) -> bool: return link.callable.get_object() == game.audio)
+	assert_eq(links.size(), 1, "joined once, however often the player gets in")
+
+
 func test_the_players_guns_are_the_dealers_on_the_games_clock():
 	var arms := game.player.arms
 	assert_same(arms.weapons, game.hideout.dealer.weapons, "a gun bought at the dealer is in hand")

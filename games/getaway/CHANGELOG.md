@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.5.1 (2027-01-01)
+- Car crashes now thud with a rattle of metal, louder and deeper the harder you hit.
+
 ## 0.5.0 (2027-01-01)
 - Esc now pauses the game and frees the mouse, with buttons to resume, see the map, restart from the hideout or quit.
 - Press M for a map of the whole district, and keep an eye on the new corner map: it turns with you, points the way home, and shows police you have seen and where they are searching.
