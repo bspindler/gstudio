@@ -44,6 +44,10 @@ const RAMP_M := 0.3
 ## The building is as tall outside as the block Harbor builds on the lot: a ground floor and two more.
 const _TOP := BuildingKit.GROUND_FLOOR_M + 2 * BuildingKit.FLOOR_M
 
+## The door lamp hangs this far out from the door wall, near the awning's edge so it shows from the alley.
+const LAMP_OUT_M := 1.15
+const _LAMP_COLOUR := Color(1.0, 0.62, 0.22)
+
 ## When set, every change is also written to this file.
 @export var save_path := ""
 
@@ -199,6 +203,7 @@ func build(size: Vector2, look_seed: int = 0) -> void:
 	var body := batch.build_body((1 << (Harbor.LAYER_WORLD - 1)) | Sight.SIGHT_BLOCKERS_MASK)
 	body.name = "Body"
 	_shell.add_child(body)
+	_hang_lamp(size.x * 0.5)
 
 
 ## Where the player stands to use the station, in world space.
@@ -317,6 +322,8 @@ func _build_shell(batch: BuildingKit.Batch, size: Vector2, rng: Rng) -> void:
 		var jamb := half.y - DOOR_WIDTH * 0.5
 		batch.add_solid("brick", Vector3(half.x - t * 0.5, ceiling * 0.5, side * (DOOR_WIDTH + jamb) * 0.5), Vector3(t, ceiling, jamb), BuildingKit.FACE_SIDES)
 	batch.add_box("awning_1", Vector3(half.x + 0.7, ceiling + 0.3, 0.0), Vector3(1.4, 0.12, DOOR_WIDTH + 1.0), BuildingKit.FACE_ALL)
+	# The bracket the door lamp hangs from, down from the awning's underside.
+	batch.add_box("painted_metal", Vector3(half.x + LAMP_OUT_M, ceiling + 0.205, 0.0), Vector3(0.05, 0.07, 0.05), BuildingKit.FACE_ALL)
 
 	# Everything above is one closed block. Its underside is the ceiling, and the head of the door.
 	var upper := Vector3(size.x, _TOP - ceiling, size.y)
@@ -325,6 +332,51 @@ func _build_shell(batch: BuildingKit.Batch, size: Vector2, rng: Rng) -> void:
 	BuildingKit.roof(batch, plot, _TOP, rng)
 	for storey in 2:
 		BuildingKit.window_band(batch, plot, BuildingKit.GROUND_FLOOR_M + storey * BuildingKit.FLOOR_M + 0.9, 1.5, rng)
+
+
+# A warm bulb over the door and its soft wash on the wall above the opening. Both only glow: neither is a light.
+func _hang_lamp(wall_x: float) -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = _LAMP_COLOUR
+	glass.emission_enabled = true
+	glass.emission = _LAMP_COLOUR
+	glass.emission_energy_multiplier = 4.0
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.08
+	sphere.height = 0.16
+	sphere.radial_segments = 12
+	sphere.rings = 6
+	sphere.material = glass
+	_add_glow("Bulb", sphere, Vector3(wall_x + LAMP_OUT_M, CEILING_HEIGHT + 0.09, 0.0))
+
+	var fade := Gradient.new()
+	fade.set_color(0, Color(_LAMP_COLOUR, 0.3))
+	fade.set_color(1, Color(_LAMP_COLOUR, 0.0))
+	var texture := GradientTexture2D.new()
+	texture.gradient = fade
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(0.5, 0.0)
+	var wash := StandardMaterial3D.new()
+	wash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wash.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	wash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wash.albedo_texture = texture
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.4, 0.24)
+	quad.material = wash
+	var pool := _add_glow("LampPool", quad, Vector3(wall_x + 0.01, CEILING_HEIGHT + 0.12, 0.0))
+	pool.rotation.y = PI * 0.5
+
+
+func _add_glow(node_name: String, mesh: Mesh, at: Vector3) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = node_name
+	node.mesh = mesh
+	node.position = at
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shell.add_child(node)
+	return node
 
 
 # Plain furniture at each station. A marker is where the player stands; what they use is beside it.

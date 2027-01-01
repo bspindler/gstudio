@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.5.4 (2027-01-01)
+- A warm bulb now glows over the hideout door, so you can spot home from the rainy alley.
+
 ## 0.5.3 (2027-01-01)
 - Upper-floor windows now sit on stone sills, so building walls have more depth and catch the streetlight.
 
