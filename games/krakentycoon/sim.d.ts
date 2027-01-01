@@ -1,3 +1,4 @@
+import type { Coach } from './coach.js';
 export type Price = 225 | 275 | 340;
 export type Visit = { from: number; home: number };
 export type Job = Visit & { again: boolean; price: number };
@@ -9,7 +10,7 @@ export type Person = {
 export type Dilemma = { id: string; home?: number; from?: number; who?: number; other?: number; said?: string };
 export type State = {
   v: number; seed: number; extra: { cost: number; sales: number; slots: number }; premium: number; serviced: boolean;
-  dilemmas: Dilemma[]; met: Record<string, number>; rivals: Visit[]; crew: Person[]; hired: number[]; hours: Hours; season: 1 | 2; week: number; cash: number; stars: number; trucks: number; ads: number[]; price: Price;
+  dilemmas: Dilemma[]; met: Record<string, number>; rivals: Visit[]; quits: number; coach: Coach; crew: Person[]; hired: number[]; hours: Hours; season: 1 | 2; week: number; cash: number; stars: number; trucks: number; ads: number[]; price: Price;
   care: boolean; qa: boolean; collect: boolean; routes: boolean; tax: number; last: unknown; training: number; auto: boolean; branch: number; takenOver: boolean;
   due: Array<Visit & { week: number }>; owed: Array<{ week: number; amount: number }>; homes: number;
   log: Array<{ week: number; profit: number; sales: number; gross: number; won: number; again: number; lost: number; cash: number }>;

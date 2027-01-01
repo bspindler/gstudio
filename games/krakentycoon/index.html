@@ -32,6 +32,14 @@
   .bubble[data-tone=left] { background: #46566a; color: #fff; }
   .bubble[data-tone=lost] { background: #d6483f; color: #fff; }
 
+  .coach { background: #f4ead7; color: #1b2a33; border-radius: 14px; padding: 12px; margin: 0 0 14px; }
+  .coach small { color: #4b5a60; }
+  .coach p { margin: 8px 0 0; }
+  .coach .who { align-items: flex-start; }
+  .coach .who svg { background: #d8c9ab; }
+  .guesses { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .guesses button { flex: 1 1 auto; background: #fff; color: #1b2a33; border: 2px solid #c9b88f; }
+  .guesses button[aria-pressed=true] { background: #1b4a67; border-color: #1b4a67; color: #fff; }
   .pin { position: absolute; left: 0; top: 0; pointer-events: auto; width: 44px; min-height: 44px; padding: 0; border-radius: 50% 50% 50% 8px; background: var(--gold); color: var(--ink); font-size: 26px; font-weight: 900; line-height: 44px; border: 3px solid #fff; }
   .answer { display: block; width: 100%; text-align: left; margin: 10px 0; padding: 12px 14px; }
   .answer small { display: block; font-weight: 500; }
@@ -154,10 +162,11 @@ import { createStudio, resolveEndpoint } from '../sdk/studio-sdk.js';
 import {
   CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, answer, applicants, ask, blocked, conditions, crewCost, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, owed, rules, runWeek, setWage, total, unanswered, yours,
 } from './sim.js';
+import { COACH, farewell, lesson, listen, onInvesting, warning } from './coach.js';
 import { CABS, COLOURS, createMap } from './map.js';
 import { createSound } from './sound.js';
 
-const studio = createStudio({ game: 'krakentycoon', version: '0.6.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'krakentycoon', version: '0.7.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
 const $ = (id) => document.getElementById(id);
 const money = (x) => (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
 const signed = (x) => (x >= 0 ? '+' : '') + money(x);
@@ -177,7 +186,7 @@ let saved = true;
 function read() {
   try {
     const kept = JSON.parse(localStorage.getItem(SAVE));
-    return kept?.v === 5 ? kept : null;
+    return kept?.v === 6 ? kept : null;
   } catch { return null; }
 }
 function save() {
@@ -306,12 +315,12 @@ function planPage(f) {
         : now < f.slots * 0.55 ? 'Your crews have room. A lower price or another campaign would fill it.'
           : f.due.length >= 4 && !s.care ? `${f.due.length} customers are due back. Follow-ups would keep about ${(f.due.length * 0.24).toFixed(0)} more of them.`
             : s.care && !f.due.length ? 'Nobody is due back this week, so follow-ups have nothing to do.' : 'Run the week and see who says yes.';
-  return `
+  return `${coachPlan()}
     <h2>This week</h2>
     <div class="row"><div><strong>About ${Math.round(now)} bookings for ${f.slots} slots</strong>
       <div class="room" role="img" aria-label="${f.back.toFixed(0)} returning and ${f.won.toFixed(0)} new, for ${f.slots} slots"><i style="width:${share(f.back)}%"></i><i style="width:${share(f.won)}%"></i></div>
       <small><span class="up">${f.back.toFixed(1)} returning</span> of ${f.due.length} due back, <span class="gold">${f.won.toFixed(1)} new</span></small></div></div>
-    <div class="tip">${advice}</div>
+    ${s.coach.on && warning(s) ? '' : `<div class="tip">${advice}</div>`}
     <h2>Price per job</h2>
     <div class="prices">${PRICES.map((p) => `<button data-act="price" data-key="${p}" aria-pressed="${s.price === p}">${PRICE_NAMES[p][0]}<b class="num">$${p}</b><small>${PRICE_NAMES[p][1]}</small></button>`).join('')}</div>
     <h2>Find customers</h2>
@@ -329,6 +338,23 @@ function planPage(f) {
     ${two ? service('collect', 'Collections', RULES.collect.cost, 'New invoices are paid in 2 weeks, not 4.') : ''}
     <details${showBooks ? ' open' : ''} id="likely"><summary>Where the money goes this week</summary>
       ${statement(f)}${toCash(f, { credit: f.onCredit, taxPaid: f.taxDue, change: f.cash - s.cash })}</details>`;
+}
+
+// ---- the coach ----
+const RUTH = { name: COACH, mood: 78, coach: true };
+const ruth = (html) => `<div class="coach"><div class="who">${face(RUTH, '#3c6580')}<div><strong>${COACH}</strong><p style="margin-top:2px">${html}</p></div></div>`;
+/** The week's idea and its guess; or a warning, which comes first. */
+function coachPlan() {
+  const wrong = warning(s);
+  const one = lesson(s);
+  return (wrong ? `${ruth(wrong.text)}</div>` : '') + (one ? `${ruth(one.say(s))}${one.ask ? `<p><strong>${one.ask(s)}</strong></p>
+    <div class="guesses">${one.options.map((text, i) => `<button data-act="guess" data-key="${i}" aria-pressed="${s.coach.guess === i}">${text}</button>`).join('')}</div>` : ''}</div>` : '');
+}
+/** How the guess went, and the last word when the season is over. */
+function coachReport(r) {
+  const { heard } = r;
+  return (heard ? `${ruth(`${heard.guess === null ? '' : heard.right ? '<strong>You called it.</strong> ' : `<strong>You said ${heard.guess.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}. It was ${heard.answer.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.</strong> `}${heard.why}`)}</div>` : '')
+    + (s.over && s.coach.on ? `${ruth(farewell(s))}</div>` : '');
 }
 
 // ---- dilemmas ----
@@ -371,8 +397,9 @@ function face(p, cap) {
   const curve = ((p.mood - 45) / 55) * 7;
   const brow = p.mood < RULES.mood.sick ? 2.5 : 0;
   return `<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M8 60q2-14 22-14t22 14z" fill="${cap}"/><rect x="25" y="38" width="10" height="11" fill="${SKIN[n % 6]}"/>
-    <path d="M${n % 2 ? '15 24v16q4 4 7 0' : '16 24v9'}H${n % 2 ? '38q3 4 7 0V24' : '44V24'}z" fill="${HAIR[n % 5]}"/><ellipse cx="30" cy="31" rx="13" ry="14" fill="${SKIN[n % 6]}"/>
+    <path d="M${n % 2 ? '15 24v16q4 4 7 0' : '16 24v9'}H${n % 2 ? '38q3 4 7 0V24' : '44V24'}z" fill="${p.coach ? '#c9cdd2' : HAIR[n % 5]}"/><ellipse cx="30" cy="31" rx="13" ry="14" fill="${SKIN[n % 6]}"/>
     <path d="M16 23q0-13 14-13t14 13z" fill="${cap}"/><path d="M15 22h30q6 0 7 3H15z" fill="${cap}" style="filter:brightness(.8)"/>
+    ${p.coach ? '<g fill="none" stroke="#1d2329" stroke-width="1.4"><circle cx="25" cy="31" r="4.6"/><circle cx="36" cy="31" r="4.6"/><path d="M29.6 31h1.8"/></g>' : ''}
     <g fill="#1d2329"><circle cx="25" cy="31" r="1.8"/><circle cx="36" cy="31" r="1.8"/></g>
     <g fill="none" stroke="#1d2329" stroke-width="1.6" stroke-linecap="round"><path d="M22 ${27 - brow / 2}l5 ${-brow}M34 ${27 - brow * 1.5}l5 ${brow}"/><path d="M25 ${39 - curve / 3}q5.5 ${curve} 11 0"/></g></svg>`;
 }
@@ -415,6 +442,7 @@ function reportPage(r) {
     <h2>Week ${r.week}</h2>
     <div class="big num ${r.profit < 0 ? 'down' : 'up'}">${signed(r.profit)} profit</div>
     <div class="four"><div><b class="num">${r.won}</b><small>new</small></div><div><b class="num">${r.again}</b><small>returned</small></div><div><b class="num">${r.left.length}</b><small>left you</small></div><div><b class="num">${r.lost}</b><small>no room</small></div></div>
+    ${coachReport(r)}
     ${r.medals.map((id) => `<div class="tip gold"><strong>Medal: ${MEDALS.find((m) => m.id === id).name}</strong></div>`).join('')}
     <div class="tip">${tip}</div>
     ${peopleNews(r)}
@@ -500,14 +528,27 @@ function drawAll() {
   map?.show(s, f.now);
 }
 
+let heeded = null; // what the coach last warned about
+let goAhead = false; // the player has heard the coach's warning and wants to run the week
 async function playWeek() {
   if (driving || report || s.over || unanswered(s).length) return;
+  const wrong = warning(s);
+  // The same thing is said out loud once, and then stays on the desk; running out of money is always worth a word.
+  const again = wrong?.id === heeded && !['bank', 'tax'].includes(wrong.id);
+  if (wrong && !goAhead && !again) {
+    open(`<h2>${COACH} says: hold on</h2>${ruth(wrong.text)}</div><div class="buttons"><button data-act="anyway">Run it anyway</button><button class="go" data-act="close">Change the plan</button></div>`);
+    return;
+  }
+  goAhead = false;
+  heeded = wrong?.id ?? null;
   driving = true;
   if (s.week === 1) studio.track('level_start', { level: s.season });
   tab = 'plan';
   looking = null;
   const before = s.cash;
+  const hear = listen(s);
   const result = runWeek(s, Math.random);
+  result.heard = hear(result);
   save();
   $('run').innerHTML = '<div><small>On the road</small><b class="num" id="sales">$0</b></div><button data-act="hurry">Skip ahead</button>';
   $('page').inert = $('tabs').inert = true;
@@ -555,6 +596,7 @@ const menu = () => open(`<h2>Kraken Tycoon</h2>
   <p>Run a pressure-washing company, a week at a time. Finish each season with enough cash, good reviews and a big enough fleet.</p>
   <div class="row"><div><strong>Season 1, First truck</strong><small>16 weeks, $3,500 to start. Reach $15,000 with 4.5 stars.</small></div><button data-act="start" data-key="1">Start</button></div>
   <div class="row"><div><strong>Season 2, Cash crunch</strong><small>26 weeks, $8,500 to start. Reach $30,000 with 4.5 stars and 2 trucks. Payroll, slow invoices, a rival and a winter.</small></div><button data-act="start" data-key="2">Start</button></div>
+  <button class="row switch" role="switch" aria-checked="${s.coach.on}" data-act="coach"><span><strong>${COACH}, your coach</strong><small>One idea a week, and a word before expensive mistakes.</small></span><i></i></button>
   <button class="row switch" role="switch" aria-checked="${!quiet}" data-act="sound"><strong>Sound</strong><i></i></button>
   <p><small>Starting a season replaces the one you are playing. ${saved ? 'The game saves itself on this device.' : 'This browser will not save the game, so keep the page open.'}</small></p>
   <div class="buttons"><button data-act="guide">How it works</button><button class="go" data-act="close">Keep playing</button></div>`);
@@ -570,8 +612,16 @@ const guide = () => open(`<h2>How it works</h2>
   <p><strong>Cash</strong> is not profit. In season 2 property managers pay weeks after the job, and payroll is due now.</p>
   <p><small>Drag the town to look around. Tap it to hurry the week along. The business is made up and sped up: no income tax, loans or resale.</small></p>
   <div class="buttons"><button class="go" data-act="close">Got it</button></div>`);
+/** The first thing a new owner sees. */
+const welcome = () => open(`<h2>Kraken Tycoon</h2>
+  <p>You have one truck, one person to drive it, ${money(s.cash)}, and a town full of dirty houses. Each week you set the plan, and the truck goes out.</p>
+  ${ruth('First season? I ran a company like this for 31 years. I can sit with you while you learn it. You make the decisions. I ask the questions.')}</div>
+  <div class="buttons"><button data-act="withCoach" data-key="0">On my own</button><button class="go" data-act="withCoach" data-key="1" autofocus>Play with ${COACH}</button></div>
+  <p><small>You can change your mind in the menu, and How it works is there too.</small></p>`);
 function start(season) {
+  const { on } = s.coach;
   s = newSeason(season);
+  s.coach.on = on;
   report = null;
   looking = null;
   tab = 'plan';
@@ -586,6 +636,10 @@ const ACTS = {
   ads: (d) => { s.ads[d.key] = Math.max(0, Math.min(8, s.ads[d.key] + +d.by)); draw(); },
   switch: (d) => { s[d.key] = !s[d.key]; draw(); },
   run: playWeek,
+  anyway: () => { $('box').close(); goAhead = true; playWeek(); },
+  guess: (d) => { s.coach.guess = +d.key; draw(); },
+  coach: () => { s.coach.on = !s.coach.on; draw(); menu(); $('box').querySelector('[data-act=coach]').focus(); },
+  withCoach: (d) => { s.coach.on = d.key === '1'; $('box').close(); draw(); },
   hurry: () => map?.hurry(),
   next: () => { report = null; tab = 'plan'; nextDilemma(); $('page').scrollTop = 0; draw(); },
   dilemma: (d) => {
@@ -602,7 +656,7 @@ const ACTS = {
   peek: () => { peek = true; $('page').scrollTop = 0; draw(); },
   invest: (d) => {
     const x = INVESTMENTS.find((one) => one.id === d.key);
-    open(`<h2>${x.name}?</h2><p>${INVEST_TEXT()[x.id]}</p>${row('Cash after', money(s.cash - x.cost))}${s.tax ? row('Of which is sales tax, not yours', money(s.tax)) : ''}<div class="buttons"><button data-act="close">Not now</button><button class="go" data-act="confirm" data-key="${x.id}">Invest ${money(x.cost)}</button></div>`);
+    open(`<h2>${x.name}?</h2><p>${INVEST_TEXT()[x.id]}</p>${row('Cash after', money(s.cash - x.cost))}${s.tax ? row('Of which is sales tax, not yours', money(s.tax)) : ''}${onInvesting(s, x.cost) ? `${ruth(onInvesting(s, x.cost))}</div>` : ''}<div class="buttons"><button data-act="close">Not now</button><button class="go" data-act="confirm" data-key="${x.id}">Invest ${money(x.cost)}</button></div>`);
   },
   confirm: (d) => {
     invest(s, d.key);
@@ -639,7 +693,7 @@ $('menu').onclick = () => { if (!driving) menu(); };
 
 nextDilemma();
 drawAll();
-if (!s.log.length) guide();
+if (!s.log.length) welcome();
 </script>
 </body>
 </html>

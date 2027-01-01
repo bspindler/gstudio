@@ -2,6 +2,12 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.7.0 (2027-01-01)
+- Ruth, a coach, can take you through a season: one idea a week, a guess before the trucks go out, and what your own numbers said after.
+- Ruth also speaks up before an expensive mistake, like spending the sales tax or asking worn-out people for overtime. You can always run the week anyway.
+- At the end of a season Ruth tells you the one thing to do differently. Turn Ruth on or off in the menu.
+- The rival hits premium prices harder while it is in town, so always charging $340 no longer carries season 2. Drop the price for those weeks.
+
 ## 0.6.0 (2027-01-01)
 - Most weeks now bring a dilemma: a cracked planter, a slow payer, a day off in a busy week, soft brakes. A yellow mark shows where it is, and you answer before the trucks go out.
 - Every answer says what it costs and what the odds are before you choose. Most of them cost money, time, or somebody's goodwill.

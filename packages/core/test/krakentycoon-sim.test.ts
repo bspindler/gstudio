@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANNELS, HANGERS, MANAGERS, RULES, answer, applicants, ask, blocked, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, setWage, owed, runWeek, unanswered, yours, type State } from '../../../games/krakentycoon/sim.js';
+import { LESSONS, farewell, lesson, listen, onInvesting, warning } from '../../../games/krakentycoon/coach.js';
 import { DILEMMAS } from '../../../games/krakentycoon/dilemmas.js';
 import { PLACES, LINES, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from '../../../games/krakentycoon/town.js';
 
@@ -410,6 +411,110 @@ describe('kraken tycoon: dilemmas', () => {
     expect(forecast(s).repair).toBe(450);
     s.serviced = true;
     expect(forecast(s).repair).toBe(0);
+  });
+});
+
+describe('kraken tycoon: the coach', () => {
+  const taught = (season: 1 | 2, seed: number, each: (s: State) => void = () => {}) => {
+    const s = Object.assign(fresh(season, seed), { cash: season === 1 ? 3500 : 12_000 });
+    s.coach.on = true;
+    const random = dice(seed);
+    const heard = [];
+    while (!s.over) {
+      for (const d of unanswered(s)) answer(s, d, 0);
+      lookAfter(s);
+      each(s);
+      const hear = listen(s);
+      heard.push(hear(runWeek(s, random)));
+    }
+    return { s, heard };
+  };
+
+  it('teaches every idea over a season, one a week at most, and judges each guess by what happened', () => {
+    for (const season of [1, 2] as const) {
+      const met = new Set<string>();
+      for (let seed = 0; seed < 25; seed++) {
+        const { s, heard } = taught(season, seed, (now) => {
+          const one = lesson(now);
+          if (!one) return;
+          expect(`${one.say(now)} ${one.ask?.(now)}`.replace('undefined', one.ask ? 'undefined' : ''), one.id).not.toMatch(/undefined|NaN/);
+          if (one.options) now.coach.guess = 0;
+        });
+        for (const h of heard) if (h) {
+          expect(h.answer).toBeTruthy();
+          expect(h.why).not.toMatch(/undefined|NaN|Infinity/);
+          expect(h.right).toBe(h.guess === h.answer);
+        }
+        expect(new Set(s.coach.met).size).toBe(s.coach.met.length);
+        expect(s.coach.right).toBeLessThanOrEqual(s.coach.asked);
+        expect(farewell(s)).not.toMatch(/undefined|NaN/);
+        s.coach.met.forEach((id) => met.add(id));
+      }
+      expect([...met].sort()).toEqual(LESSONS.filter((one) => one.season === season).map((one) => one.id).sort());
+    }
+  });
+
+  it('asks questions with more than one possible answer', () => {
+    const right = new Map<string, Set<string>>();
+    for (let seed = 0; seed < 60; seed++) {
+      const random = dice(seed + 500);
+      const { heard } = taught(1, seed, (s) => { s.price = ([225, 275, 340] as const)[Math.floor(random() * 3)]!; s.ads = [1, 2, 0].map((n) => n + Math.floor(random() * 2)); s.care = random() < 0.5; });
+      for (const h of heard) if (h) right.set(h.id, (right.get(h.id) ?? new Set()).add(h.answer));
+    }
+    for (const [question, answers] of right) expect(answers.size, question).toBeGreaterThan(1);
+  });
+
+  it('changes nothing in the business: the same season with and without', () => {
+    const cash = (on: boolean) => {
+      const s = fresh(1, 4);
+      s.coach.on = on;
+      const random = dice(4);
+      while (!s.over) { warning(s); const hear = listen(s); hear(runWeek(s, random)); }
+      return [s.cash, s.stars, s.week];
+    };
+    expect(cash(true)).toEqual(cash(false));
+  });
+
+  it('says nothing when it is turned off', () => {
+    const s = Object.assign(fresh(1), { cash: 100, ads: [8, 8, 8] });
+    expect([warning(s), lesson(s), onInvesting(s, 3000), listen(s)(runWeek(s, never))]).toEqual([null, null, null, null]);
+  });
+
+  it('warns before the expensive mistakes, and leaves a sound plan alone', () => {
+    const say = (change: Partial<State>, person: Partial<State['crew'][number]> = {}) => {
+      const s = Object.assign(fresh(1), change);
+      s.coach.on = true;
+      Object.assign(s.crew[0] ?? {}, person);
+      return warning(s)?.text ?? null;
+    };
+    expect(say({})).toBe(null);
+    expect(say({ cash: 100, ads: [8, 8, 8] })).toMatch(/empties the bank/);
+    expect(say({ cash: 1500, tax: 2000 })).toMatch(/state's money/);
+    expect(say({ crew: [] })).toMatch(/Nobody is driving/);
+    expect(say({}, { mood: 20 })).toMatch(/about to leave/);
+    expect(say({}, { mood: 20, bonus: true })).toBe(null);
+    expect(say({ hours: 'over' }, { long: 2 })).toMatch(/overtime/);
+    expect(say({ ads: [5, 5, 3], price: 225 })).toMatch(/more jobs than you have room for/);
+  });
+
+  it('rarely interrupts an owner who is careful', () => {
+    let weeks = 0;
+    let warned = 0;
+    for (let seed = 0; seed < 12; seed++) {
+      const s = fresh(1, seed);
+      s.coach.on = true;
+      const random = dice(seed);
+      const owner = careful();
+      while (!s.over) { owner(s); weeks++; warned += +(warning(s) !== null); runWeek(s, random); }
+    }
+    expect(warned / weeks).toBeLessThan(0.2);
+  });
+
+  it('speaks up about a truck that leaves nothing in the bank', () => {
+    const s = fresh(1);
+    s.coach.on = true;
+    expect(onInvesting(s, 3100)).toMatch(/two of those/);
+    expect(onInvesting(Object.assign(s, { cash: 9000 }), 3100)).toBe(null);
   });
 });
 

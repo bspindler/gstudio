@@ -38,7 +38,7 @@ export const RULES = {
   // What a price does to the chance a customer comes back.
   renewByPrice: { 225: 0.1, 275: 0, 340: -0.14 },
   // While the rival is in town it takes new work from you, and calls your customers too.
-  rival: { close: { 225: 1, 275: 0.75, 340: 0.45 }, poach: { 225: 0, 275: 0.08, 340: 0.2 } },
+  rival: { close: { 225: 1, 275: 0.75, 340: 0.3 }, poach: { 225: 0, 275: 0.08, 340: 0.3 } },
   care: { cost: 110, renew: 0.24 },
   qa: { cost: 110, renew: 0.06, stars: 0.07 },
   collect: { cost: 90 },
@@ -97,10 +97,11 @@ const taxOn = (price) => Math.round(price * RULES.tax.rate);
 export function fresh(season, seed = 1) {
   const start = SEASONS[season];
   return {
-    v: 5, seed, season, crew: [starter(season, seed)], hours: 'normal', week: 1, cash: start.cash, stars: 4.5, trucks: 1, ads: [...start.ads], price: 275,
+    v: 6, seed, season, crew: [starter(season, seed)], hours: 'normal', week: 1, cash: start.cash, stars: 4.5, trucks: 1, ads: [...start.ads], price: 275,
     care: false, qa: false, collect: false, routes: false, tax: 0, last: null, training: 0, auto: false, branch: 0, takenOver: false,
     due: [], owed: [], log: [], homes: 0, xp: 0, medals: [], invested: 0, over: false, hired: [],
-    extra: { cost: 0, sales: 0, slots: 0 }, premium: 0, serviced: false, dilemmas: [], met: {}, rivals: [],
+    extra: { cost: 0, sales: 0, slots: 0 }, premium: 0, serviced: false, dilemmas: [], met: {}, rivals: [], quits: 0,
+    coach: { on: false, met: [], guess: null, asked: 0, right: 0 },
     channels: CHANNELS.map(() => ({ spent: 0, leads: 0, won: 0, due: 0, back: 0, gross: 0 })),
   };
 }
@@ -511,6 +512,7 @@ export function runWeek(s, random) {
   // Time given to something else was still a day's work.
   const full = s.crew.map((p) => roomOf(s, p, f.now));
   const quit = peopleAfter(s, shares.map((stops, i) => stops.length + full[i] - f.rooms[i]), s.crew.map((p) => roomOf(s, p, f.now, 'normal')), f.now, random);
+  s.quits += quit.length;
   const again = jobs.filter((job) => job.again).length;
   const result = {
     ...books, week: s.week, jobs, missed, left, again, won: jobs.length - again, lost: missed.length, dueBack: f.due.length,
