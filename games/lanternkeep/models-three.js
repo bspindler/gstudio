@@ -319,7 +319,7 @@ export function creatureModel(type) {
       for (let i = 0; i < 4; i++) body.add(mesh(new THREE.TorusGeometry(0.1 - i * 0.008, 0.008, 6, 20), glow(0xff8ad8, 1.6), { z: -0.05 - i * 0.07, rx: 0, shadow: false }));
     }
     const wingCol = big ? 0x9a7ad8 : lamp ? 0xfff2cc : fly ? 0xdde8ff : 0xd6caf2;
-    const wm = mat(wingCol, { rough: 0.6, double: true, sheen: 1, sheenColor: 0xffffff, opacity: fly ? 0.55 : 0.95, emissive: big ? 0x5a2a8a : 0x2a2040, ei: big ? 0.8 : 0.3 });
+    const wm = mat(wingCol, { rough: 0.6, double: true, sheen: 1, sheenColor: 0xffffff, opacity: fly ? 0.55 : 0.95, emissive: big ? 0x5a2a8a : fly ? 0x2a2040 : 0x6a5a98, ei: big ? 0.8 : fly ? 0.3 : 0.25 }); // plain moth: moonlit lavender, so it reads on the dark road
     const wg = wingGeometry(0.34 * k, 0.32 * k, big ? 0.75 : 0.55);
     for (const s of [-1, 1]) {
       const hinge = new THREE.Group();

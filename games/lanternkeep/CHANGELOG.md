@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.14.1 (2026-12-31)
+- The first night's moths now have soft moonlit lavender wings, so you can see them against the dark road.
+
 ## 0.14.0 (2026-12-30)
 - Night 23, Mill Bridge, is tougher: creatures there have more health, so the lantern is under real threat.
 - Night 1's glowing planting hint is now a soft pool of moonlight with a gentle rounded edge instead of a flat block.
