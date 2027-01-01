@@ -23,6 +23,25 @@ func test_a_band_is_separate_windows_with_wall_between_them():
 	assert_eq(batch.boxes.size(), 0, "windows are not solid")
 
 
+func test_a_lit_window_has_glazing_bars_across_it():
+	var images := BuildingKit._window_images()
+	var glass: Image = images[0]
+	var light: Image = images[1]
+	var cell := BuildingKit._WINDOW_PX
+	var lit := Vector2i(-1, -1)
+	for row in BuildingKit._WINDOW_ROWS:
+		for col in BuildingKit._WINDOW_COLS:
+			if lit.x < 0 and light.get_pixel(col * cell + 6, row * cell + 4).get_luminance() > 0.1:
+				lit = Vector2i(col, row) * cell
+	assert_gte(lit.x, 0, "some window is lit")
+	# One pixel on the upright, one on the crossbar, then one in each of the four panes between them.
+	for bar: Vector2i in [Vector2i(cell / 2, 8), Vector2i(8, cell / 2)]:
+		assert_lt(light.get_pixelv(lit + bar).get_luminance(), 0.01, "bar gives no light")
+		assert_lt(glass.get_pixelv(lit + bar).get_luminance(), 0.08, "bar is dark")
+	for pane: Vector2i in [Vector2i(8, 8), Vector2i(24, 8), Vector2i(8, 24), Vector2i(24, 24)]:
+		assert_gt(light.get_pixelv(lit + pane).get_luminance(), 0.1, "pane is lit")
+
+
 func test_each_strip_still_draws_two_numbers():
 	var used := Rng.new(5)
 	BuildingKit.window_band(BuildingKit.Batch.new(), _PLOT, 4.9, 1.5, used)

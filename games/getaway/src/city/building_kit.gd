@@ -577,6 +577,19 @@ static func _on_lot_edge(plot: Rect2, lot: Rect2, side: int) -> bool:
 
 # One texture holds a grid of windows in dark frames. A second, laid over it, lights some of them.
 static func _window_material() -> StandardMaterial3D:
+	var images := _window_images()
+	var made := StandardMaterial3D.new()
+	made.albedo_texture = ImageTexture.create_from_image(images[0])
+	made.roughness = 0.15
+	made.metallic = 0.3
+	made.emission_enabled = true
+	made.emission_texture = ImageTexture.create_from_image(images[1])
+	made.emission_energy_multiplier = 1.6
+	return made
+
+
+# The glass and the light it gives off, in that order. Every pane is crossed by an upright and a crossbar.
+static func _window_images() -> Array[Image]:
 	var size := Vector2i(_WINDOW_COLS, _WINDOW_ROWS) * _WINDOW_PX
 	var glass := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
 	var light := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
@@ -591,13 +604,10 @@ static func _window_material() -> StandardMaterial3D:
 			if rng.randf() < 0.3:
 				var lamp: Color = rng.pick(lamps)
 				light.fill_rect(pane, lamp * lerpf(0.35, 1.0, rng.randf()))
+			var middle := pane.get_center()
+			for bar: Rect2i in [Rect2i(middle.x - 1, pane.position.y, 2, pane.size.y), Rect2i(pane.position.x, middle.y - 1, pane.size.x, 2)]:
+				glass.fill_rect(bar, Color(0.04, 0.04, 0.05))
+				light.fill_rect(bar, Color.BLACK)
 	glass.generate_mipmaps()
 	light.generate_mipmaps()
-	var made := StandardMaterial3D.new()
-	made.albedo_texture = ImageTexture.create_from_image(glass)
-	made.roughness = 0.15
-	made.metallic = 0.3
-	made.emission_enabled = true
-	made.emission_texture = ImageTexture.create_from_image(light)
-	made.emission_energy_multiplier = 1.6
-	return made
+	return [glass, light]

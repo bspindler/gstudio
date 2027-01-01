@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.9 (2026-12-31)
+- Building windows now have glazing bars, so lit shopfronts and flats read as framed panes instead of blank coloured cards.
+
 ## 0.1.8 (2026-12-31)
 - Car glass now catches the street lights and sky glow instead of looking like a black hole.
 
