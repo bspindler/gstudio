@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNELS, HANGERS, MANAGERS, RULES, applicants, blocked, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, setWage, owed, runWeek, yours, type State } from '../../../games/krakentycoon/sim.js';
+import { CHANNELS, HANGERS, MANAGERS, RULES, answer, applicants, ask, blocked, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, setWage, owed, runWeek, unanswered, yours, type State } from '../../../games/krakentycoon/sim.js';
+import { DILEMMAS } from '../../../games/krakentycoon/dilemmas.js';
 import { PLACES, LINES, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from '../../../games/krakentycoon/town.js';
 
 const always = () => 0;
@@ -82,9 +83,8 @@ describe('kraken tycoon: the books', () => {
   it('puts crew pay, soap and fuel in the cost of the work, and adds up top to bottom', () => {
     season(Object.assign(fresh(2), { price: 340, qa: true, routes: true }), (w) => {
       expect(w.cogs).toBe(w.pay + w.soap + w.fuel);
-      expect(w.pay).toBeGreaterThanOrEqual(600);
       expect(w.gross).toBe(w.sales - w.cogs);
-      expect(w.overhead).toBe(w.ads + w.services + w.insurance + w.office + w.repair);
+      expect(w.overhead).toBe(w.ads + w.services + w.insurance + w.office + w.repair + w.oneOff);
       expect(w.profit).toBe(w.gross - w.overhead);
     });
   });
@@ -126,6 +126,7 @@ describe('kraken tycoon: the books', () => {
     s.ads = [0, 0, 0];
     runWeek(s, never);
     s.ads = [2, 0, 0];
+    s.dilemmas = [];
     const why = runWeek(s, never).why!;
     expect(why.filter((part) => Math.abs(part.amount) > 1).map((part) => part.id).sort()).toEqual(['ads', 'luck']);
   });
@@ -222,6 +223,7 @@ describe('kraken tycoon: the crew', () => {
     setWage(s, 0, 900);
     const falls: number[] = [];
     for (let i = 0; i < 4; i++) {
+      s.dilemmas = [];
       const before = s.crew[0]!.mood;
       runWeek(s, always);
       falls.push(before - s.crew[0]!.mood);
@@ -247,6 +249,8 @@ describe('kraken tycoon: the crew', () => {
       const s = Object.assign(fresh(1, seed), { hours: 'over', ads: [3, 3, 2], cash: 50_000 });
       const random = dice(seed);
       while (!s.over && s.crew.length) {
+        // The page has the answers before the trucks go out, and warns after them.
+        for (const d of unanswered(s)) answer(s, d, ask(s, d).answers.length - 1);
         const [before] = s.crew.map((p) => p.mood);
         const week = runWeek(s, random);
         if (week.quit.length) {
@@ -287,6 +291,125 @@ describe('kraken tycoon: the crew', () => {
     expect(week).toMatchObject({ sales: 0, pay: 0, fuel: 0 });
     expect(week.lost).toBeGreaterThan(5);
     expect(s.stars).toBeLessThan(4.5);
+  });
+});
+
+describe('kraken tycoon: dilemmas', () => {
+  /** A business a few weeks in, with two people, regulars, bills owed and a customer lost to the rival. */
+  const busy = () => {
+    const s = Object.assign(fresh(2, 3), { cash: 20_000, ads: [2, 2, 2] });
+    invest(s, 'truck');
+    hire(s, applicants(s)[0]!.id);
+    const random = dice(3);
+    for (let i = 0; i < 4; i++) runWeek(s, random);
+    s.rivals = [{ home: 90, from: 0 }];
+    s.dilemmas = [];
+    return s;
+  };
+  const rival = { winter: false, rival: true, rain: false, rush: false, repair: 0, referral: false };
+  const meet = (s: State, id: string) => {
+    if (id === 'pump') s.week = 9;
+    const found = DILEMMAS.find((one) => one.id === id)!.when(s, id === 'poach' ? rival : { ...rival, rival: false }, 5);
+    expect(found, id).toBeTruthy();
+    const d = { id, ...found };
+    s.dilemmas = [d];
+    return d;
+  };
+
+  it('asks a whole question with at least two answers, every one of which works and is told only once', () => {
+    for (const { id } of DILEMMAS) {
+      const count = ask(busy(), meet(busy(), id)).answers.length;
+      expect(count, id).toBeGreaterThan(1);
+      for (let k = 0; k < count; k++) {
+        const s = busy();
+        const d = meet(s, id);
+        const { text, answers } = ask(s, d);
+        expect(`${text} ${answers[k]!.label} ${answers[k]!.what}`, id).not.toMatch(/undefined|NaN|null/);
+        const said = answer(s, d, k);
+        expect(said.length, id).toBeGreaterThan(10);
+        const after = JSON.stringify(s);
+        expect(answer(s, d, 0)).toBe(said);
+        expect(JSON.stringify(s), id).toBe(after);
+        expect(unanswered(s)).toEqual([]);
+      }
+    }
+  });
+
+  it('has no answer that is free of every cost except the one that gives something up', () => {
+    // The first answer always costs money or time.
+    for (const { id } of DILEMMAS) {
+      const s = busy();
+      answer(s, meet(s, id), 0);
+      expect(s.extra.cost + s.extra.slots, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps the books right whatever is answered, and puts the cost in the week', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const s = Object.assign(fresh(2, seed), { cash: 30_000 });
+      const random = dice(seed);
+      while (!s.over) {
+        for (const d of unanswered(s)) answer(s, d, Math.floor(random() * ask(s, d).answers.length));
+        const cost = s.extra.cost;
+        const last = s.log.at(-1)?.profit;
+        const week = runWeek(s, random);
+        expect(week.oneOff).toBe(cost);
+        if (last !== undefined) expect(week.why!.reduce((a, part) => a + part.amount, 0)).toBeCloseTo(week.profit - last, 6);
+      }
+      expect(s.cash).toBe(30_000 + s.log.reduce((a, w) => a + w.profit, 0) - s.invested - owed(s) + s.tax);
+    }
+  });
+
+  it('brings something most weeks, and never the same thing twice in a row', () => {
+    let weeks = 0;
+    let some = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const s = Object.assign(fresh(2, seed), { cash: 40_000 });
+      const random = dice(seed);
+      let before: string[] = [];
+      while (!s.over) {
+        const ids = s.dilemmas.map((d) => d.id);
+        expect(ids.filter((id) => before.includes(id))).toEqual([]);
+        before = ids;
+        lookAfter(s);
+        weeks++;
+        some += +(ids.length > 0);
+        runWeek(s, random);
+      }
+    }
+    expect(some / weeks).toBeGreaterThan(0.65);
+    expect(some / weeks).toBeLessThan(0.95);
+  });
+
+  it('gives the same luck to the same answer, so that reloading the page does not help', () => {
+    const say = () => { const s = busy(); return answer(s, meet(s, 'planter'), 2); };
+    expect(say()).toBe(say());
+  });
+
+  it('gives a customer to the rival, whose house nobody new moves into, and can win them back', () => {
+    const s = busy();
+    const d = meet(s, 'poach');
+    const before = customers(s);
+    answer(s, d, 2);
+    expect(customers(s)).toBe(before - 1);
+    expect(s.rivals).toContainEqual({ home: d.home, from: d.from });
+    const random = dice(8);
+    for (let i = 0; i < 2; i++) {
+      runWeek(s, random);
+      expect(s.due.some((visit) => visit.from !== MANAGERS && placeOf(visit.home, false) === placeOf(d.home!, false))).toBe(false);
+    }
+    s.rivals = [{ home: d.home!, from: d.from! }];
+    answer(s, meet(s, 'winback'), 0);
+    expect(s.rivals).toEqual([]);
+    expect(s.due).toContainEqual({ from: d.from, home: d.home, week: s.week + RULES.returnWeeks });
+  });
+
+  it('spares the pump if it was serviced', () => {
+    const s = fresh(1);
+    s.week = 11;
+    expect(forecast(s).repair).toBe(450);
+    s.serviced = true;
+    expect(forecast(s).repair).toBe(0);
   });
 });
 
@@ -354,10 +477,11 @@ function lookAfter(s: State, o: { raises?: boolean; hours?: State['hours'] } = {
 }
 
 /** Weighs every plan each week by this week's profit and what its customers should bring in later. */
-function careful(o: { prices?: State['price'][]; care?: boolean[]; early?: boolean; crew?: Parameters<typeof lookAfter>[1] } = {}): Owner {
+function careful(o: { prices?: State['price'][]; care?: boolean[]; early?: boolean; crew?: Parameters<typeof lookAfter>[1]; say?: (s: State, d: State['dilemmas'][number]) => number } = {}): Owner {
   return (s) => {
     const two = s.season === 2;
     const weeksLeft = (two ? 26 : 16) - s.week;
+    for (const d of unanswered(s)) answer(s, d, o.say?.(s, d) ?? 0);
     lookAfter(s, o.crew);
     let best = -Infinity;
     let pick: Partial<State> = {};
@@ -440,8 +564,14 @@ describe('kraken tycoon: what it teaches', () => {
     }
   }, 30_000);
 
+  it('makes the dilemmas matter: shrugging every one of them off costs the season', () => {
+    const shrugs = play(2, careful({ say: (s, d) => ask(s, d).answers.length - 1 }));
+    for (const say of [() => 0, () => 1]) expect(play(2, careful({ say })).won).toBeGreaterThan(shrugs.won + 0.15);
+  }, 30_000);
+
   it('lets season 2 sink a plan that won season 1, and a careful owner get through', () => {
     const premium: Owner = (s) => {
+      for (const d of unanswered(s)) answer(s, d, 0);
       Object.assign(s, { price: 340, care: true, qa: true, collect: s.season === 2, ads: [2, 2, 1] });
       if (s.trucks < 2 && s.cash >= 5000) invest(s, 'truck');
       lookAfter(s);

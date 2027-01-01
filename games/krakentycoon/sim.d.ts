@@ -6,8 +6,10 @@ export type Person = {
   id: number; name: string; skill: number; wage: number; floor: number; mood: number; weeks: number; bonus: boolean; out: boolean; offer: number; long: number;
   last: { jobs: number; room: number; pay: number; work: number; bonus: number } | null;
 };
+export type Dilemma = { id: string; home?: number; from?: number; who?: number; other?: number; said?: string };
 export type State = {
-  v: number; seed: number; crew: Person[]; hired: number[]; hours: Hours; season: 1 | 2; week: number; cash: number; stars: number; trucks: number; ads: number[]; price: Price;
+  v: number; seed: number; extra: { cost: number; sales: number; slots: number }; premium: number; serviced: boolean;
+  dilemmas: Dilemma[]; met: Record<string, number>; rivals: Visit[]; crew: Person[]; hired: number[]; hours: Hours; season: 1 | 2; week: number; cash: number; stars: number; trucks: number; ads: number[]; price: Price;
   care: boolean; qa: boolean; collect: boolean; routes: boolean; tax: number; last: unknown; training: number; auto: boolean; branch: number; takenOver: boolean;
   due: Array<Visit & { week: number }>; owed: Array<{ week: number; amount: number }>; homes: number;
   log: Array<{ week: number; profit: number; sales: number; gross: number; won: number; again: number; lost: number; cash: number }>;
@@ -18,15 +20,15 @@ export type Conditions = { winter: boolean; rival: boolean; rain: boolean; rush:
 export type Source = { name: string; contract: boolean; price: number; pay: number; soap: number; leads: number; close: number; renew: number; back: number; won: number };
 export type Books = {
   sales: number; pay: number; soap: number; fuel: number; cogs: number; gross: number;
-  ads: number; services: number; insurance: number; office: number; repair: number; overhead: number; profit: number;
+  ads: number; services: number; insurance: number; office: number; repair: number; oneOff: number; overhead: number; profit: number;
 };
-export type Cause = { id: 'regulars' | 'town' | 'price' | 'ads' | 'services' | 'growth' | 'crew' | 'stars' | 'luck'; amount: number };
+export type Cause = { id: 'regulars' | 'town' | 'price' | 'ads' | 'services' | 'growth' | 'crew' | 'choices' | 'stars' | 'luck'; amount: number };
 export type Forecast = Books & {
   now: Conditions; sources: Source[]; slots: number; rooms: number[]; normal: number; due: State['due']; incoming: number; basePay: number;
   back: number; won: number; onCredit: number; taxed: number; taxDue: number; jobs: number; cash: number;
 };
 export type Week = Books & {
-  week: number; jobs: Job[]; missed: Array<Visit & { again: boolean }>; left: Visit[]; again: number; won: number; lost: number; dueBack: number;
+  week: number; jobs: Job[]; missed: Array<Visit & { again: boolean }>; left: Array<Visit & { rival: boolean }>; again: number; won: number; lost: number; dueBack: number;
   slots: number; likely: number; now: Conditions; price: Price; planned: boolean; rooms: number[]; on: number; quit: Array<{ name: string; why: 'pay' | 'work' | 'rival' }>; miles: number; credit: number; incoming: number;
   taxed: number; taxPaid: number; why: Cause[] | null; before: { profit: number; price: Price; ads: number; dueBack: number; slots: number } | null;
   cash: number; change: number; stars: number; medals: string[];
@@ -45,6 +47,9 @@ export const MAX_TRUCKS: number;
 export const INVESTMENTS: Array<{ id: string; name: string; cost: number }>;
 export const MEDALS: Array<{ id: string; name: string; how: string }>;
 export function fresh(season: 1 | 2, seed?: number): State;
+export function ask(s: State, d: Dilemma): { title: string; text: string; answers: Array<{ label: string; what: string }> };
+export function answer(s: State, d: Dilemma, k: number): string;
+export function unanswered(s: State): Dilemma[];
 export function goingRate(s: State, skill: number): number;
 export function applicants(s: State): Person[];
 export function hire(s: State, id: number): boolean;

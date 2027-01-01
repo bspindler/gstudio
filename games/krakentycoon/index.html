@@ -32,6 +32,10 @@
   .bubble[data-tone=left] { background: #46566a; color: #fff; }
   .bubble[data-tone=lost] { background: #d6483f; color: #fff; }
 
+  .pin { position: absolute; left: 0; top: 0; pointer-events: auto; width: 44px; min-height: 44px; padding: 0; border-radius: 50% 50% 50% 8px; background: var(--gold); color: var(--ink); font-size: 26px; font-weight: 900; line-height: 44px; border: 3px solid #fff; }
+  .answer { display: block; width: 100%; text-align: left; margin: 10px 0; padding: 12px 14px; }
+  .answer small { display: block; font-weight: 500; }
+  .said { font-size: 17px; margin: 10px 0 16px; }
   #top { position: absolute; inset: 0 0 auto; padding: max(10px, env(safe-area-inset-top)) 12px 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
   .purse { background: #0b2233e0; border-radius: 14px; padding: 8px 14px 10px; min-width: 176px; }
   .purse small { display: block; }
@@ -148,12 +152,12 @@
 <script type="module">
 import { createStudio, resolveEndpoint } from '../sdk/studio-sdk.js';
 import {
-  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, applicants, blocked, conditions, crewCost, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, owed, rules, runWeek, setWage, total, yours,
+  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, answer, applicants, ask, blocked, conditions, crewCost, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, owed, rules, runWeek, setWage, total, unanswered, yours,
 } from './sim.js';
 import { CABS, COLOURS, createMap } from './map.js';
 import { createSound } from './sound.js';
 
-const studio = createStudio({ game: 'krakentycoon', version: '0.5.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'krakentycoon', version: '0.6.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
 const $ = (id) => document.getElementById(id);
 const money = (x) => (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
 const signed = (x) => (x >= 0 ? '+' : '') + money(x);
@@ -173,7 +177,7 @@ let saved = true;
 function read() {
   try {
     const kept = JSON.parse(localStorage.getItem(SAVE));
-    return kept?.v === 4 ? kept : null;
+    return kept?.v === 5 ? kept : null;
   } catch { return null; }
 }
 function save() {
@@ -191,7 +195,7 @@ document.addEventListener('visibilitychange', () => sound.pause(document.hidden)
 let map = null;
 try {
   map = createMap($('view'), $('labels'), { calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
-} catch { $('town').style.background = 'linear-gradient(#8cc7dd, #8cc27a)'; }
+} catch (error) { console.warn('No 3D town:', error); $('town').style.background = 'linear-gradient(#8cc7dd, #8cc27a)'; }
 
 // ---- the town's own controls: drag to look about, pinch or wheel to go closer, tap to hurry the week ----
 const fingers = new Map();
@@ -242,13 +246,13 @@ function drawNews({ now, taxDue }) {
 const miles = (x) => Math.round(x).toLocaleString('en-US') + ' miles';
 /** The income statement, for a forecast or for a week that is done: what the work cost first, then the rest. */
 function statement(b, driven) {
-  const line = (name, x) => (Math.round(x) ? `<div class="row line"><div>${name}</div><b class="num">−${money(x)}</b></div>` : '');
+  const line = (name, x) => (Math.round(x) ? `<div class="row line"><div>${name}</div><b class="num">${signed(-x)}</b></div>` : '');
   const total = (name, x, tone = '') => `<div class="row sum"><div>${name}</div><b class="num ${tone}">${x}</b></div>`;
   const margin = b.sales > 0 ? ` <small>${pct(b.gross / b.sales)} of sales</small>` : '';
   return total('Sales', money(b.sales))
     + line('Crew pay', b.pay) + line('Soap and supplies', b.soap) + line(`Fuel and wear${driven ? `, ${miles(driven)}` : ''}`, b.fuel)
     + total(`Gross profit${margin}`, signed(b.gross), b.gross < 0 ? 'down' : '')
-    + line('Ads', b.ads) + line('Services', b.services) + line('Insurance', b.insurance) + line('Office', b.office) + line('Repairs', b.repair)
+    + line('Ads', b.ads) + line('Services', b.services) + line('Insurance', b.insurance) + line('Office', b.office) + line('Repairs', b.repair) + line(b.oneOff < 0 ? 'One-off income' : 'Dilemmas and other surprises', b.oneOff)
     + total('Profit', signed(b.profit), b.profit < 0 ? 'down' : 'up');
 }
 /** From profit to the change in the bank. */
@@ -269,6 +273,7 @@ function because(r, id, up) {
     services: ['Your services', up ? 'They brought in more than they cost this week.' : 'They cost more than they brought in this week.'],
     growth: ['Your investments', up ? 'They brought in more than they cost this week.' : 'They cost more than they brought in this week.'],
     crew: ['Your people', `${count(r.on, 'person', 'people')} with room for ${r.slots} jobs, ${before.slots} last week. ${up ? 'The extra work covered their pay.' : r.slots >= before.slots ? 'Their pay went up before the work did.' : 'Less room means fewer jobs.'}`],
+    choices: ['Your answers', up ? 'What you decided this week cost less, or earned more, than last week.' : 'What you decided this week cost money or time. Some of it pays back in people who stay.'],
     stars: ['Your reviews', up ? 'Better stars, so more people say yes.' : 'Fewer stars, so fewer people say yes.'],
     luck: [up ? 'Better luck' : 'Worse luck', (up ? plenty < 0.5 : plenty > -0.5) ? (up ? 'Last week fell short of the odds. This week did not.' : 'Last week beat the odds by more than this week did.') : `${count(r.won + r.again + r.lost, 'person', 'people')} said yes. This plan gets about ${Math.round(r.likely)} in an ordinary week.`],
   }[id];
@@ -324,6 +329,23 @@ function planPage(f) {
     ${two ? service('collect', 'Collections', RULES.collect.cost, 'New invoices are paid in 2 weeks, not 4.') : ''}
     <details${showBooks ? ' open' : ''} id="likely"><summary>Where the money goes this week</summary>
       ${statement(f)}${toCash(f, { credit: f.onCredit, taxPaid: f.taxDue, change: f.cash - s.cash })}</details>`;
+}
+
+// ---- dilemmas ----
+let looking = null; // the dilemma on the desk
+let peek = false;   // the player wants to see the plan before answering
+function dilemmaPage(d) {
+  const { title, text, answers } = ask(s, d);
+  const who = s.crew.find((p) => p.id === d.who);
+  return `<h2>${title}</h2>
+    <div class="who">${who ? face(who, CABS[s.crew.indexOf(who)]) : ''}<div>${text}</div></div>
+    ${d.said ? `<p class="said" role="status">${d.said}</p>` : answers.map((one, k) => `<button class="answer" data-act="answer" data-key="${k}">${one.label}<small>${one.what}</small></button>`).join('')}`;
+}
+/** Puts the next dilemma on the desk, if one is waiting, and shows where it is. */
+function nextDilemma() {
+  looking = s.over ? null : unanswered(s)[0] ?? null;
+  peek = false;
+  if (looking) map?.goTo(looking);
 }
 
 // ---- the crew ----
@@ -456,8 +478,10 @@ function draw() {
   else drawNews(f);
   $('tabs').innerHTML = Object.entries(TABS).map(([id, name]) => `<button data-act="tab" data-key="${id}" aria-pressed="${tab === id}">${name}${id === 'crew' && !s.over && (s.crew.length < s.trucks || s.crew.some(worried)) ? '<i role="img" aria-label="needs you"></i>' : ''}</button>`).join('');
   const inWeek = tab === 'plan' && (report || s.over);
+  const asking = !report && !s.over && looking && !peek;
+  map?.showPins(report || s.over ? [] : unanswered(s));
   const at = $('page').scrollTop;
-  $('page').innerHTML = inWeek ? (report ? reportPage(report) : `<h2>Season over</h2><p>${ending(hasWon(s))}</p>`) : { plan: () => planPage(f), books: booksPage, crew: crewPage, grow: growPage, medals: medalsPage }[tab]();
+  $('page').innerHTML = inWeek ? (report ? reportPage(report) : `<h2>Season over</h2><p>${ending(hasWon(s))}</p>`) : tab === 'plan' && asking ? dilemmaPage(looking) : { plan: () => planPage(f), books: booksPage, crew: crewPage, grow: growPage, medals: medalsPage }[tab]();
   $('page').scrollTop = at;
   if ($('likely')) $('likely').ontoggle = (e) => { showBooks = e.target.open; };
   if (tab === 'books') { $('lab').oninput = drawLab; drawLab(); }
@@ -465,6 +489,8 @@ function draw() {
   $('run').innerHTML = s.over
     ? `<button data-act="again">Play season ${s.season} again</button><button class="go" data-act="other">Season ${s.season === 1 ? 2 : 1}</button>`
     : report ? `<span></span><button class="go" data-act="next">Plan week ${s.week}</button>`
+      : tab === 'plan' && asking ? (looking.said ? '<span></span><button class="go" data-act="settled">Carry on</button>' : `<div><small>Cash now</small><b class="num">${money(s.cash)}</b></div><button data-act="peek">See the plan first</button>`)
+      : unanswered(s).length ? `<div><small>Likely cash after</small><b class="num">${money(f.cash)}</b></div><button class="go" data-act="dilemma" data-key="0">Somebody is waiting</button>`
       : `<div><small>Likely cash after</small><b class="num ${f.cash < 0 ? 'bad' : ''}">${money(f.cash)} <small class="${gain < 0 ? 'down' : 'up'}">${signed(gain)}</small></b></div><button class="go" data-act="run">Run week ${s.week}</button>`;
   return f;
 }
@@ -475,10 +501,11 @@ function drawAll() {
 }
 
 async function playWeek() {
-  if (driving || report || s.over) return;
+  if (driving || report || s.over || unanswered(s).length) return;
   driving = true;
   if (s.week === 1) studio.track('level_start', { level: s.season });
   tab = 'plan';
+  looking = null;
   const before = s.cash;
   const result = runWeek(s, Math.random);
   save();
@@ -533,7 +560,8 @@ const menu = () => open(`<h2>Kraken Tycoon</h2>
   <div class="buttons"><button data-act="guide">How it works</button><button class="go" data-act="close">Keep playing</button></div>`);
 const guide = () => open(`<h2>How it works</h2>
   <p>Each week you set a price, spend on ads, and choose which services to pay for. Then the trucks go out.</p>
-  <p><strong>The roofs</strong> show your customers, coloured by how they found you. Their houses get dirtier until the next visit, and a white ring at the door means they are due back this week. If they say no, they are gone.</p>
+  <p><strong>The roofs</strong> show your customers, coloured by how they found you. Their houses get dirtier until the next visit, and a white ring at the door means they are due back this week. If they say no, they are gone. A dark red roof is a house the rival took.</p>
+  <p><strong>A yellow mark</strong> is somebody waiting for your answer. There is rarely a right one, only what it costs and who remembers it.</p>
   <p><strong>Price</strong> changes who says yes. Bargain hunters answer door hangers. People sent by a neighbor hardly ask.</p>
   <p><strong>Customers you keep</strong> cost no ads, and they send you new ones.</p>
   <p><strong>Your people</strong> do the work. Good pay and a rest now and then keep them, and they get better every week they stay. You will see it coming before anyone quits.</p>
@@ -545,6 +573,7 @@ const guide = () => open(`<h2>How it works</h2>
 function start(season) {
   s = newSeason(season);
   report = null;
+  looking = null;
   tab = 'plan';
   $('page').scrollTop = 0;
   $('box').close();
@@ -558,7 +587,19 @@ const ACTS = {
   switch: (d) => { s[d.key] = !s[d.key]; draw(); },
   run: playWeek,
   hurry: () => map?.hurry(),
-  next: () => { report = null; $('page').scrollTop = 0; draw(); },
+  next: () => { report = null; tab = 'plan'; nextDilemma(); $('page').scrollTop = 0; draw(); },
+  dilemma: (d) => {
+    if (driving) return;
+    looking = unanswered(s)[+d.key] ?? null;
+    peek = false;
+    tab = 'plan';
+    if (looking) map?.goTo(looking);
+    $('page').scrollTop = 0;
+    draw();
+  },
+  answer: (d) => { answer(s, looking, +d.key); $('page').scrollTop = 0; drawAll(); },
+  settled: () => { nextDilemma(); $('page').scrollTop = 0; draw(); },
+  peek: () => { peek = true; $('page').scrollTop = 0; draw(); },
   invest: (d) => {
     const x = INVESTMENTS.find((one) => one.id === d.key);
     open(`<h2>${x.name}?</h2><p>${INVEST_TEXT()[x.id]}</p>${row('Cash after', money(s.cash - x.cost))}${s.tax ? row('Of which is sales tax, not yours', money(s.tax)) : ''}<div class="buttons"><button data-act="close">Not now</button><button class="go" data-act="confirm" data-key="${x.id}">Invest ${money(x.cost)}</button></div>`);
@@ -596,6 +637,7 @@ document.addEventListener('click', (e) => {
 });
 $('menu').onclick = () => { if (!driving) menu(); };
 
+nextDilemma();
 drawAll();
 if (!s.log.length) guide();
 </script>

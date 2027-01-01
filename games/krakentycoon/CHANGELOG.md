@@ -2,6 +2,11 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.6.0 (2027-01-01)
+- Most weeks now bring a dilemma: a cracked planter, a slow payer, a day off in a busy week, soft brakes. A yellow mark shows where it is, and you answer before the trucks go out.
+- Every answer says what it costs and what the odds are before you choose. Most of them cost money, time, or somebody's goodwill.
+- The rival is in the town: some customers who leave go to it, their roofs turn dark red, and its vans call there. Sometimes you can win them back.
+
 ## 0.5.0 (2027-01-01)
 - Your crew are people now, with names, faces, skill, pay and a mood. They get better every week they work, and then they are worth more to everyone else too.
 - Choose the week's hours: an easy week rests people, and overtime fits in more jobs. One long week is a favor, but each one after it wears harder.

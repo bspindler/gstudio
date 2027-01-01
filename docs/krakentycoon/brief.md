@@ -32,7 +32,9 @@ the rival, and a coach who can take you through a season. In four releases, so e
 2. **Crews (0.5.0, done).** Operator: build mood around pay and overwork. Pay is judged against a going rate that rises with skill.
    Long weeks in a row wear harder each time, so money cannot buy off exhaustion. Nobody quits without a week's warning, and
    applicants are never great, or burning people out would be the best plan (it was, until this was measured).
-3. **Dilemmas and the rival, in the town.** One or two choices a week, pinned to a place; the rival's vans at houses you used to wash.
+3. **Dilemmas and the rival, in the town (0.6.0, done).** `dilemmas.js` has the situations; each finds a real customer or person. Costs
+   and odds are shown before the choice, and the luck is settled by the week, so reloading does not help. The costs are a line in the
+   books and a cause in "why". Customers the rival takes stay on the map as its houses. Real moments from Kraken are welcome here.
 4. **The coach.** Takes a new owner through a season. Last, because it teaches the finished systems.
 
 ## What the simulation does now (measured 2027-01-01)
@@ -41,13 +43,14 @@ An owner who weighs every plan each week by its profit and by what its customers
 
 | Owner | Season 1 wins | Season 2 wins |
 |---|---|---|
-| Free to change price, follow-ups only once customers are due, looks after the crew | 100% | 88% |
-| The same, follow-ups from the start | 100% | 82% |
-| The same, never gives a raise | 100% | 52% |
-| The same, overtime every week | 100% | 32% |
-| Always $340 | 100% | 48% |
-| Always $275 | 100% | 23% |
-| Never follow-ups | 100% | 0% |
+| Free to change price, follow-ups only once customers are due, looks after the crew, takes the first answer to every dilemma | 100% | 88% |
+| The same, follow-ups from the start | 100% | 78% |
+| The same, shrugs off every dilemma | 100% | 32% |
+| The same, never gives a raise | 100% | 55% |
+| The same, overtime every week | 100% | 25% |
+| Always $340 | 97% | 70% |
+| Always $275 | 98% | 30% |
+| Never follow-ups | 100% | 10% |
 | Opening settings, never changed | 0% | 0% |
 
 The premium plan that wins season 1 with the same settings each week mostly goes broke in season 2. The tests hold these shapes, not

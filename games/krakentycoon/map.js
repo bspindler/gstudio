@@ -8,6 +8,7 @@ import { LINES, PLACES, REACH, TOWN, YARD, grime, lengthOf, placeOf, rounds, rou
 export const CABS = ['#62ebcb', '#ffc861', '#ff9e8f', '#8fb7ff', '#d8a5ff'];
 export const COLOURS = ['#ffb84d', '#ff7d6b', '#a98bff', '#4fe0bd'];
 const PLAIN_ROOF = '#8b93a3';
+const RIVAL_ROOF = '#8a1626';
 const SKIES = { day: '#bfe3ee', rain: '#8ea5b3', winter: '#dfe9f0' };
 const GROUND = { day: '#8cc27a', rain: '#6fa06c', winter: '#eef3f6' };
 const WEEK_SECONDS = 9;
@@ -233,13 +234,16 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     truck.rotation.y = -Math.PI / 2;
   }
 
+  let calls = []; // the houses the rival has taken
   // The rest of the town's traffic, and the rival's red vans when it is about.
   const others = ['car', 'car', 'car', 'rival', 'rival'].map((kind, i) => {
     const truck = makeTruck(kind);
     const doorsOf = TOWN.houses.map((h) => h.door);
     const trip = { truck, kind, way: null, gone: 0, at: doorsOf[i * 13], next: i * 29 + 5 };
     trip.go = () => {
-      const to = doorsOf[(trip.next += 37) % doorsOf.length];
+      // The rival's vans mostly call at the houses it took from you.
+      trip.next += 37;
+      const to = kind === 'rival' && calls.length && trip.next % 3 ? PLACES[calls[trip.next % calls.length]].door : doorsOf[trip.next % doorsOf.length];
       trip.way = route(trip.at, to);
       trip.long = lengthOf(trip.way);
       trip.at = to;
@@ -316,6 +320,8 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   /** Shows the town as it stands between weeks. */
   function show(s, now) {
     const homes = new Map(s.due.map((d) => [whereIs(d), COLOURS[d.from]]));
+    for (const visit of s.rivals) homes.set(whereIs(visit), RIVAL_ROOF);
+    calls = s.rivals.map(whereIs);
     const visits = new Map(s.due.map((d) => [whereIs(d), d.week - s.week]));
     for (let i = 0; i < PLACES.length; i++) {
       const tone = homes.get(i) ?? PLAIN_ROOF;
@@ -390,6 +396,29 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     bubble.el.hidden = false;
   }
 
+  // A dilemma waits over the house it is about, or over the yard when it is about your own people.
+  let pins = [];
+  const overYard = new THREE.Vector3(YARD.x, 5, YARD.z);
+  function showPins(list) {
+    for (const pin of pins) pin.el.remove();
+    pins = list.map((d, n) => {
+      const el = document.createElement('button');
+      el.className = 'pin';
+      el.textContent = '!';
+      el.dataset.act = 'dilemma';
+      el.dataset.key = n;
+      labels.append(el);
+      const p = d.home === undefined ? null : PLACES[whereIs(d)];
+      return { el, at: p ? new THREE.Vector3(p.x, p.height + 0.4, p.z) : overYard };
+    });
+  }
+  /** Brings a dilemma's place to the middle of the view. */
+  function goTo(d) {
+    const p = d.home === undefined ? YARD : PLACES[whereIs(d)];
+    // A little below the middle: the cash and the week cover the top of a phone's view.
+    glide = new THREE.Vector3(p.x - look.x - 5, 0, p.z - look.z - 5);
+  }
+
   let week = null;
   /** Drives the week. Tells of each job as it is done; resolves when the trucks are home. */
   function playWeek(result, tell = {}) {
@@ -412,6 +441,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
       const empty = result.jobs.length === 0;
       week = { runs, result, tell, washing: 0, done, t: 0, seconds: empty ? 1.2 : calm ? 1.5 : WEEK_SECONDS, gone: [...result.left], lost: [...result.missed] };
       ring.count = 0;
+      glide = new THREE.Vector3(); // back to the yard, and off with the trucks
     });
   }
   function finishJob(n) {
@@ -443,10 +473,11 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     if (washing !== week.washing) week.tell.washing?.(week.washing = washing);
     const due = (list) => Math.ceil(list.length * Math.min(1, dt / week.seconds / Math.max(0.001, 1 - k + 0.15)));
     for (let n = due(week.gone); n > 0 && week.gone.length; n--) {
-      const i = whereIs(week.gone.pop());
-      paintRoof(i, PLAIN_ROOF);
+      const gone = week.gone.pop();
+      const i = whereIs(gone);
+      paintRoof(i, gone.rival ? RIVAL_ROOF : PLAIN_ROOF);
       soil(i, grime(null));
-      say(i, 'Left', 'left');
+      say(i, gone.rival ? 'Went to the rival' : 'Left', gone.rival ? 'lost' : 'left');
       week.tell.left?.();
     }
     for (let n = due(week.lost); n > 0 && week.lost.length; n--) {
@@ -467,6 +498,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   let high = 0;
   const held = new THREE.Vector3();
   let zoom = 1;
+  let glide = null;
   function fit() {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -480,6 +512,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   }
   /** Moves the view by a drag, in pixels. */
   function drag(dx, dy) {
+    glide = null;
     if (week && !week.held) {
       week.held = true;
       held.add(follow);
@@ -504,6 +537,10 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     time += dt;
     fit();
     // Where the whole town does not fit, the view rides along with the first truck until the player drags it.
+    if (glide) {
+      held.lerp(glide, calm ? 1 : 1 - Math.exp(-dt * 4));
+      if (held.distanceTo(glide) < 0.05) glide = null;
+    }
     want.set(0, 0, 0);
     if (week && !calm && !week.held && week.runs.length && camera.right - camera.left < 70) want.copy(fleet[0].position).sub(look).sub(held).setY(0);
     follow.lerp(want, 1 - Math.exp(-dt * 2.5));
@@ -548,6 +585,10 @@ export function createMap(canvas, labels, { calm = false } = {}) {
       weather.material.size = kind === 'rain' ? 2 : 4;
     }
     renderer.render(scene, camera);
+    for (const pin of pins) {
+      spot.copy(pin.at).project(camera);
+      pin.el.style.transform = `translate(${((spot.x + 1) / 2 * wide).toFixed(1)}px, ${((1 - spot.y) / 2 * high - Math.abs(Math.sin(time * 2.5)) * (calm ? 0 : 6)).toFixed(1)}px) translate(-50%, -100%)`;
+    }
     for (const bubble of bubbles) {
       if (bubble.el.hidden) continue;
       const age = (time - bubble.from) / 1.1;
@@ -563,7 +604,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   requestAnimationFrame(frame);
 
   return {
-    show, playWeek, drag,
+    show, playWeek, drag, showPins, goTo,
     /** Ends the week's drive now. */
     hurry() { if (week) week.seconds = Math.min(week.seconds, 0.6); },
     zoomBy(k) { zoom = Math.max(0.7, Math.min(2.4, zoom * k)); },

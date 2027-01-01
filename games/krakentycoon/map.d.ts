@@ -1,4 +1,4 @@
-import type { Conditions, Job, State, Week } from './sim.js';
+import type { Conditions, Dilemma, Job, State, Week } from './sim.js';
 export const CABS: string[];
 export const COLOURS: string[];
 export function createMap(canvas: HTMLCanvasElement, labels: HTMLElement, options?: { calm?: boolean }): {
@@ -8,6 +8,8 @@ export function createMap(canvas: HTMLCanvasElement, labels: HTMLElement, option
     /** How many trucks are washing now; called when it changes. */
     washing?(trucks: number): void;
   }): Promise<void>;
+  showPins(list: Dilemma[]): void;
+  goTo(d: Dilemma): void;
   drag(dx: number, dy: number): void;
   hurry(): void;
   zoomBy(k: number): void;
