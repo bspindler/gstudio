@@ -53,6 +53,9 @@ const REPLAN_M := 20.0
 const REPLAN_SECONDS := 1.0
 ## A road must be this much wider than the car, each side, to be driven down.
 const SIDE_ROOM := 0.3
+## On patrol, a unit held up this long by a car that is not facing its way backs off.
+const FACE_OFF_SECONDS := 3.0
+const FACE_OFF_COSINE := 0.5
 
 ## How a unit with orders drives, against traffic's CRUISE_SPEED, TURN_SPEED, COMFORT_DECEL and
 ## HEADWAY_SECONDS.
@@ -133,6 +136,7 @@ var _ring: Array[int] = []
 var _visited: Array[int] = []
 ## True once the unit has left its route to chase, until it plans a new one.
 var _off_route := false
+var _faced_for := 0.0
 var _replan_asked := false
 ## Dispatch's shuns_tunnels(), as the route in hand was planned with it.
 var _tunnel_shy := false
@@ -631,6 +635,20 @@ func _lane_point(from: int, to: int, lane_index: int, along: float) -> Vector3:
 # With orders, a unit passes what holds it up.
 func _is_pushy() -> bool:
 	return _in_a_hurry()
+
+
+# A search called off can leave a unit turned in the road, nose to nose with a car in its lane. On patrol it would
+# wait for that car, and that car for it, for good. A car ahead that faces the same way is a queue: it waits.
+func _faces_off(delta: float) -> bool:
+	if not _held_up or linear_velocity.length() > 2.0:
+		_faced_for = 0.0
+		return false
+	if _backing_left > 0.0:
+		return true
+	var car := _ahead as Car
+	if car != null and car.global_basis.z.dot(global_basis.z) < FACE_OFF_COSINE:
+		_faced_for += delta
+	return _faced_for > FACE_OFF_SECONDS
 
 
 # ---- lights and siren ----

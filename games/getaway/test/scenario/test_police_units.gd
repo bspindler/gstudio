@@ -786,6 +786,31 @@ func test_a_car_changed_into_unseen_is_nobodys_business_until_it_does_something(
 	assert_lt(_flat_distance(dispatcher.last_known_pos(), pair[1].global_position), 2.0)
 
 
+func test_two_cruisers_nose_to_nose_after_a_search_get_out_of_each_others_way():
+	var graph := _grid(3, 100.0)
+	_dispatch(graph)
+	# One is half way round in the road, across the other's lane, as a search called off can leave it.
+	var one := _unit(graph, 4, 3, 50.0, 0)
+	var other := _unit(graph, 3, 4, 50.0, 1)
+	other.global_transform = Transform3D(Basis.looking_at(Vector3(0.4, 0.0, -0.9)), one.global_position + Vector3(-7.3, 0.0, 0.4))
+	var at := one.global_position
+	await _seconds(45.0)
+	assert_eq(one.mode(), &"patrol")
+	assert_gt(_flat_distance(one.global_position, at), 15.0, "one has gone on")
+	assert_gt(_flat_distance(other.global_position, at), 15.0, "and so has the other")
+
+
+func test_a_cruiser_on_patrol_waits_in_a_queue():
+	var graph := _grid(3, 100.0)
+	_dispatch(graph)
+	var unit := _unit(graph, 3, 4, 40.0, 0)
+	_plain_car(unit.global_position - unit.global_basis.z * 9.0, -unit.global_basis.z).set_input(0.0, 1.0, 0.0, true)
+	await _seconds(4.0)
+	var at := unit.global_position
+	await _seconds(12.0)
+	assert_lt(_flat_distance(unit.global_position, at), 1.0)
+
+
 func test_someone_nobody_saw_is_only_picked_out_for_hurrying():
 	var pair := _watched_car(40.0)
 	pair[0].target_desc = {"unseen": true}

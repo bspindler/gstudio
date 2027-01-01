@@ -156,6 +156,8 @@ var _far_gap_speed := INF
 var _far_look_in := 0
 ## True when, on the last tick, something ahead held the car well below the road's speed.
 var _held_up := false
+## What was nearest in the way when it last looked, or null.
+var _ahead: Object
 var _held_up_for := 0.0
 var _out := 0.0
 var _out_until := -INF
@@ -380,7 +382,7 @@ func _follow_route(delta: float) -> void:
 	var ahead_speed := _speed_for_what_is_ahead(target, speed)
 	_held_up = road_speed > 6.0 and ahead_speed < minf(road_speed, 12.0) * 0.7
 	var wanted := minf(road_speed, ahead_speed)
-	_drive_at(target, wanted, road_speed if _is_pushy() else wanted, speed, delta)
+	_drive_at(target, wanted, road_speed if _is_pushy() or _faces_off(delta) else wanted, speed, delta)
 
 
 # Steers for `target` and holds the speed `wanted`. `eager` is the speed the driver is trying for: a car
@@ -477,6 +479,11 @@ func _obeys_lights() -> bool:
 # Whether the driver will not wait behind what holds it up: it pulls out to the left of its line to pass,
 # and backs away from what it has stopped against. Traffic waits in its lane.
 func _is_pushy() -> bool:
+	return false
+
+
+# Whether the driver and the one in front are each waiting for the other, so that this one must back away.
+func _faces_off(_delta: float) -> bool:
 	return false
 
 
@@ -753,13 +760,17 @@ func _speed_for_what_is_ahead(target: Vector3, speed: float, eyes: Array = [-_EY
 	var reach := spec.length * 0.5 + STOPPED_GAP + _headway() * maxf(speed, 0.0) + 4.0
 	var space := get_world_3d().direct_space_state
 	var gap := INF
+	_ahead = null
 	var unseen := _unseen_ahead()
 	for side: float in eyes:
 		var eye := to_global(Vector3(side, _EYE_HEIGHT, 0.0))
 		var query := PhysicsRayQueryParameters3D.create(eye, eye + direction * reach, collision_mask | Pedestrian.PEOPLE_MASK, unseen)
 		var hit := space.intersect_ray(query)
 		if not hit.is_empty() and hit.normal.y < _ROAD_NORMAL_Y:
-			gap = minf(gap, eye.distance_to(hit.position) - spec.length * 0.5)
+			var apart := eye.distance_to(hit.position) - spec.length * 0.5
+			if apart < gap:
+				gap = apart
+				_ahead = hit.collider
 	if gap == INF:
 		return INF
 	return maxf(gap - STOPPED_GAP, 0.0) / _headway()

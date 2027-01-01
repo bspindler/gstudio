@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.1 (2027-01-01)
+- Police cars no longer block a street after they give up: two that end up nose to nose now back off and drive on.
+
 ## 0.6.0 (2027-01-01)
 - The story starts. Your phone rings at the hideout: Odile Marsh has a job for you, and the Dock Office is chapter one, from the call to the payout.
 - Plan it at the map table: see what Odile knows, choose the guns you bring, and leave a second car somewhere to change into.
