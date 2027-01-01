@@ -476,6 +476,65 @@ func test_unreachable_target_keeps_searching_without_pileup():
 		assert_eq(unit.mode(), &"patrol", "stood down, the units go back to patrolling")
 
 
+# ---- the tunnel ----
+
+
+# A 200 m tunnel from node 1 to node 2, and a 600 m way round by street through nodes 3 and 4.
+func _tunnel_and_way_round() -> RoadGraph:
+	var points: Array[Vector3] = [
+		Vector3(0.0, 0.0, 0.0), Vector3(100.0, 0.0, 0.0), Vector3(100.0, 0.0, -200.0), Vector3(300.0, 0.0, 0.0), Vector3(300.0, 0.0, -200.0)
+	]
+	var graph := _streets(points, [[0, 1], [1, 3], [3, 4], [4, 2]])
+	graph.add_edge(1, 2, "tunnel", 2, STREET_WIDTH)
+	return graph
+
+
+func test_level_1_search_keeps_out_of_the_tunnel_at_first_then_uses_it():
+	var graph := _tunnel_and_way_round()
+	_dispatch(graph)
+	var unit := _unit(graph, 0, 1, 20.0, 0)
+	# Seen at the far mouth, then lost.
+	dispatcher.report_sighting(graph.nodes[2], {})
+	await _ticks(2)
+	# The unit plans on past a short route, so only its start is compared.
+	assert_eq(Array(unit.route_nodes()).slice(0, 3), [0, 1, 2], "in a pursuit it takes the tunnel")
+	dispatcher.tick(Dispatcher.LOST_SIGHT_TIME)
+	await _ticks(2)
+	assert_eq(unit.mode(), &"search")
+	assert_eq(Array(unit.route_nodes()), [0, 1, 3, 4, 2], "early in the search it goes round by the streets")
+	dispatcher.tick(Dispatcher.TUNNEL_SHY_TIME - Dispatcher.LOST_SIGHT_TIME)
+	await _ticks(2)
+	assert_eq(dispatcher.state(), &"search")
+	assert_eq(Array(unit.route_nodes()).slice(0, 3), [0, 1, 2], "later the tunnel is searched too")
+
+
+func test_level_2_search_takes_the_tunnel_at_once():
+	var graph := _tunnel_and_way_round()
+	_dispatch(graph)
+	var unit := _unit(graph, 0, 1, 20.0, 0)
+	dispatcher.report_sighting(graph.nodes[2], {})
+	dispatcher.escalate_to(2)
+	dispatcher.tick(Dispatcher.LOST_SIGHT_TIME + 1.0)
+	await _ticks(2)
+	assert_eq(unit.mode(), &"search")
+	assert_eq(Array(unit.route_nodes()).slice(0, 3), [0, 1, 2])
+
+
+func test_level_1_search_follows_a_car_it_sees_into_the_tunnel():
+	var graph := _tunnel_and_way_round()
+	_dispatch(graph)
+	dispatcher.report_sighting(graph.nodes[2], {})
+	dispatcher.tick(Dispatcher.LOST_SIGHT_TIME + 1.0)
+	assert_true(dispatcher.shuns_tunnels())
+	var unit := _unit(graph, 1, 2, 10.0, 0)
+	var car := _plain_car(unit.global_position + Vector3(0.0, 0.0, -60.0), Vector3.FORWARD)
+	unit.target = car
+	var took := await _until(func() -> bool: return _flat_distance(unit.global_position, car.global_position) < 15.0, 20.0)
+	assert_gt(took, 0.0, "it drove down the tunnel to the car")
+	assert_eq(unit.mode(), &"pursue")
+	assert_false(dispatcher.shuns_tunnels(), "a sighting ends the rule")
+
+
 # ---- spikes and roadblocks ----
 
 

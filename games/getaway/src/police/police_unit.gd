@@ -11,6 +11,7 @@ extends TrafficCar
 ##            going slower than PIT_MAX_KMH, it turns into the target's rear quarter to spin it.
 ## Arrived where it was sent, a unit does not park: it goes on round the junctions nearest its orders, taking
 ## one no other unit is heading for. So a place no road reaches (a rooftop) is circled, not queued for.
+## While dispatch shuns the tunnels (early in a level 1 search) no route it plans goes down one.
 ##
 ## Seeing: every physics tick it asks Sight whether it sees `target`. It tells the dispatcher when there is a
 ## reason to: a response is under way, the target is wanted (`target_desc.wanted`), or the target is one of the
@@ -120,6 +121,8 @@ var _visited: Array[int] = []
 ## True once the unit has left its route to chase, until it plans a new one.
 var _off_route := false
 var _replan_asked := false
+## Dispatch's shuns_tunnels(), as the route in hand was planned with it.
+var _tunnel_shy := false
 var _planned_for: Variant = null
 var _planned_at := -INF
 var _emergency := false
@@ -174,6 +177,11 @@ func can_drive(edge_index: int) -> bool:
 	return crossing == null or crossing.usable(edge_index)
 
 
+# Whether a route may be planned down a road: one the unit can drive, and not a tunnel it is keeping out of.
+func _can_route(edge_index: int) -> bool:
+	return can_drive(edge_index) and not (_tunnel_shy and graph.edges[edge_index].kind == "tunnel")
+
+
 ## Makes the unit plan its route again on the next tick: call it when a road has been closed or opened.
 func replan() -> void:
 	_replan_asked = true
@@ -204,6 +212,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		_mode = &"search" if dispatcher.state() == &"search" else &"respond"
 	_set_emergency(order != null)
+	var shy := dispatcher != null and dispatcher.shuns_tunnels()
+	if shy != _tunnel_shy:
+		_tunnel_shy = shy
+		# The route in hand is thrown away, and with it the junctions planned ahead but never reached.
+		_visited.clear()
+		_replan_asked = true
 	_keep_route(order)
 	_follow_route(delta)
 
@@ -409,9 +423,9 @@ func _plan_for(at: Vector3, afresh: bool) -> void:
 		_goal = road[1]
 	var here := graph.edge_between(road[0], road[1])
 	# Not back the way it is facing, unless there is no other way.
-	var path := graph.path(road[1], _goal, func(edge_index: int) -> bool: return edge_index != here and can_drive(edge_index))
+	var path := graph.path(road[1], _goal, func(edge_index: int) -> bool: return edge_index != here and _can_route(edge_index))
 	if path.is_empty():
-		path = graph.path(road[1], _goal, can_drive)
+		path = graph.path(road[1], _goal, _can_route)
 	if path.is_empty():
 		path = PackedInt32Array([road[1]])
 	path.insert(0, road[0])
@@ -430,13 +444,13 @@ func _plan_ahead() -> void:
 	_visited.append(last.to)
 	if _visited.size() > VISIT_MEMORY:
 		_visited.pop_front()
-	var onward := func(edge_index: int) -> bool: return edge_index != last.edge and can_drive(edge_index)
+	var onward := func(edge_index: int) -> bool: return edge_index != last.edge and _can_route(edge_index)
 	var next := _pick_goal(last.to)
 	var route := PackedInt32Array()
 	if next >= 0:
 		route = graph.path(last.to, next, onward)
 		if route.size() < 2:
-			route = graph.path(last.to, next, can_drive)
+			route = graph.path(last.to, next, _can_route)
 	if route.size() < 2:
 		# Nowhere else to look: take any road on from here, and only at a dead end go back.
 		route = PackedInt32Array([last.to, last.from])
@@ -478,7 +492,7 @@ func _ring_round(at: Vector3, from_node: int) -> Array[int]:
 		var node: int = frontier.pop_back()
 		for edge_index in graph.edges_at(node):
 			var next := graph.other_end(edge_index, node)
-			if not reached.has(next) and can_drive(edge_index):
+			if not reached.has(next) and _can_route(edge_index):
 				reached[next] = true
 				frontier.append(next)
 	var nodes: Array[int] = []

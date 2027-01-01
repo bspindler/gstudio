@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.6 (2026-12-31)
+- Level 1 police now sweep the open streets before driving through the tunnel, so ducking in out of sight gives you a real chance to lose them.
+
 ## 0.1.5 (2026-12-31)
 - Searching police now try junctions they haven't been sent to yet, so the hunt sweeps outward instead of circling back to the same corners.
 

@@ -30,6 +30,9 @@ const LOSE_TIME_L2 := 75.0
 ## Seconds between fresh orders for the searching units, so they keep up with the growing area. The roadblocks
 ## are moved out to the area's new edge on the same beat.
 const SEARCH_RETASK_TIME := 15.0
+## At level 1, searching units keep their routes out of the tunnels until this long after the last sighting, so
+## that they sweep the open streets first and do not drive straight through the hiding place.
+const TUNNEL_SHY_TIME := 30.0
 
 ## What car_description() gives once the police know the player is on foot. An observer that sees the player
 ## out of a car reports this as the description.
@@ -196,6 +199,12 @@ func car_description() -> Dictionary:
 ## Seconds with no sighting after which this response gives up.
 func lose_time() -> float:
 	return LOSE_TIME_L1 if _level <= 1 else LOSE_TIME_L2
+
+
+## Whether units on their way somewhere should keep out of the tunnels for now: a level 1 search, early on.
+## It is about the routes they plan only. A unit that sees its target follows it anywhere.
+func shuns_tunnels() -> bool:
+	return _state == &"search" and _level <= 1 and _since_sighting < TUNNEL_SHY_TIME
 
 
 ## The area the police are looking in: 60 m round the last known position during a pursuit, growing during a
