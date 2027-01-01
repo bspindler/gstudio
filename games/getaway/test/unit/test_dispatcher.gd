@@ -173,6 +173,46 @@ func test_search_units_are_sent_to_junctions_inside_the_area():
 	assert_eq(targets.count(targets[0]), 1, "units are spread over different junctions")
 
 
+func test_search_does_not_repeat_a_junction_while_others_are_left():
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME)
+	var sent := dispatcher.assignments().values()
+	assert_eq(sent, [HERE, HERE, HERE], "only one junction in the first area")
+	# The area grows to 120 m and then 180 m, each time with enough unvisited junctions for all three.
+	for retask in 2:
+		_run(dispatcher, Dispatcher.SEARCH_RETASK_TIME)
+		for target: Vector3 in dispatcher.assignments().values():
+			assert_does_not_have(sent, target, "retask %d" % (retask + 1))
+			sent.append(target)
+
+
+func test_search_starts_over_once_every_junction_is_used():
+	var escalation := Escalation.new()
+	escalation.levels[0].units = 6
+	var dispatcher := _dispatcher(escalation)
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, Dispatcher.LOST_SIGHT_TIME + Dispatcher.SEARCH_RETASK_TIME)
+	# Five junctions in the area, four of them unvisited, and six units.
+	var targets := dispatcher.assignments().values()
+	for node: Vector3 in graph.nodes:
+		if dispatcher.search_area().contains(node):
+			assert_has(targets, node, "every junction gets a unit, the used one included")
+	assert_eq(targets.count(HERE), 1)
+
+
+func test_searched_junctions_are_forgotten_on_a_sighting_and_on_giving_up():
+	var dispatcher := _dispatcher()
+	dispatcher.report_sighting(HERE, CAR)
+	_run(dispatcher, 20.0)
+	assert_false(dispatcher._searched.is_empty())
+	dispatcher.report_sighting(HERE, CAR)
+	assert_true(dispatcher._searched.is_empty(), "a pursuit starts the next search afresh")
+	_run(dispatcher, Dispatcher.LOSE_TIME_L1)
+	assert_eq(dispatcher.state(), &"gave_up")
+	assert_true(dispatcher._searched.is_empty())
+
+
 func test_same_seed_gives_same_search():
 	var first := _dispatcher()
 	var second := _dispatcher()

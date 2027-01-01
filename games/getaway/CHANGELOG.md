@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.5 (2026-12-31)
+- Searching police now try junctions they haven't been sent to yet, so the hunt sweeps outward instead of circling back to the same corners.
+
 ## 0.1.4 (2026-12-31)
 - Blank street-level walls now have a concrete plinth and recessed metal doors.
 

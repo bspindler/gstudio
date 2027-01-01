@@ -58,6 +58,8 @@ var _area: SearchArea
 var _watch_posts: Array[Vector3] = []
 ## Where the searching units were last sent.
 var _search_points: Array[Vector3] = []
+## The junctions searchers have been sent to since the last sighting, or since they were all last used up.
+var _searched: Array[Vector3] = []
 var _assignments: Dictionary[int, Vector3] = {}
 ## The cordon: the roads blocked now, and the circle they are the ways out of. The circle is the search area
 ## as it stood when the roadblocks were last placed; null when no roadblocks are out.
@@ -95,6 +97,7 @@ func report_sighting(pos: Vector3, car_desc: Dictionary) -> void:
 	_car_desc = car_desc
 	_since_sighting = 0.0
 	_search_points.clear()
+	_searched.clear()
 	if _area == null:
 		_area = SearchArea.new(pos)
 	else:
@@ -249,6 +252,7 @@ func _stand_down() -> void:
 	_lift_roadblocks()
 	_assignments.clear()
 	_search_points.clear()
+	_searched.clear()
 	_state = &"gave_up"
 	state_changed.emit(_state)
 
@@ -281,7 +285,9 @@ func _cordon_holds_area() -> bool:
 
 
 ## Picks a junction inside the search area for each searching unit, a different one each while there are
-## enough, and gives the orders out. With no junction in the area, they go to its centre.
+## enough, and gives the orders out. Junctions nobody has been sent to yet come first, so the search sweeps
+## outward as the area grows; once all of them have been used it starts over. With no junction in the area,
+## they go to its centre.
 func _send_searchers() -> void:
 	var inside: Array[Vector3] = []
 	for node in _graph.nodes:
@@ -290,14 +296,21 @@ func _send_searchers() -> void:
 	if inside.is_empty():
 		inside.append(_area.center)
 	var units: int = escalation.at(_level).units
-	var left := inside.duplicate()
+	var left := inside.filter(func(point: Vector3) -> bool: return not _searched.has(point))
 	_search_points.clear()
 	for searcher in maxi(units - _post_count(), 0):
 		if left.is_empty():
-			left = inside.duplicate()
+			# All used: start over, still keeping this round's units apart while there are junctions for it.
+			_searched.clear()
+			left = inside.filter(func(point: Vector3) -> bool: return not _search_points.has(point))
+			if left.is_empty():
+				left = inside.duplicate()
+			else:
+				_searched.append_array(_search_points)
 		var point: Vector3 = _rng.pick(left)
 		left.erase(point)
 		_search_points.append(point)
+		_searched.append(point)
 	_assign()
 
 
