@@ -50,3 +50,36 @@ func test_each_strip_still_draws_two_numbers():
 		expected.randi_range(0, 31)
 		expected.randi_range(0, 15)
 	assert_eq(used.randf(), expected.randf())
+
+
+func test_each_upper_window_has_a_stone_sill_under_it():
+	var batch := BuildingKit.Batch.new()
+	BuildingKit.window_band(batch, _PLOT, 4.9, 1.5, Rng.new(1))
+	var panes := _corners(batch)
+	var stone: PackedVector3Array = batch._surfaces["concrete"].vertices
+	# Five faces of four corners to a sill: the back is against the wall.
+	var per_sill := 5 * 4
+	var windows := panes.size() / 4
+	assert_eq(stone.size(), windows * per_sill)
+	for i in windows:
+		var pane := AABB(panes[i * 4], Vector3.ZERO)
+		for corner in 4:
+			pane = pane.expand(panes[i * 4 + corner])
+		var sill := AABB(stone[i * per_sill], Vector3.ZERO)
+		for corner in per_sill:
+			sill = sill.expand(stone[i * per_sill + corner])
+		assert_almost_eq(sill.end.y, pane.position.y, 0.001, "sill sits under its window")
+		# The pane is flat along one of x and z: that is the way out of the wall.
+		var wide := 0 if pane.size.x > pane.size.z else 2
+		var deep := 2 - wide
+		assert_between(sill.size[wide] - pane.size[wide], 0.05, 0.3, "a little wider than the pane")
+		assert_almost_eq(sill.get_center()[wide], pane.get_center()[wide], 0.001, "centred under it")
+		assert_almost_eq(sill.size[deep], 0.1, 0.001, "proud of the wall")
+		assert_false(_PLOT.has_point(Vector2(sill.get_center().x, sill.get_center().z)), "outside the wall")
+	assert_eq(batch.boxes.size(), 0, "sills are not solid")
+
+
+func test_a_shopfront_has_no_sills():
+	var batch := BuildingKit.Batch.new()
+	BuildingKit.shopfront(batch, _PLOT, _PLOT, Rng.new(1))
+	assert_false(batch._surfaces.has("concrete"))

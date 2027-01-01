@@ -11,6 +11,8 @@ const FACE_SIDES := 1
 const FACE_TOP := 2
 const FACE_BOTTOM := 4
 const FACE_ALL := FACE_SIDES | FACE_TOP | FACE_BOTTOM
+## Leaves out the side facing the box's own -z, for a box that stands against a wall.
+const FACE_NO_BACK := 8
 
 const GROUND_FLOOR_M := 4.0
 const FLOOR_M := 3.2
@@ -73,6 +75,12 @@ const _WINDOW_SEED := 7
 # Bare wall between neighbouring windows: flats, then the slim piers of a shopfront.
 const _PIER_M := 0.8
 const _SHOP_PIER_M := 0.3
+# Bare wall left at each end of a side of windows.
+const _CORNER_M := 1.0
+# A stone sill: how far it runs past the pane at each end, its height, and how far it stands out of the wall.
+const _SILL_LIP_M := 0.08
+const _SILL_HEIGHT_M := 0.08
+const _SILL_DEPTH_M := 0.1
 # A back door on a blank ground floor (width, height), and the width of its frame.
 const _DOOR_M := Vector2(1.2, 2.4)
 const _FRAME_M := 0.12
@@ -166,7 +174,8 @@ class Batch:
 			add_quad(material, corner + x + z, -z, y)  # +x
 			add_quad(material, corner, z, y)  # -x
 			add_quad(material, corner + z, x, y)  # +z
-			add_quad(material, corner + x, -x, y)  # -z
+			if not faces & BuildingKit.FACE_NO_BACK:
+				add_quad(material, corner + x, -x, y)  # -z
 		if faces & FACE_TOP:
 			add_quad(material, corner + y + z, x, -z)
 		if faces & FACE_BOTTOM:
@@ -360,10 +369,12 @@ static func roof(batch: Batch, plot: Rect2, height: float, rng: Rng) -> void:
 		batch.add_box("painted_metal", Vector3(centre.x, height + 1.25, centre.y) + offset, Vector3(4.0, 2.5, 3.0))
 
 
-## A band of windows round all four sides of a plot, `height` tall with its sill at `y`. Some are lit.
+## A band of windows round all four sides of a plot, `height` tall with its sill at `y`. Some are lit, and each
+## stands on a stone sill.
 static func window_band(batch: Batch, plot: Rect2, y: float, height: float, rng: Rng, window_m: float = _WINDOW_M) -> void:
 	for side in 4:
 		_window_strip(batch, plot, side, y, height, rng, window_m)
+		_sills(batch, plot, side, y, window_m)
 
 
 ## A shop's ground floor: display windows and an awning on each side of the plot that is on the lot's edge.
@@ -525,8 +536,7 @@ static func _plinth(batch: Batch, middle: Vector3, basis: Basis, from: float, to
 
 ## One window to a bay about `window_m` wide, with `pier_m` of bare wall between neighbours.
 static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height: float, rng: Rng, window_m: float, pier_m: float = _PIER_M) -> void:
-	var margin := 1.0
-	var length := _side_length(plot, side) - margin * 2.0
+	var length := _side_length(plot, side) - _CORNER_M * 2.0
 	if length < window_m:
 		return
 	var out := _side_normal(side)
@@ -545,6 +555,22 @@ static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height
 	for i in bays:
 		batch.add_quad("windows", origin + along * (i * bay + pier_m * 0.5), along * (bay - pier_m), Vector3(0.0, height, 0.0), uv)
 		uv.position.x += uv.size.x
+
+
+# A shallow stone box under each window of a side's strip, on the same bays. It draws no random numbers.
+static func _sills(batch: Batch, plot: Rect2, side: int, y: float, window_m: float) -> void:
+	var length := _side_length(plot, side) - _CORNER_M * 2.0
+	if length < window_m:
+		return
+	var out := _side_normal(side)
+	var along := Vector3.UP.cross(out)
+	var basis := Basis(along, Vector3.UP, out)
+	var bays := int(length / window_m)
+	var bay := length / bays
+	var size := Vector3(bay - _PIER_M + _SILL_LIP_M * 2.0, _SILL_HEIGHT_M, _SILL_DEPTH_M)
+	var first := _side_middle(plot, side) + out * _SILL_DEPTH_M * 0.5 + Vector3(0.0, y - _SILL_HEIGHT_M * 0.5, 0.0)
+	for i in bays:
+		batch.add_box("concrete", first + along * ((i + 0.5) * bay - length * 0.5), size, FACE_ALL | FACE_NO_BACK, basis)
 
 
 # Sides are 0 north (-z), 1 east (+x), 2 south (+z), 3 west (-x).

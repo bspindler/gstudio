@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.5.3 (2027-01-01)
+- Upper-floor windows now sit on stone sills, so building walls have more depth and catch the streetlight.
+
 ## 0.5.2 (2027-01-01)
 - The camera now jolts toward the hit when you crash your car, harder for a harder hit.
 
