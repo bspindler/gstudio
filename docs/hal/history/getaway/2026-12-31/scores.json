@@ -28,6 +28,20 @@
           }
         }
       }
+    },
+    {
+      "run": "run-2027-01-01T06-00-05-825Z",
+      "at": "2027-01-01T08:00:43.682Z",
+      "scorers": {
+        "getaway": {
+          "fitness": 75.83,
+          "measures": {
+            "coldEscapes": 87.5,
+            "hotEscapes": 40,
+            "smooth": 100
+          }
+        }
+      }
     }
   ]
 }

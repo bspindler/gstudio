@@ -16,6 +16,22 @@
           }
         }
       }
+    },
+    {
+      "run": "run-2027-01-01T06-00-05-825Z",
+      "at": "2027-01-01T08:00:43.682Z",
+      "scorers": {
+        "tidepool-pals": {
+          "fitness": 98.54,
+          "measures": {
+            "inBand": 98.6,
+            "noWalls": 100,
+            "goalReach": 96.83,
+            "variety": 98.74,
+            "tension": 79.16
+          }
+        }
+      }
     }
   ]
 }

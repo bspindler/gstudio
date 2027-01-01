@@ -15,6 +15,21 @@
           }
         }
       }
+    },
+    {
+      "run": "run-2027-01-01T06-00-05-825Z",
+      "at": "2027-01-01T08:00:43.682Z",
+      "scorers": {
+        "lanternkeep": {
+          "fitness": 98.55,
+          "measures": {
+            "inBand": 100,
+            "noSpikes": 95.65,
+            "watch": 100,
+            "tension": 92.5
+          }
+        }
+      }
     }
   ]
 }
