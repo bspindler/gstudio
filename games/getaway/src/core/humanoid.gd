@@ -103,6 +103,9 @@ const _OUTFITS: Array[Dictionary] = [
 ]
 const _SKIN := Color(0.16, 0.1, 0.075)
 const _ZIP_COLOUR := Color(0.32, 0.34, 0.37)
+## The robber's jacket, darker than the clothes under it, and its zip.
+const _JACKET_COLOUR := Color(0.045, 0.048, 0.06)
+const _JACKET_ZIP_COLOUR := Color(0.2, 0.21, 0.23)
 const _UMBRELLAS: Array[Color] = [Color(0.03, 0.03, 0.035), Color(0.3, 0.05, 0.05), Color(0.06, 0.1, 0.22)]
 
 @export var look := Look.ROBBER
@@ -276,6 +279,8 @@ func _build_model(scene: PackedScene) -> bool:
 		_helmet(head, colours.head, colours.visor)
 	else:
 		_balaclava(head, colours.head, colours.visor)
+	if look == Look.ROBBER:
+		_dress_robber(skeleton, colours)
 	_gun(_attachment(skeleton, _HAND_BONE, "Gun"))
 	# In the chest bone's space +Z is the way the figure faces.
 	var chest := _attachment(skeleton, _CHEST_BONE, "Kit")
@@ -403,6 +408,32 @@ func _dress_civilian(skeleton: Skeleton3D, colours: Dictionary) -> void:
 		add_child(_umbrella)
 		_grip = UmbrellaGrip.new()
 		skeleton.add_child(_grip)
+
+
+# The robber's short jacket: a body to the hips with a hem, a stand-up collar, a zip, and sleeves that stop
+# short of the hands. +Z is ahead on the hips and chest; on the arms +Y runs toward the hand.
+func _dress_robber(skeleton: Skeleton3D, colours: Dictionary) -> void:
+	var cloth: Material = _shared("jacket", func() -> Material: return _cloth(colours, _JACKET_COLOUR))
+	var rib: Material = _shared("jacket rib", func() -> Material: return _cloth(colours, _JACKET_COLOUR.darkened(0.4)))
+	var zip: Material = _shared("jacket zip", func() -> Material: return _matte(_JACKET_ZIP_COLOUR, 0.35))
+	var hips := _attachment(skeleton, _HIPS_BONE, "JacketHipsBone")
+	var waist := _tube("jacket waist", 0.16, 0.17, 0.18)
+	_shared_part(hips, "JacketWaist", waist, cloth, Vector3(0.0, 0.08, 0.02)).scale = Vector3(1.08, 1.0, 1.05)
+	var hem := _tube("jacket hem", 0.175, 0.175, 0.04)
+	_shared_part(hips, "JacketHem", hem, rib, Vector3(0.0, -0.01, 0.02)).scale = Vector3(1.08, 1.0, 1.05)
+	var low_zip := _box("jacket zip low", Vector3(0.012, 0.17, 0.012))
+	_shared_part(hips, "JacketZipWaist", low_zip, zip, Vector3(0.0, 0.08, 0.197)).rotation.x = -0.065
+	var chest := _attachment(skeleton, _CHEST_BONE, "JacketChestBone")
+	var body := _tube("jacket body", 0.148, 0.165, 0.5)
+	_shared_part(chest, "JacketBody", body, cloth, Vector3(0.0, -0.11, 0.015)).scale = Vector3(1.1, 1.0, 0.95)
+	_shared_part(chest, "JacketCollar", _tube("jacket collar", 0.102, 0.12, 0.075), rib, Vector3(0.0, 0.17, 0.005))
+	var high_zip := _box("jacket zip high", Vector3(0.012, 0.47, 0.012))
+	_shared_part(chest, "JacketZip", high_zip, zip, Vector3(0.0, -0.11, 0.167)).rotation.x = -0.032
+	for side: String in ["L", "R"]:
+		var upper := _attachment(skeleton, "DEF-upper_arm." + side, "JacketUpperBone" + side)
+		_shared_part(upper, "JacketSleeve" + side, _pill("jacket sleeve", 0.064, 0.36), cloth, Vector3(0.0, 0.125, 0.0))
+		var lower := _attachment(skeleton, "DEF-forearm." + side, "JacketLowerBone" + side)
+		_shared_part(lower, "JacketCuff" + side, _tube("jacket cuff", 0.046, 0.06, 0.24), cloth, Vector3(0.0, 0.11, 0.0))
 
 
 # What tells the front of a coat from its back: a belt, and down the front either a dark opening under two

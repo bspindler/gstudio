@@ -155,6 +155,40 @@ func test_model_is_dressed_for_its_look():
 	assert_ne(police_cloth.albedo_color, robber_cloth.albedo_color, "police and robbers dress differently")
 
 
+const _JACKET: Array[String] = [
+	"JacketBody", "JacketWaist", "JacketHem", "JacketCollar", "JacketZip", "JacketZipWaist",
+	"JacketSleeveL", "JacketSleeveR", "JacketCuffL", "JacketCuffR",
+]
+
+
+func test_only_the_robber_wears_the_jacket():
+	assert_eq(_figure().has_model(), _model_is_fetched())
+	if not _model_is_fetched():
+		return
+	for look: Humanoid.Look in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
+		var figure := _figure(look)
+		for part: String in _JACKET:
+			var worn := figure.find_child(part, true, false)
+			assert_eq(worn != null, look == Humanoid.Look.ROBBER, "look %d: %s" % [look, part])
+
+
+func test_the_jacket_is_darker_than_the_body_and_leaves_the_gun_clear():
+	var figure := _figure()
+	assert_eq(figure.has_model(), _model_is_fetched())
+	if not _model_is_fetched():
+		return
+	var mannequin: MeshInstance3D = figure.find_child("Mannequin", true, false)
+	var body := (mannequin.get_surface_override_material(0) as StandardMaterial3D).albedo_color
+	var jacket: MeshInstance3D = figure.find_child("JacketBody", true, false)
+	var cloth := (jacket.material_override as StandardMaterial3D).albedo_color
+	assert_lt(cloth.get_luminance(), body.get_luminance() * 0.6, "clearly darker")
+	figure.pose(&"aim")
+	await _frames(30)
+	var slide: MeshInstance3D = figure.find_child("Slide", true, false)
+	var from_jacket := jacket.global_transform.affine_inverse() * slide.global_position
+	assert_gt(Vector2(from_jacket.x, from_jacket.z).length(), 0.25, "the gun is well out of the jacket")
+
+
 func test_an_act_plays_once_then_the_pose_carries_on():
 	if not _model_is_fetched():
 		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")

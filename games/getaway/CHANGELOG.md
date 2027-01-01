@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.5.6 (2027-01-01)
+- The driver now wears a short dark jacket with a collar, hem and zip, so they cut a proper silhouette on foot.
+
 ## 0.5.5 (2027-01-01)
 - People out in the rain now wear longer, flared coats with a belt and a clear front: two lapels over a dark opening, or a zip on hooded coats.
 
