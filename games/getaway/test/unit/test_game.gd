@@ -18,6 +18,7 @@ func before_all():
 	game.save_path = ""
 	# Traffic has its own tests below, in a game of its own; here the alley and street stay empty.
 	game.traffic_enabled = false
+	game.police_enabled = false
 	add_child(game)
 	await wait_physics_frames(60)
 

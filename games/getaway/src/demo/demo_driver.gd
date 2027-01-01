@@ -231,6 +231,8 @@ func _ready() -> void:
 	var main: Game = load(MAIN_SCENE).instantiate()
 	# A demo plays a new game and leaves the player's save alone.
 	main.save_path = ""
+	# The demos are scripted drives with nothing to be hunted for: no patrol car gets in the way.
+	main.police_enabled = false
 	add_child(main)
 	_game = main
 	var harbor: Harbor = main.get_node("Harbor")

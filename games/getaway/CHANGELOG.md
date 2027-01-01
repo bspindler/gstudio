@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.4.0 (2027-01-01)
+- Police now patrol the harbor streets: let them see you crash and they will come after you, in your car or on foot.
+
 ## 0.3.0 (2027-01-01)
 - Lie low at the hideout bed to wake to a dry, sunlit Harbor; rest again and the rainy night returns.
 

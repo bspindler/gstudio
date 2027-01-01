@@ -220,6 +220,39 @@ func test_a_suppressed_watched_weapon_frightens_less_too():
 	assert_false(near.is_panicking(), "the quiet gun's shot does not carry 12 m")
 
 
+func test_the_police_are_on_the_streets_and_idle_until_they_see_something():
+	assert_not_null(game.police)
+	assert_same(game.police.get_parent(), game)
+	assert_gt(game.police.units().size(), 0, "patrol cars are out")
+	assert_eq(game.police.dispatcher.state(), &"idle", "nothing has been witnessed")
+	assert_same(game.player.foot.dispatcher, game.police.dispatcher)
+	for unit in game.police.units():
+		assert_not_null(unit.get_node_or_null("TyreSmoke"), "dressed like every other car")
+		var look := unit.get_node_or_null("Look") as CarLook
+		if look != null:
+			for lamp in look.headlights:
+				assert_false(lamp.shadow_enabled, "police head lamps cast no shadows")
+
+
+func test_the_police_are_after_the_players_car_or_body():
+	var car := game.player.car
+	assert_true(game.player.state.mode == PlayerState.Mode.DRIVING or game.player.state.enter_car(car))
+	await wait_physics_frames(3)
+	assert_same(game.police.target, car)
+	game.player.state.exit_car()
+	await wait_physics_frames(3)
+	assert_same(game.police.target, game.player.get_node("Figure"))
+	game.player.state.enter_car(car)
+	await wait_physics_frames(3)
+	assert_same(game.police.target, car)
+
+
+func test_the_police_response_reaches_the_sirens():
+	assert_false(game.audio.sirens_on)
+	game.police.dispatcher.report_sighting(game.player.car.global_position, {})
+	assert_true(game.audio.sirens_on)
+
+
 func test_a_car_taken_out_of_the_tree_is_not_what_the_traffic_is_kept_round():
 	var car := game.player.car
 	assert_true(game.player.state.mode == PlayerState.Mode.DRIVING or game.player.state.enter_car(car))

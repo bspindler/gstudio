@@ -52,6 +52,7 @@ func test_the_demo_car_stays_between_the_kerbs_through_both_turns():
 	game.get_node("Harbor").bake_navmesh = false
 	game.save_path = ""
 	game.traffic_enabled = false
+	game.police_enabled = false
 	add_child_autofree(game)
 	var harbor: Harbor = game.get_node("Harbor")
 	var demo := DemoDriver.build("fast_drive", harbor.district)

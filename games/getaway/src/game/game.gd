@@ -7,6 +7,7 @@ extends Node3D
 ##
 ## It also keeps the streets busy: a TrafficSpawner puts cars and people round the player, every traffic car
 ## is dressed like the player's, and each shot fired by a weapon given to watch_weapon() is told to the traffic.
+## A PoliceForce patrols them, after the player's car or body, and does nothing until it sees a reason to.
 ##
 ## Sound is one Audio node: the rain, each gun's shot, and the engine of whichever car the player drives.
 ## The player's guns are the dealer's, on the game's clock and dice; their shots show, are heard, raise
@@ -27,6 +28,8 @@ const TRAFFIC_LIGHT_FADE_M := 15.0
 @export var save_path := ""
 ## Turn off for a world with no traffic and nobody on the pavements.
 @export var traffic_enabled := true
+## Turn off for a world with no police on the streets.
+@export var police_enabled := true
 
 var clock := Clock.new()
 var settings: Settings
@@ -45,7 +48,12 @@ var rng: Rng
 var traffic: TrafficSpawner
 ## The world's sound.
 var audio: Audio
+## The district's police, or null when police_enabled is off.
+var police: PoliceForce
 
+# What the police can tell about the player. One dictionary for the car and the body on foot, so that being
+# wanted carries over from one to the other.
+var _police_desc := {}
 # The engine sound of each car the player has driven, by the car's instance id.
 var _engines := {}
 # The guns whose shots the Audio already plays: a weak reference to each, by instance id.
@@ -120,12 +128,27 @@ func _ready() -> void:
 		traffic.camera = player.camera_rig.camera
 		traffic.player = _who_the_traffic_is_round()
 		player.arms.gunfire.connect(traffic.report_gunfire)
+	if police_enabled and harbor.district != null:
+		police = load(PoliceForce.SCENE).instantiate()
+		police.name = "Police"
+		add_child(police)
+		police.setup(
+			harbor.district, clock, rng, heat, HabitMemory.new(), Sight.new(clock, get_world_3d()), night.preset,
+			DISTRICT, traffic.crossing if traffic != null else null
+		)
+		police.set_target(_who_the_traffic_is_round(), _police_desc)
+		player.foot.dispatcher = police.dispatcher
+		audio.watch_dispatcher(police.dispatcher)
 
 
 func _physics_process(delta: float) -> void:
 	clock.advance(delta)
 	if traffic != null:
 		traffic.player = _who_the_traffic_is_round()
+	if police != null:
+		var quarry := _who_the_traffic_is_round()
+		if police.target != quarry:
+			police.set_target(quarry, _police_desc)
 
 
 func _process(_delta: float) -> void:
@@ -205,6 +228,9 @@ func _exit_tree() -> void:
 func _on_node_added(node: Node) -> void:
 	if night != null and node is Car and is_ancestor_of(node):
 		(node as Car).surface_wet = night.raining
+		# Cruisers, driving or at a roadblock, are dressed once their look is built.
+		if police != null and police.is_ancestor_of(node):
+			node.ready.connect(dress_car.bind(node), CONNECT_ONE_SHOT)
 
 
 func _wet_cars_under(node: Node) -> void:

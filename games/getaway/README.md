@@ -313,6 +313,9 @@ that only lights the road within 45 m of the camera.
 The scene saves to `user://getaway_save.json` (`save_path` on the `Main` node). A test or a demo that builds
 `main.tscn` sets `save_path = ""` before adding it to the tree, so it never touches the player's save.
 
+`Game` adds a `PoliceForce` as `game.police` (turn it off with `police_enabled`). Its target is the player's
+car, or their body on foot, and it stays idle until a unit sees a reason to respond.
+
 `Game` adds a `TrafficSpawner` as `game.traffic` (turn it off with `traffic_enabled`). A weapon brought into the
 world goes through `game.watch_weapon(weapon, muzzle)`: each shot shows its muzzle flash and frightens the traffic
 near it (`TrafficSpawner.report_gunfire(at, noise_m)`). A shot quieter than the service pistol's 60 m, a

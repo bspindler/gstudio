@@ -32,6 +32,7 @@ func before_all():
 	game.get_node("Harbor").bake_navmesh = false
 	game.save_path = ""
 	game.traffic_enabled = false
+	game.police_enabled = false
 	add_child(game)
 	demo = DemoDriver.build("driving", game.harbor.district)
 	car = game.player.car

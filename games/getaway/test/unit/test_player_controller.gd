@@ -242,6 +242,7 @@ func test_main_scene_starts_the_player_at_the_hideout_in_the_saloon():
 	# No save file is touched, and the street is left empty for the drive.
 	main.save_path = ""
 	main.traffic_enabled = false
+	main.police_enabled = false
 	add_child_autofree(main)
 	var harbor: Harbor = main.get_node("Harbor")
 	var player: PlayerController = main.get_node("Player")

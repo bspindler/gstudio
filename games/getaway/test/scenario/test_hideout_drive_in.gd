@@ -43,6 +43,7 @@ func before_each():
 	game.save_path = ""
 	# The drive is the thing under test; forty cars round it would only get in its way.
 	game.traffic_enabled = false
+	game.police_enabled = false
 	add_child_autofree(game)
 	# The test drives the car itself, so the keyboard is not read.
 	game.player.controls_enabled = false
