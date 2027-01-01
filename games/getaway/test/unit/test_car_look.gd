@@ -69,6 +69,22 @@ func test_each_car_has_a_body_with_paint_glass_and_trim():
 		assert_eq(paints, 1, "%s: one painted surface" % kind)
 
 
+func test_the_glass_is_smooth_and_reflects_the_street():
+	for kind: String in CARS:
+		var body: MeshInstance3D = _look(_car(kind)).get_node("Body")
+		var glass: StandardMaterial3D = CarLook._material("glass")
+		var used := false
+		for i in body.mesh.get_surface_count():
+			used = used or body.mesh.surface_get_material(i) == glass
+		assert_true(used, "%s: the body is glazed with the shared glass" % kind)
+		assert_lt(glass.roughness, 0.15, "%s: smooth" % kind)
+		assert_gt(glass.metallic, 0.7, "%s: mirrors the street" % kind)
+		# A metal reflects in proportion to its albedo: too dark and it reads as a hole.
+		assert_between(glass.albedo_color.get_luminance(), 0.2, 0.3, "%s: reflective, and still dark" % kind)
+		assert_gt(glass.albedo_color.b, glass.albedo_color.r, "%s: a cool tint" % kind)
+		assert_eq(glass.transparency, BaseMaterial3D.TRANSPARENCY_DISABLED, "%s: opaque" % kind)
+
+
 func test_the_body_fits_the_collision_box():
 	for kind: String in CARS:
 		var car := _car(kind)

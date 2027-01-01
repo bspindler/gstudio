@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.8 (2026-12-31)
+- Car glass now catches the street lights and sky glow instead of looking like a black hole.
+
 ## 0.1.7 (2026-12-31)
 - The getaway driver's dark clothes now stay dark on foot instead of glowing pale.
 

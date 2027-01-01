@@ -362,8 +362,9 @@ static func _material(id: String) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	match id:
 		"glass":
-			# Dark and mirror-smooth: at night a car's glass shows the street, not the inside.
-			material.albedo_color = Color(0.05, 0.06, 0.07)
+			# Dark and mirror-smooth: at night a car's glass shows the street, not the inside. A metal reflects
+			# in proportion to its albedo, so too dark a tint reflects nothing and reads as a hole.
+			material.albedo_color = Color(0.22, 0.25, 0.3)
 			material.metallic = 0.85
 			material.roughness = 0.12
 		"trim":
