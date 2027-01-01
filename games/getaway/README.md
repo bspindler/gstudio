@@ -65,7 +65,8 @@ with its damage cut to `CarDamage.PATCHED`.
 Everything drawn over the game is laid out for 1280x720 and scaled to the window (`Game.SCREEN_SIZE`); the 3D
 picture is still drawn at the window's own size.
 
-- `PauseMenu` (`src/ui/pause_menu.gd`) stops the tree and frees the mouse. It also holds the full map.
+- `PauseMenu` (`src/ui/pause_menu.gd`) stops the tree and frees the mouse. It also holds the full map, and the button that
+  starts a new game, which asks twice and then blanks the save (`Game.erase_progress()`). Settings are kept.
 - `StreetHud` (`src/ui/street_hud.gd`) is the corner map and the line of text for news (`notify()`). It keeps what
   the player knows of the police: units in their line of sight in the last few seconds, and the area being searched.
   Patrols nobody has seen are never on a map.

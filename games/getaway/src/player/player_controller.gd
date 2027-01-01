@@ -16,6 +16,8 @@ signal car_spawned(car: Car)
 signal engine_work_started(car: Car)
 ## The player wanted a car, and theirs is this many metres off: too far to get into.
 signal car_too_far(metres: float)
+## The player wanted a car, there is none beside them, and theirs is not in the world: the police have it.
+signal car_missing
 ## They walked off, or were put down, before it ran.
 signal engine_work_stopped
 
@@ -247,7 +249,10 @@ func _enter_or_exit() -> void:
 				_works_on = nearest
 				_engine_work_left = ENGINE_WORK_S
 				engine_work_started.emit(nearest)
-			elif state.mode == PlayerState.Mode.ON_FOOT and _car_is_there(car):
+			elif state.mode == PlayerState.Mode.ON_FOOT and _works_on == null:
+				if not _car_is_there(car):
+					car_missing.emit()
+					return
 				var metres := PlayerState.distance_to_car(car, state.position)
 				if metres > PlayerState.ENTER_RANGE:
 					car_too_far.emit(metres)

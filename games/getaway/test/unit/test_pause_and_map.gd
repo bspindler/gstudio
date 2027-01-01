@@ -209,3 +209,65 @@ func test_a_car_saved_dead_runs_when_the_game_starts_again():
 	assert_true(kept.stalled())
 	game._on_player_car_spawned(game.player.car)
 	assert_false(game.player.car.damage.stalled())
+
+
+# --- starting over ---
+
+
+func _new_game_button() -> Button:
+	return game.pause_menu.get_node("Menu/Box/NewGame")
+
+
+func test_a_new_game_takes_two_presses():
+	watch_signals(game.pause_menu)
+	# The game's own answer would start the test run's scene again.
+	game.pause_menu.new_game_requested.disconnect(game._start_new_game)
+	game.pause_menu.open_menu()
+	var first := _new_game_button().text
+	_new_game_button().pressed.emit()
+	assert_signal_not_emitted(game.pause_menu, "new_game_requested")
+	assert_ne(_new_game_button().text, first, "it asks")
+	game.pause_menu.close()
+	game.pause_menu.open_menu()
+	assert_eq(_new_game_button().text, first, "the question does not wait for the next time the menu opens")
+	_new_game_button().pressed.emit()
+	_new_game_button().pressed.emit()
+	assert_signal_emit_count(game.pause_menu, "new_game_requested", 1)
+	game.pause_menu.new_game_requested.connect(game._start_new_game)
+
+
+func test_a_new_game_leaves_nothing_of_the_old_one_in_the_save():
+	var path := "user://test_new_game.json"
+	var old := SaveGame.new()
+	Hideout.start_new_game(old)
+	old.data["cash"] = 9000
+	old.data["cars"][0]["impounded"] = true
+	old.data["story"] = {"heard": ["dock_office"]}
+	assert_eq(old.save_to(path), OK)
+	assert_eq(Game.erase_progress(path), OK)
+	var fresh := SaveGame.load_from(path)
+	assert_eq(fresh.data, SaveGame.defaults())
+	assert_true(Hideout.is_new_game(fresh))
+	DirAccess.remove_absolute(path)
+
+
+# --- a car in the pound ---
+
+
+func test_a_player_whose_car_is_in_the_pound_is_told_where_to_get_it_back():
+	await _put_on_foot_beside_the_car()
+	var at := game.player.state.position
+	assert_ne(game.job.task(), Game.CAR_IN_POUND)
+	game.hideout.garage.impound(Garage.START_CARS[0])
+	await wait_physics_frames(3)
+	assert_eq(game.street_hud.task(), Game.CAR_IN_POUND)
+	assert_eq(game.street_hud.goal, game.harbor.district.features.hideout.door, "the map points at home")
+	await _press(&"enter_exit")
+	assert_eq(game.street_hud.notice(), Game.CAR_IN_POUND, "and F says so too")
+	game.hideout.wallet.cash = Garage.IMPOUND_FEE
+	assert_true(game.hideout.garage.recover_impounded(game.hideout.wallet, Garage.START_CARS[0]))
+	await wait_physics_frames(3)
+	assert_ne(game.street_hud.task(), Game.CAR_IN_POUND)
+	assert_null(game.street_hud.goal)
+	assert_true(is_instance_valid(game.player.car))
+	game.player.stand_at(at)

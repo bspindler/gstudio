@@ -7,8 +7,13 @@ extends CanvasLayer
 
 ## The player wants to start again from the hideout.
 signal restart_requested
+## The player wants to throw their progress away and start from the beginning. They have been asked twice.
+signal new_game_requested
 ## The player wants to leave the game.
 signal quit_requested
+
+const _NEW_GAME := "Start a new game"
+const _NEW_GAME_SURE := "Erase everything? Press again"
 
 ## Turned off, the keys do nothing: a panel is open.
 var allowed := Callable()
@@ -19,6 +24,7 @@ var map: CityMap
 var _menu: Control
 var _map_page: Control
 var _resume: Button
+var _new_game: Button
 var _mouse_was := Input.MOUSE_MODE_VISIBLE
 
 
@@ -48,6 +54,7 @@ func is_map_open() -> bool:
 
 
 func open_menu() -> void:
+	_new_game.text = _NEW_GAME
 	_open(_menu)
 	_resume.grab_focus()
 
@@ -106,6 +113,13 @@ func _on_shade_input(event: InputEvent) -> void:
 		close()
 
 
+func _on_new_game() -> void:
+	if _new_game.text == _NEW_GAME:
+		_new_game.text = _NEW_GAME_SURE
+	else:
+		new_game_requested.emit()
+
+
 func _build_menu() -> Control:
 	var middle := CenterContainer.new()
 	middle.name = "Menu"
@@ -120,8 +134,10 @@ func _build_menu() -> Control:
 	_resume = _button(box, "Resume", close)
 	_button(box, "Map", open_map)
 	_button(box, "Restart from the hideout", func() -> void: restart_requested.emit())
+	_new_game = _button(box, _NEW_GAME, _on_new_game)
+	_new_game.name = "NewGame"
 	_button(box, "Quit", func() -> void: quit_requested.emit())
-	_text(box, "Restarting keeps your money and guns. A dead car comes back running, but still damaged.", 16)
+	_text(box, "Restarting puts you back at the hideout with your car, money and guns. A car in the police pound stays there.\nA new game starts from the first phone call, with nothing kept.", 16)
 	return middle
 
 

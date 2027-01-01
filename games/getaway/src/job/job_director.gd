@@ -100,6 +100,8 @@ func interact() -> bool:
 func task() -> String:
 	match runner.state():
 		&"brief":
+			if _game.is_car_in_pound():
+				return Game.CAR_IN_POUND
 			return "" if story.next_call(runner.successes()) != "" else "The planning map in the hideout has the job on it"
 		&"approach":
 			return "Drive to the dock office"
@@ -309,7 +311,7 @@ func _point_the_way() -> void:
 		&"escape", &"home":
 			hud.goal = features.hideout.door
 		_:
-			hud.goal = null
+			hud.goal = features.hideout.door if _game.is_car_in_pound() else null
 	var waiting := is_instance_valid(second_car) and _game.player.state.car != second_car
 	hud.swap_at = second_car.global_position if waiting else null
 

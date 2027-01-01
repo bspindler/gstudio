@@ -2,6 +2,10 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.4 (2027-01-01)
+- The pause screen (Esc) has "Start a new game", which asks twice and then starts from the first phone call.
+- When the police have your car, the game says so and points you to the garage bay in the hideout to get it back.
+
 ## 0.6.3 (2027-01-01)
 - The game no longer starts as a black screen after an update: the play command now picks up changed files by itself first.
 

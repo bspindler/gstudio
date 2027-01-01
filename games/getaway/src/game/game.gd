@@ -28,6 +28,7 @@ const TRAFFIC_LIGHT_FADE_M := 15.0
 const SCREEN_SIZE := Vector2i(1280, 720)
 const ENGINE_DIED := "The engine has died.\nPress F beside the car to get it going again."
 const ENGINE_WORK := "Getting the engine going. Stay by the car."
+const CAR_IN_POUND := "The police have your car. Get it back at the garage bay in the hideout"
 const HELD := "They have you boxed in. Move!"
 const WAKE_AFTER_S := 4.0
 const ENGINE_LEFT := "The engine is still dead."
@@ -166,7 +167,7 @@ func _ready() -> void:
 		police.caught.connect(_on_caught)
 		audio.watch_dispatcher(police.dispatcher)
 	_build_screens()
-	if hideout.garage.is_impounded(Garage.START_CARS[0]):
+	if is_car_in_pound():
 		# Saved with the car in the pound: they start where they woke.
 		player.take_car_away()
 		player.stand_at(hideout.station_position(&"bed"))
@@ -191,6 +192,7 @@ func _build_screens() -> void:
 	pause_menu.fill_map = street_hud.tell
 	add_child(pause_menu)
 	pause_menu.restart_requested.connect(_restart)
+	pause_menu.new_game_requested.connect(_start_new_game)
 	pause_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	if harbor.district != null:
 		street_hud.setup(harbor.district, player, police, sight)
@@ -198,6 +200,9 @@ func _build_screens() -> void:
 	player.state.ejected.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_DIED))
 	player.engine_work_started.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_WORK))
 	player.car_too_far.connect(func(metres: float) -> void: street_hud.notify("Your car is %d m away. It is the square on the map." % ceili(metres)))
+	player.car_missing.connect(func() -> void:
+		if is_car_in_pound():
+			street_hud.notify(CAR_IN_POUND))
 	player.engine_work_stopped.connect(func() -> void: street_hud.notify(ENGINE_LEFT))
 	phone = Phone.new()
 	phone.name = "Phone"
@@ -228,6 +233,26 @@ func _build_screens() -> void:
 func _restart() -> void:
 	pause_menu.close()
 	get_tree().reload_current_scene()
+
+
+# Throws the player's progress away and starts from the beginning. Settings are kept.
+func _start_new_game() -> void:
+	if not save_path.is_empty():
+		var error := erase_progress(save_path)
+		if error != OK:
+			pause_menu.close()
+			street_hud.notify("The old game could not be erased (%s)." % error_string(error))
+			return
+	_restart()
+
+
+## Makes the save at `path` that of a game never played.
+static func erase_progress(path: String) -> Error:
+	return SaveGame.new().save_to(path)
+
+
+func is_car_in_pound() -> bool:
+	return hideout.garage.is_impounded(Garage.START_CARS[0])
 
 
 func _physics_process(delta: float) -> void:

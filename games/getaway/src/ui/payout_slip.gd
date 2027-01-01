@@ -61,6 +61,7 @@ func show_result(title: String, result: Dictionary, heat: float, bill: int) -> v
 		for id: StringName in result.lost:
 			_row(sheet, Dealer.weapon_spec(id).display_name, "taken", _RED)
 		_row(sheet, "The night", "gone", _INK)
+		_text(sheet, "Get the car back at the garage bay, here in the hideout.", 18, _INK)
 	_rule(sheet)
 	if result.won:
 		_row(sheet, "Damage to the car", "none" if bill <= 0 else HideoutPanel._money(bill), _INK if bill <= 0 else _RED)
