@@ -1,0 +1,211 @@
+extends GutTest
+## The pause screen, the two maps, and getting a dead car going again, in the game scene with empty streets.
+
+var game: Game
+
+
+func before_all():
+	game = load("res://scenes/main.tscn").instantiate()
+	game.get_node("Harbor").bake_navmesh = false
+	game.save_path = ""
+	game.traffic_enabled = false
+	game.police_enabled = false
+	add_child(game)
+	await wait_physics_frames(30)
+
+
+func after_all():
+	game.free()
+
+
+func after_each():
+	game.pause_menu.close()
+	game.hideout.close_panel()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _press(action: StringName) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = down
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func _put_on_foot_beside_the_car() -> void:
+	if game.player.state.mode == PlayerState.Mode.DRIVING:
+		game.player.state.exit_car()
+	await wait_physics_frames(5)
+
+
+# --- pausing ---
+
+
+func test_the_keys_are_bound_as_the_screen_says():
+	for pair: Array in [[&"pause", KEY_ESCAPE], [&"map", KEY_M]]:
+		var keys := InputMap.action_get_events(pair[0]).filter(func(e: InputEvent) -> bool: return e is InputEventKey)
+		assert_eq(keys[0].physical_keycode, pair[1])
+
+
+func test_pause_stops_the_game_and_pause_again_goes_on():
+	await _press(&"pause")
+	assert_true(game.pause_menu.is_open())
+	assert_true(get_tree().paused)
+	var at := game.clock.now()
+	for i in 10:
+		await get_tree().physics_frame
+	assert_eq(game.clock.now(), at, "the game's clock stands still")
+	await _press(&"pause")
+	assert_false(get_tree().paused)
+	await wait_physics_frames(3)
+	assert_gt(game.clock.now(), at)
+
+
+func test_pausing_on_foot_lets_go_of_the_mouse_and_gives_it_back():
+	# Headless there is no mouse to hold, so this is only worth asking where there is one.
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var held := Input.mouse_mode
+	game.pause_menu.open_menu()
+	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE)
+	game.pause_menu.close()
+	assert_eq(Input.mouse_mode, held)
+
+
+func test_a_click_beside_the_buttons_goes_back_to_the_game_when_it_is_let_go():
+	game.pause_menu.open_menu()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var shade: ColorRect = game.pause_menu.get_node("Shade")
+	shade.gui_input.emit(click)
+	assert_true(game.pause_menu.is_open(), "still down: it would be a shot")
+	click.pressed = false
+	shade.gui_input.emit(click)
+	assert_false(game.pause_menu.is_open())
+
+
+func test_esc_at_a_hideout_panel_only_closes_the_panel():
+	game.hideout.use_station(&"map")
+	await _press(&"pause")
+	assert_false(game.pause_menu.is_open())
+	assert_false(get_tree().paused)
+
+
+func test_the_game_taken_away_while_paused_does_not_leave_the_tree_stopped():
+	var menu := PauseMenu.new()
+	add_child(menu)
+	menu.open_menu()
+	menu.free()
+	assert_false(get_tree().paused)
+
+
+# --- the maps ---
+
+
+func test_the_map_key_opens_the_full_map_from_the_game_and_from_the_menu():
+	await _press(&"map")
+	assert_true(game.pause_menu.is_map_open())
+	assert_true(get_tree().paused)
+	await _press(&"map")
+	assert_false(game.pause_menu.is_open())
+	await _press(&"pause")
+	assert_false(game.pause_menu.is_map_open())
+	await _press(&"map")
+	assert_true(game.pause_menu.is_map_open())
+
+
+func test_the_full_map_has_everywhere_on_it_and_the_player_where_they_are():
+	game.pause_menu.open_map()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var map := game.pause_menu.map
+	assert_gt(map.size.y, 300.0)
+	assert_eq(map.player_at, game.player.state.location())
+	for node in game.harbor.district.graph.nodes:
+		assert_true(Rect2(Vector2.ZERO, map.size).has_point(map.to_px(node)), "%s is on the map" % node)
+	var north := map.to_px(Vector3(0.0, 0.0, -100.0))
+	assert_lt(north.y, map.to_px(Vector3.ZERO).y, "north is up")
+
+
+func test_the_corner_map_turns_so_that_ahead_is_up():
+	var map := game.street_hud.map
+	for facing: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2(-0.6, 0.8)]:
+		map.facing = facing
+		map.player_at = Vector3(40.0, 0.0, -25.0)
+		map.refresh()
+		var me := map.to_px(map.player_at)
+		var ahead := map.to_px(map.player_at + Vector3(facing.x, 0.0, facing.y) * 50.0)
+		assert_almost_eq(ahead.x, me.x, 0.01, str(facing))
+		assert_lt(ahead.y, me.y, str(facing))
+
+
+func test_the_way_home_shows_on_the_edge_when_home_is_off_the_corner_map():
+	var map := game.street_hud.map
+	map.player_at = game.harbor.district.features.hideout.position + Vector3(400.0, 0.0, 0.0)
+	map.refresh()
+	var spot := map.to_px_on_map(game.harbor.district.features.hideout.position)
+	assert_true(Rect2(Vector2.ZERO, map.size).has_point(spot))
+
+
+func test_the_map_shows_the_car_the_player_has_left():
+	await _put_on_foot_beside_the_car()
+	game.street_hud.follow(0.0)
+	assert_eq(game.street_hud.map.car_at, game.player.car.global_position)
+	game.player.state.enter_car(game.player.car)
+	game.street_hud.follow(0.0)
+	assert_null(game.street_hud.map.car_at)
+
+
+# --- a dead car ---
+
+
+func test_a_dead_engine_can_be_got_going_again_beside_the_car():
+	var car := game.player.car
+	if game.player.state.mode != PlayerState.Mode.DRIVING:
+		game.player.state.enter_car(car)
+	car.damage.apply_impact(Vector3.FORWARD, CarDamage.WRECK_IMPULSE)
+	car.check_destroyed()
+	assert_eq(game.player.state.mode, PlayerState.Mode.ON_FOOT, "thrown out")
+	assert_eq(game.street_hud.notice(), Game.ENGINE_DIED)
+	await wait_physics_frames(5)
+	await _press(&"enter_exit")
+	assert_eq(game.player.state.mode, PlayerState.Mode.ON_FOOT, "not at once")
+	assert_eq(game.street_hud.notice(), Game.ENGINE_WORK)
+	game.player._work_on_engine(PlayerController.ENGINE_WORK_S)
+	assert_eq(game.player.state.mode, PlayerState.Mode.DRIVING)
+	assert_false(car.damage.stalled())
+	assert_eq(car.damage.panels.front, CarDamage.PATCHED, "running, and still battered")
+	# And it can die again.
+	car.damage.apply_impact(Vector3.FORWARD, CarDamage.WRECK_IMPULSE)
+	car.check_destroyed()
+	assert_eq(game.player.state.mode, PlayerState.Mode.ON_FOOT)
+	car.damage = CarDamage.new()
+	car.check_destroyed()
+
+
+func test_walking_off_leaves_the_engine_dead():
+	await _put_on_foot_beside_the_car()
+	var car := game.player.car
+	car.damage.apply_impact(Vector3.FORWARD, CarDamage.WRECK_IMPULSE)
+	car.check_destroyed()
+	await _press(&"enter_exit")
+	assert_eq(game.street_hud.notice(), Game.ENGINE_WORK)
+	var home := game.player.foot.global_position
+	game.player.foot.global_position += Vector3(0.0, 0.0, 12.0)
+	game.player.state.position = game.player.foot.global_position
+	game.player._work_on_engine(PlayerController.ENGINE_WORK_S)
+	assert_true(car.damage.stalled())
+	assert_eq(game.street_hud.notice(), Game.ENGINE_LEFT)
+	game.player.foot.global_position = home
+	car.damage = CarDamage.new()
+	car.check_destroyed()
+
+
+func test_a_car_saved_dead_runs_when_the_game_starts_again():
+	var kept := game.hideout.garage.damage_of(Garage.START_CARS[0])
+	kept.apply_impact(Vector3.FORWARD, CarDamage.WRECK_IMPULSE)
+	assert_true(kept.stalled())
+	game._on_player_car_spawned(game.player.car)
+	assert_false(game.player.car.damage.stalled())

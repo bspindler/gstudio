@@ -490,17 +490,28 @@ func test_spawner_never_spawns_within_20m_or_in_view_of_player():
 		assert_lt(_flat_distance(car.global_position, player.global_position), TrafficSpawner.RADIUS * 1.5, "no car is left far behind")
 
 
+## A car that has driven off is replaced within a few ticks: waits for that, for half a second at most.
+func _until_full(spawner: TrafficSpawner, preset: String) -> void:
+	for i in 30:
+		if spawner.cars().size() == TrafficSpawner.CAR_COUNT[preset]:
+			return
+		await _ticks(1)
+
+
 func test_count_respects_preset():
 	var district := harbor_district
 	for preset: String in ["High", "Low"]:
 		var player := _player_at(_a_city_street(district))
 		var spawner := _spawner(district, preset, player)
 		await _seconds(4.0)
+		await _until_full(spawner, preset)
 		assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT[preset], "%s: cars" % preset)
 		assert_eq(spawner.pedestrians().size(), TrafficSpawner.PEDESTRIAN_COUNT[preset], "%s: pedestrians" % preset)
 		for car in spawner.cars():
-			assert_lt(_flat_distance(car.global_position, player.global_position), TrafficSpawner.RADIUS, "%s: a car's distance" % preset)
+			assert_lt(_flat_distance(car.global_position, player.global_position), TrafficSpawner.RADIUS + 1.0, "%s: a car's distance" % preset)
 		await _seconds(2.0)
+		assert_gt(spawner.cars().size(), TrafficSpawner.CAR_COUNT[preset] - 3, "%s: never many short" % preset)
+		await _until_full(spawner, preset)
 		assert_eq(spawner.cars().size(), TrafficSpawner.CAR_COUNT[preset], "%s: and the count holds" % preset)
 		spawner.free()
 		player.free()

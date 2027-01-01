@@ -81,6 +81,11 @@ func _screens() -> void:
 	var shots: Array[String] = []
 	var features: Dictionary = _game.harbor.district.features
 	await _save("hideout", shots)
+	for station: StringName in [&"dealer", &"workbench", &"map"]:
+		_game.hideout.use_station(station)
+		await _frames(3)
+		await _save(station, shots)
+	_game.hideout.close_panel()
 	_put_on_street()
 	_key("throttle", true)
 	await _ticks(150)
@@ -98,6 +103,8 @@ func _screens() -> void:
 	await _tap("enter_exit")
 	await _frames(SETTLE_FRAMES)
 	await _save("on-foot", shots)
+	if await _stand_before_a_pedestrian():
+		await _save("pedestrian", shots)
 	_answer({"shots": shots})
 
 
@@ -106,6 +113,25 @@ func _save(label: String, shots: Array[String]) -> void:
 	var image := await _picture()
 	if image.save_png(path) == OK:
 		shots.append(path)
+
+
+# Puts a camera a few metres in front of someone walking. False when nobody is out.
+func _stand_before_a_pedestrian() -> bool:
+	if _game.traffic == null or _game.traffic.pedestrians().is_empty():
+		return false
+	var near := _game.player.state.location()
+	var walkers := _game.traffic.pedestrians()
+	walkers.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return a.global_position.distance_squared_to(near) < b.global_position.distance_squared_to(near))
+	var who: Node3D = walkers[0]
+	var camera := Camera3D.new()
+	camera.fov = 45.0
+	_game.add_child(camera)
+	camera.global_position = who.global_position - who.global_basis.z * 4.2 + who.global_basis.x * 1.2 + Vector3.UP * 1.5
+	camera.look_at(who.global_position + Vector3.UP * 1.0)
+	camera.make_current()
+	await _frames(4)
+	return true
 
 
 # A road node of a district feature: its own, or an end of the road it lies on.

@@ -12,8 +12,17 @@ extends Node3D
 ## The player's own car was made, at the start or at a restart. Whoever dresses cars for the world (effects,
 ## breakable windows) hooks it up here.
 signal car_spawned(car: Car)
+## The player has started on the dead engine of the car beside them: see ENGINE_WORK_S.
+signal engine_work_started(car: Car)
+## The player wanted a car, and theirs is this many metres off: too far to get into.
+signal car_too_far(metres: float)
+## They walked off, or were put down, before it ran.
+signal engine_work_stopped
 
 const DRIVABLE_GROUP := &"drivable_cars"
+## A car whose engine has died is not lost: getting into it takes this long, spent beside it getting it to run.
+## It comes back damaged (CarDamage.get_running()).
+const ENGINE_WORK_S := 4.0
 ## How far out of the hideout door the player stands at the start.
 const DOOR_STEP := 0.6
 const PLAYER_SCENE := "res://scenes/player.tscn"
@@ -46,6 +55,8 @@ var arms: PlayerArms
 var _figure: Node3D
 ## True while the steering comes from keys, false from a stick.
 var _steer_from_keys := true
+var _works_on: Car
+var _engine_work_left := 0.0
 
 
 func _ready() -> void:
@@ -100,7 +111,8 @@ static func way_to_open_road(graph: RoadGraph, node: int) -> int:
 	return best
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_work_on_engine(delta)
 	if state.mode == PlayerState.Mode.DRIVING and not _car_is_there(state.car):
 		# The car went from under the player (despawned, destroyed, taken out of the world): they are on
 		# foot where it last was.
@@ -186,8 +198,41 @@ func _enter_or_exit() -> void:
 			state.exit_car()
 		PlayerState.Mode.ON_FOOT:
 			var nearest := _nearest_drivable_car()
-			if nearest != null:
-				state.enter_car(nearest)
+			if nearest != null and not state.enter_car(nearest) and _works_on == null and _can_work_on(nearest):
+				_works_on = nearest
+				_engine_work_left = ENGINE_WORK_S
+				engine_work_started.emit(nearest)
+			elif state.mode == PlayerState.Mode.ON_FOOT and _car_is_there(car):
+				var metres := PlayerState.distance_to_car(car, state.position)
+				if metres > PlayerState.ENTER_RANGE:
+					car_too_far.emit(metres)
+
+
+func _can_work_on(wreck: Car) -> bool:
+	return (
+		state.mode == PlayerState.Mode.ON_FOOT and controls_enabled and PlayerState.is_wreck(wreck)
+		and PlayerState.distance_to_car(wreck, state.position) <= PlayerState.ENTER_RANGE
+	)
+
+
+# Counts down the work on a dead engine, and gets the player in once it runs.
+func _work_on_engine(delta: float) -> void:
+	if _engine_work_left <= 0.0:
+		return
+	if not _car_is_there(_works_on) or not _can_work_on(_works_on):
+		_engine_work_left = 0.0
+		_works_on = null
+		engine_work_stopped.emit()
+		return
+	_engine_work_left -= delta
+	if _engine_work_left > 0.0:
+		return
+	var mended := _works_on
+	_works_on = null
+	mended.damage.get_running()
+	# So that the car can die, and say so, again.
+	mended.check_destroyed()
+	state.enter_car(mended)
 
 
 ## The drivable car whose bodywork is closest to the player, or null when there is none. A wreck is passed

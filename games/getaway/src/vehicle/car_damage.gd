@@ -32,6 +32,9 @@ const STALL_MEAN := 0.85
 ## The share of its grip a flat tyre keeps.
 const FLAT_TYRE_GRIP := 0.3
 
+## The most damage any one part of a dead car has left after it was got running again (get_running()).
+const PATCHED := 0.6
+
 ## Cash to repair a panel or a wheel from wrecked to new. Part damage costs its share.
 const REPAIR_PANEL := 4000.0
 const REPAIR_WHEEL := 6000.0
@@ -105,6 +108,16 @@ func stalled() -> bool:
 	if panels["front"] > STALL_FRONT:
 		return true
 	return _mean(panels.values() + wheels) > STALL_MEAN
+
+
+## Gets a dead car going again, no more than that: every part is brought back to PATCHED, and flat tyres are
+## changed. The rest is for the hideout to repair.
+func get_running() -> void:
+	for key in PANEL_KEYS:
+		panels[key] = minf(panels[key], PATCHED)
+	for i in WHEEL_COUNT:
+		wheels[i] = minf(wheels[i], PATCHED)
+		flat[i] = false
 
 
 ## Cash to make the car as new.

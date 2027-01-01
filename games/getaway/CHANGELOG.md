@@ -2,6 +2,14 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.5.0 (2027-01-01)
+- Esc now pauses the game and frees the mouse, with buttons to resume, see the map, restart from the hideout or quit.
+- Press M for a map of the whole district, and keep an eye on the new corner map: it turns with you, points the way home, and shows police you have seen and where they are searching.
+- The dealer, workbench, garage and planning map fill the screen at any size, with your guns, parts, car and route drawn out.
+- People in the street are now people, in coats, hats and hoods, some with umbrellas, instead of plain pills.
+- You can walk up onto the pavement again, and so can guards and police officers.
+- A dead engine is no longer the end: press F beside the car and stay there a few seconds to get it running. If your car has rolled away, F tells you how far off it is.
+
 ## 0.4.0 (2027-01-01)
 - Police now patrol the harbor streets: let them see you crash and they will come after you, in your car or on foot.
 

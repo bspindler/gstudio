@@ -26,14 +26,6 @@ func after_each():
 	game.hideout.close_panel()
 
 
-## The button on the row of a hideout panel whose text starts with `text`.
-func _button_on_row(station: StringName, text: String) -> Button:
-	for row in game.hideout.panel(station).get_node("Margin/Box/Rows").get_children():
-		if row is HBoxContainer and row.get_child(0).text.begins_with(text):
-			return row.get_child(1)
-	return null
-
-
 # --- saving ---
 
 
@@ -42,7 +34,7 @@ func test_a_purchase_is_written_to_the_save_file():
 	var cash := game.hideout.wallet.cash
 	var parts := game.hideout.wallet.parts
 	assert_true(game.hideout.use_station(&"dealer"))
-	var buy := _button_on_row(&"dealer", "Salvaged part")
+	var buy := game.hideout.panel(&"dealer").button_for(&"part")
 	assert_not_null(buy)
 	assert_false(buy.disabled, "a new game can afford a part")
 	buy.pressed.emit()

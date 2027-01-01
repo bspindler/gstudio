@@ -1,7 +1,7 @@
 class_name Pedestrian
 extends CharacterBody3D
-## Someone on foot, seen from a distance: a hooded figure that walks round a block's pavement and runs from
-## gunfire and from fast cars.
+## Someone out in the rain: a figure in a coat (Humanoid, CIVILIAN), some with an umbrella, that walks round a
+## block's pavement and runs from gunfire and from fast cars.
 ##
 ## Its body is a capsule on the "people" physics layer (LAYER_PEOPLE). Nothing collides with that layer, so
 ## a car's body is never stopped dead by a person. Instead:
@@ -61,13 +61,18 @@ const RADIUS := 0.24
 const TURN_SPEED := 8.0
 const LAYER_WORLD_MASK := 1
 
-const _COATS: Array[Color] = [
-	Color(0.12, 0.13, 0.16), Color(0.25, 0.2, 0.16), Color(0.16, 0.22, 0.2), Color(0.3, 0.3, 0.32), Color(0.2, 0.14, 0.2)
-]
+## People differ in height by this share either way.
+const HEIGHT_SPREAD := 0.06
+## The share of people who carry an umbrella.
+const UMBRELLA_SHARE := 0.4
+## The ground speed (m/s) the walk and the run are animated for.
+const WALK_ANIMATED_FOR := 1.6
+const RUN_ANIMATED_FOR := 3.0
+## Further from the camera than this a figure moves only every FAR_STEP_S.
+const NEAR_M := 45.0
+const FAR_STEP_S := 1.0 / 15.0
 
-static var _figure: CapsuleMesh
 static var _body_shape: CapsuleShape3D
-static var _coat_materials: Array[StandardMaterial3D] = []
 static var _fear_shape: SphereShape3D
 
 ## The corners of the pavement it walks round, in order. Empty, it stands where it is.
@@ -87,8 +92,7 @@ var _down_for := INF
 var _thrown := Vector3.ZERO
 ## The gunfire damage it has taken.
 var _wounds := 0.0
-## The capsule and the figure hang from this, which tips over when the pedestrian falls.
-var _frame: Node3D
+var _figure: Humanoid
 
 
 ## `corners` is the beat, `next_corner` the index of the corner to walk to first, and `step` is +1 or -1 for
@@ -110,8 +114,9 @@ func start_again(corners: PackedVector3Array, next_corner: int, step: int, rng: 
 	_scatter_left = 0.0
 	_down_for = INF
 	_thrown = Vector3.ZERO
-	if _frame != null:
+	if _figure != null:
 		_tip(0.0)
+		_pose()
 
 
 func _init() -> void:
@@ -121,37 +126,49 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	if _figure == null:
-		_figure = CapsuleMesh.new()
-		_figure.radius = RADIUS
-		_figure.height = HEIGHT
+	if _body_shape == null:
 		_body_shape = CapsuleShape3D.new()
 		_body_shape.radius = RADIUS
 		_body_shape.height = HEIGHT
 		_fear_shape = SphereShape3D.new()
 		_fear_shape.radius = CAR_FEAR_RADIUS
-		for coat in _COATS:
-			var material := StandardMaterial3D.new()
-			material.albedo_color = coat
-			material.roughness = 0.9
-			_coat_materials.append(material)
-	# Collision shapes must be direct children of the body, so the shape is tipped alongside the figure.
 	var shape := CollisionShape3D.new()
 	shape.name = "Body"
 	shape.shape = _body_shape
 	shape.position.y = HEIGHT * 0.5
 	add_child(shape)
-	_frame = Node3D.new()
-	_frame.name = "Frame"
-	add_child(_frame)
-	var figure := MeshInstance3D.new()
-	figure.name = "Figure"
-	figure.mesh = _figure
-	# It moves, so it is left out of the scene the global illumination is worked out from.
-	figure.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
-	figure.position.y = HEIGHT * 0.5
-	figure.material_override = _rng.pick(_coat_materials) if _rng != null else _coat_materials[0]
-	_frame.add_child(figure)
+	_figure = Humanoid.new()
+	_figure.name = "Figure"
+	_figure.look = Humanoid.Look.CIVILIAN
+	if _rng != null:
+		# One draw and no more: the spawner places the traffic from the same numbers.
+		var looks := Rng.new(_rng.randi_range(0, 1 << 30))
+		_figure.outfit = looks.randi_range(0, 1000)
+		_figure.umbrella = looks.randi_range(0, 1000) if looks.randf() < UMBRELLA_SHARE else -1
+		_figure.scale = Vector3.ONE * (1.0 + lerpf(-HEIGHT_SPREAD, HEIGHT_SPREAD, looks.randf()))
+	add_child(_figure)
+	_pose()
+
+
+# Shows what it is doing: down, running, walking, or standing.
+func _pose() -> void:
+	var walking := _path_index < _path.size()
+	if is_down() and _down_for <= DOWN_SECONDS:
+		_figure.pose(&"down")
+	elif is_down() or not walking:
+		_figure.pose(&"idle")
+	elif is_scattering():
+		_figure.pose(&"run", RUN_SPEED / RUN_ANIMATED_FOR)
+	else:
+		_figure.pose(&"walk", WALK_SPEED / WALK_ANIMATED_FOR)
+	# Nobody keeps an umbrella up while running for their life.
+	_figure.hold_umbrella(not is_down() and not is_scattering())
+
+
+func _save_work_far_off() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var far := camera != null and camera.global_position.distance_to(global_position) > NEAR_M
+	_figure.set_animation_step(FAR_STEP_S if far else 0.0)
 
 
 func is_scattering() -> bool:
@@ -224,6 +241,11 @@ func _fall(thrown: Vector3, by: Node3D) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_move(delta)
+	_pose()
+
+
+func _move(delta: float) -> void:
 	if is_down():
 		_lie_down(delta)
 		return
@@ -237,6 +259,7 @@ func _physics_process(delta: float) -> void:
 	if _ticks_to_look <= 0:
 		_ticks_to_look = LOOK_EVERY_TICKS
 		_look_for_fast_cars()
+		_save_work_far_off()
 	if _path_index >= _path.size():
 		if is_scattering():
 			# It has run as far as it meant to and waits there until the fright passes.
@@ -287,11 +310,10 @@ func _lie_down(delta: float) -> void:
 		_tip(0.0)
 
 
-# Tips the figure and its collision capsule forward by `flat` of a right angle, lifted so that, lying down,
-# it rests on the ground and not half in it.
+# Tips the collision capsule forward by `flat` of a right angle, lifted so that, lying down, it rests on the
+# ground and not half in it. The figure falls by itself: that is an animation.
 func _tip(flat: float) -> void:
 	var tipped := Transform3D(Basis(Vector3.RIGHT, -flat * PI * 0.5), Vector3(0.0, RADIUS * flat, 0.0))
-	_frame.transform = tipped
 	var shape: CollisionShape3D = $Body
 	shape.transform = tipped * Transform3D(Basis.IDENTITY, Vector3(0.0, HEIGHT * 0.5, 0.0))
 

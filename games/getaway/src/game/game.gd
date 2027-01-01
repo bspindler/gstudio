@@ -13,6 +13,9 @@ extends Node3D
 ## The player's guns are the dealer's, on the game's clock and dice; their shots show, are heard, raise
 ## heat and frighten the traffic.
 ##
+## Over the world are the StreetHud (the corner map, and word of what has happened) and the PauseMenu (Esc, and
+## M for the full map).
+##
 ## Its scene holds the parts as children: Harbor, Player, NightRain, Hideout, HUD/Prompt and HUD/Brief.
 
 ## The id of the slice's one district, as heat and saves know it.
@@ -21,6 +24,11 @@ const DISTRICT := "harbor"
 ## Further off its lenses still glow, which is all that shows of a car at that distance in the mist.
 const TRAFFIC_LIGHT_REACH_M := 45.0
 const TRAFFIC_LIGHT_FADE_M := 15.0
+## Text and panels are laid out for a screen this size, and grow or shrink with the window.
+const SCREEN_SIZE := Vector2i(1280, 720)
+const ENGINE_DIED := "The engine has died.\nPress F beside the car to get it going again."
+const ENGINE_WORK := "Getting the engine going. Stay by the car."
+const ENGINE_LEFT := "The engine is still dead."
 
 ## The save file. With none, the game starts new each run and nothing is written. scenes/main.tscn sets it;
 ## a test or a demo that builds that scene blanks it before adding it to the tree, so it never touches the
@@ -50,6 +58,8 @@ var traffic: TrafficSpawner
 var audio: Audio
 ## The district's police, or null when police_enabled is off.
 var police: PoliceForce
+var street_hud: StreetHud
+var pause_menu: PauseMenu
 
 # What the police can tell about the player. One dictionary for the car and the body on foot, so that being
 # wanted carries over from one to the other.
@@ -139,6 +149,42 @@ func _ready() -> void:
 		police.set_target(_who_the_traffic_is_round(), _police_desc)
 		player.foot.dispatcher = police.dispatcher
 		audio.watch_dispatcher(police.dispatcher)
+	_build_screens()
+
+
+# The 3D picture is still drawn at the window's own size: only what is over it is scaled.
+func _scale_screens_to_window() -> void:
+	var window := get_window()
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	window.content_scale_size = SCREEN_SIZE
+
+
+func _build_screens() -> void:
+	_scale_screens_to_window()
+	street_hud = StreetHud.new()
+	street_hud.name = "Street"
+	$HUD.add_child(street_hud)
+	pause_menu = PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	pause_menu.allowed = func() -> bool: return hideout.open_station() == &""
+	pause_menu.fill_map = street_hud.tell
+	add_child(pause_menu)
+	pause_menu.restart_requested.connect(_restart)
+	pause_menu.quit_requested.connect(func() -> void: get_tree().quit())
+	if harbor.district != null:
+		street_hud.setup(harbor.district, player, police, Sight.new(clock, get_world_3d()))
+		pause_menu.map.show_district(harbor.district)
+	player.state.ejected.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_DIED))
+	player.engine_work_started.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_WORK))
+	player.car_too_far.connect(func(metres: float) -> void: street_hud.notify("Your car is %d m away. It is the square on the map." % ceili(metres)))
+	player.engine_work_stopped.connect(func() -> void: street_hud.notify(ENGINE_LEFT))
+
+
+# Starts the game again from its save: at the hideout, with what the player owns.
+func _restart() -> void:
+	pause_menu.close()
+	get_tree().reload_current_scene()
 
 
 func _physics_process(delta: float) -> void:
@@ -269,6 +315,10 @@ func _on_player_car_spawned(car: Car) -> void:
 	# The garage keeps the car's damage: crashes add to the record it repairs and saves.
 	var kept := hideout.garage.damage_of(Garage.START_CARS[0])
 	if kept != null:
+		# A car that died on the last outing has been towed home and got going. Left dead it could not be driven,
+		# and with no money to repair it there would be no way on.
+		if kept.stalled():
+			kept.get_running()
 		car.damage = kept
 
 
@@ -280,6 +330,8 @@ func _on_car_repaired(car_id: String) -> void:
 
 func _on_panel_opened(_station: StringName) -> void:
 	player.controls_enabled = false
+	# Nor does anything written on the street show over it.
+	$HUD.visible = false
 	# On foot too: no walking or shooting from behind a panel.
 	player.foot.controls_enabled = false
 
@@ -287,6 +339,7 @@ func _on_panel_opened(_station: StringName) -> void:
 func _on_panel_closed() -> void:
 	player.controls_enabled = true
 	player.foot.controls_enabled = true
+	$HUD.visible = true
 	# A gun may have been bought.
 	_hear_the_players_guns()
 	_forget_freed_engines()

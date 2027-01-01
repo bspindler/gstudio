@@ -195,6 +195,7 @@ func _walk(move: Vector3, delta: float) -> void:
 	var speed := AIM_SPEED if _aiming else (SPRINT_SPEED if _sprinting else WALK_SPEED)
 	var level := Vector3(velocity.x, 0.0, velocity.z).move_toward(move * speed, ACCELERATION * delta)
 	velocity = Vector3(level.x, 0.0 if is_on_floor() else velocity.y - GRAVITY * delta, level.z)
+	Footing.step_up(self)
 	move_and_slide()
 	# Aiming or firing, the body faces where the camera looks; otherwise the way it is going.
 	var facing := _view_ahead() if _aiming or (is_active() and Input.is_action_pressed(&"fire")) else move

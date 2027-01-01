@@ -45,6 +45,8 @@ To change the Godot version, edit every value in `GODOT_VERSION` and run the tes
 | Handbrake | Space | A (Cross) |
 | Get in or out of a car | F | Y (Triangle) |
 | Use what you are standing at in the hideout | E | X (Square) |
+| Pause, and free the mouse | Esc | Start (Options) |
+| Map of the district | M | D-pad up |
 | Put a stuck car back on the road (hold 3 s) | Backspace | Back (Share) |
 | Look around | hold the right mouse button and move the mouse | Right stick |
 | Keep the view where it is | hold the right mouse button | hold the right stick in |
@@ -52,9 +54,24 @@ To change the Godot version, edit every value in `GODOT_VERSION` and run the tes
 The view swings back behind the car 1.5 s after you stop looking around.
 
 The actions are in `project.godot`: `throttle`, `brake`, `steer_left`, `steer_right`, `handbrake`, `enter_exit`,
-`interact`, `reset_car`, `look`, and `look_left`, `look_right`, `look_up`, `look_down` for the right stick.
+`interact`, `pause`, `map`, `reset_car`, `look`, and `look_left`, `look_right`, `look_up`, `look_down` for the right stick.
 
-The player can get into any car in the node group `drivable_cars` (`PlayerController.DRIVABLE_GROUP`).
+The player can get into any car in the node group `drivable_cars` (`PlayerController.DRIVABLE_GROUP`). When the
+engine has died, the same key starts `ENGINE_WORK_S` seconds of work beside the car, which gets it running again
+with its damage cut to `CarDamage.PATCHED`.
+
+### Screens
+
+Everything drawn over the game is laid out for 1280x720 and scaled to the window (`Game.SCREEN_SIZE`); the 3D
+picture is still drawn at the window's own size.
+
+- `PauseMenu` (`src/ui/pause_menu.gd`) stops the tree and frees the mouse. It also holds the full map.
+- `StreetHud` (`src/ui/street_hud.gd`) is the corner map and the line of text for news (`notify()`). It keeps what
+  the player knows of the police: units in their line of sight in the last few seconds, and the area being searched.
+  Patrols nobody has seen are never on a map.
+- `CityMap` (`src/ui/city_map.gd`) draws the district, for both of those and, on paper, for the hideout's desk.
+- `HideoutPanel` (`src/economy/hideout_panel.gd`) is the dealer, the workbench, the garage and the planning map. A new
+  gun needs a drawing in `src/ui/sketch.gd`; a test checks that each has one.
 
 ### On foot and shooting
 
@@ -82,9 +99,10 @@ stick; `look` doubles as aim. `scenes/player.tscn` is the player's body (`Player
 
 ### People
 
-`Humanoid` (`src/core/humanoid.gd`) is what anyone on foot looks like: the player, guards and police. With the
-fetched model it is an animated mannequin, recoloured for its `look` (`ROBBER`, `GUARD`, `POLICE`) and with its
-head covered by a balaclava or a helmet, so nobody shows a face. Its owner calls `pose(name)` with what the body
+`Humanoid` (`src/core/humanoid.gd`) is what anyone on foot looks like: the player, guards, police and people in the street. With the
+fetched model it is an animated mannequin, recoloured for its `look` (`ROBBER`, `GUARD`, `POLICE`, `CIVILIAN`) and with its
+head covered by a balaclava, a helmet, or a hat and scarf, so nobody shows a face. A `CIVILIAN` has a coat (`outfit`) and
+sometimes an `umbrella`, and no gun; far from the camera it is animated 15 times a second. Its owner calls `pose(name)` with what the body
 is doing (`idle`, `armed`, `walk`, `run`, `sprint`, `aim`, `crouch`, `crouch_walk`, `dazed`, `down`) and
 `act(name)` for something done once over the pose (`fire`, `reload`, `hit`). `PlayerFoot` picks the pose from
 the player's movement, aim and cover. Without the fetched model it is a plain figure made of shapes, which

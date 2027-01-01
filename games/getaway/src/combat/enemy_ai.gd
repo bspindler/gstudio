@@ -798,6 +798,7 @@ func _move(delta: float) -> void:
 	else:
 		var level := _level(velocity).move_toward(_wish + _step_apart(), ACCELERATION * delta)
 		velocity = Vector3(level.x, 0.0 if is_on_floor() else velocity.y - GRAVITY * delta, level.z)
+		Footing.step_up(self)
 		move_and_slide()
 	var facing := _face if _face.length() > 0.1 else _wish
 	facing.y = 0.0
