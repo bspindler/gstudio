@@ -45,11 +45,16 @@ const _HAND_BONE := "DEF-hand.R"
 const _CHEST_BONE := "DEF-spine.003"
 
 ## The slice is one night of rain, and dark clothes away from a lamp are a black shape on black. So that
-## people can be made out: cloth gives off a trace of its own colour (_CLOTH_GLOW, as an emission energy)
-## and catches the light at its edges (_RIM); the police wear a reflective band; a guard carries a torch.
+## people can be made out: cloth gives off a trace of its colour, lightened (_CLOTH_GLOW, as an emission
+## energy, and _GLOW_LIGHTEN), and catches the light at its edges (_RIM); the police wear a reflective band; a guard carries a torch.
 ## That edge light is mostly white (_RIM_TINT is the share of the cloth's own colour in it), which washes
 ## near-black cloth out to pale grey, so the robber has a weaker one that keeps more of the cloth's colour.
+## Lightening does the same to the glow of near-black cloth, so the robber gives off much less, and only the
+## cloth's own colour.
 const _CLOTH_GLOW := 0.1
+const _GLOW_LIGHTEN := 0.25
+const _ROBBER_GLOW := 0.03
+const _ROBBER_GLOW_LIGHTEN := 0.0
 const _RIM := 0.6
 const _RIM_TINT := 0.3
 const _ROBBER_RIM := 0.2
@@ -62,22 +67,26 @@ const _TORCH_RANGE_M := 9.0
 const _TORCH_ANGLE_DEG := 26.0
 
 ## Clothes, and what is on the head: `cloth` is the body, `trim` the joints, gloves and boots (on the plain
-## figure, the legs). `rim` and `rim_tint` are the edge light on both.
+## figure, the legs). `rim` and `rim_tint` are the edge light on both, `glow` and `glow_lighten` what they give
+## off.
 const _LOOKS := {
 	Look.ROBBER: {
 		"cloth": Color(0.11, 0.12, 0.145), "trim": Color(0.025, 0.027, 0.032), "helmet": false, "kit": &"",
 		"head": Color(0.02, 0.02, 0.025), "visor": Color(0.16, 0.17, 0.19),
 		"rim": _ROBBER_RIM, "rim_tint": _ROBBER_RIM_TINT,
+		"glow": _ROBBER_GLOW, "glow_lighten": _ROBBER_GLOW_LIGHTEN,
 	},
 	Look.GUARD: {
 		"cloth": Color(0.32, 0.31, 0.28), "trim": Color(0.09, 0.09, 0.09), "helmet": true, "kit": &"torch",
 		"head": Color(0.1, 0.1, 0.1), "visor": Color(0.02, 0.02, 0.025),
 		"rim": _RIM, "rim_tint": _RIM_TINT,
+		"glow": _CLOTH_GLOW, "glow_lighten": _GLOW_LIGHTEN,
 	},
 	Look.POLICE: {
 		"cloth": Color(0.1, 0.16, 0.34), "trim": Color(0.04, 0.05, 0.09), "helmet": true, "kit": &"band",
 		"head": Color(0.82, 0.83, 0.85), "visor": Color(0.02, 0.025, 0.04),
 		"rim": _RIM, "rim_tint": _RIM_TINT,
+		"glow": _CLOTH_GLOW, "glow_lighten": _GLOW_LIGHTEN,
 	},
 }
 
@@ -345,8 +354,8 @@ static func _cloth(look_colours: Dictionary, colour: Color, roughness := 0.85) -
 	material.rim = look_colours.rim
 	material.rim_tint = look_colours.rim_tint
 	material.emission_enabled = true
-	material.emission = colour.lightened(0.25)
-	material.emission_energy_multiplier = _CLOTH_GLOW
+	material.emission = colour.lightened(look_colours.glow_lighten)
+	material.emission_energy_multiplier = look_colours.glow
 	return material
 
 

@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.7 (2026-12-31)
+- The getaway driver's dark clothes now stay dark on foot instead of glowing pale.
+
 ## 0.1.6 (2026-12-31)
 - Level 1 police now sweep the open streets before driving through the tunnel, so ducking in out of sight gives you a real chance to lose them.
 

@@ -267,3 +267,23 @@ func test_the_robber_wears_trousers_darker_than_the_jacket():
 	var trousers := (leg.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color
 	assert_gt(jacket.get_luminance(), trousers.get_luminance() * 3.0, "two garments, not one shape")
 	assert_lt(jacket.get_luminance(), 0.15, "and both are dark")
+
+
+func test_the_robber_gives_off_far_less_light_than_guards_and_police():
+	var cloths := {}
+	for look: Humanoid.Look in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
+		var torso := _figure(look, true).find_child("Torso", true, false) as MeshInstance3D
+		cloths[look] = torso.mesh.surface_get_material(0) as StandardMaterial3D
+	var robber: StandardMaterial3D = cloths[Humanoid.Look.ROBBER]
+	var guard: StandardMaterial3D = cloths[Humanoid.Look.GUARD]
+	assert_lt(robber.emission_energy_multiplier, guard.emission_energy_multiplier * 0.5)
+	assert_lt(
+		robber.emission.get_luminance() * robber.emission_energy_multiplier,
+		guard.emission.get_luminance() * guard.emission_energy_multiplier * 0.2,
+		"dark clothes stay dark"
+	)
+	assert_true(robber.emission.is_equal_approx(robber.albedo_color), "the cloth's own colour, not lightened")
+	for look: Humanoid.Look in [Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
+		var cloth: StandardMaterial3D = cloths[look]
+		assert_almost_eq(cloth.emission_energy_multiplier, 0.1, 0.001, "look %d still reads at night" % look)
+		assert_true(cloth.emission.is_equal_approx(cloth.albedo_color.lightened(0.25)), "look %d" % look)
