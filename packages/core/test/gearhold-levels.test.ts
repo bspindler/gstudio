@@ -159,6 +159,24 @@ describe('gearhold levels', () => {
     }
   });
 
+  it('Governor Court (level 14) is crossed out through its north half and home through its south half', () => {
+    const l = LEVELS[13]!;
+    expect(l.name).toBe('Governor Court');
+    expect(l.map).toHaveLength(13);
+    for (const row of l.map) expect(row).toHaveLength(33);
+    expect(find(l.map, 'K')).toHaveLength(1);
+    expect(find(l.map, 'k')).toHaveLength(1);
+    for (const ch of 'bgmrtuq') expect(find(l.map, ch), ch).toHaveLength(0);
+    const [[kx, ky]] = find(l.map, 'k') as [[number, number]];
+    // with the court's south half walled off: the key is still reachable, but the way home to the exit is not
+    const cut = l.map.map((row, y) =>
+      y >= 8 && y <= 11 ? row.slice(0, 9) + '#'.repeat(15) + row.slice(24) : row);
+    expect(reach(cut, false).has(`${kx},${ky}`)).toBe(true);
+    const [[ex, ey]] = find(l.map, 'X') as [[number, number]];
+    expect(reach(cut, true).has(`${ex + 1},${ey}`)).toBe(false);
+    expect(reach(l.map, true).has(`${ex + 1},${ey}`)).toBe(true);
+  });
+
   it('places explosive canisters (o) somewhere in the campaign', () => {
     expect(FLOOR_THINGS).toContain('o');
     expect(LEVELS.some((l) => l.map.some((row) => row.includes('o')))).toBe(true);
