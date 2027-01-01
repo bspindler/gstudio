@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kraken Tycoon</title>
+<style>
+  :root {
+    --deep: #0b2233; --panel: #12324a; --raised: #1b4460; --line: #2b5a78; --text: #f0f8fa; --soft: #a9c6d3;
+    --teal: #62ebcb; --gold: #ffc861; --red: #ff8f83; --ink: #06202b;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--deep); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  h1, h2, h3, p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; border-radius: 10px; background: var(--raised); min-height: 44px; padding: 8px 14px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .go { background: var(--teal); color: var(--ink); font-weight: 800; }
+  small { color: var(--soft); font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  #game { height: 100%; display: grid; grid-template: minmax(250px, 43%) 1fr / minmax(0, 1fr); }
+  #town { position: relative; overflow: hidden; background: #bfe3ee; touch-action: none; }
+  #town canvas { display: block; width: 100%; height: 100%; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .bubble { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 9px; font-weight: 800; font-size: 14px; white-space: nowrap; background: #fff; color: #14384c; }
+  .bubble[data-tone=again] { background: var(--teal); color: var(--ink); }
+  .bubble[data-tone=left] { background: #46566a; color: #fff; }
+  .bubble[data-tone=lost] { background: #d6483f; color: #fff; }
+
+  #top { position: absolute; inset: 0 0 auto; padding: max(10px, env(safe-area-inset-top)) 12px 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
+  .purse { background: #0b2233e0; border-radius: 14px; padding: 8px 14px 10px; min-width: 176px; }
+  .purse small { display: block; }
+  .purse b { display: block; font-size: 28px; line-height: 1.1; letter-spacing: -.5px; }
+  .purse b.low { color: var(--red); }
+  .goal { height: 6px; border-radius: 3px; background: #ffffff2b; margin: 6px 0 4px; overflow: hidden; }
+  .goal i { display: block; height: 100%; background: var(--teal); transition: width .4s; }
+  .week { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .week > * { white-space: nowrap; background: #0b2233e0; border-radius: 12px; padding: 6px 12px; font-weight: 700; }
+  .week button { pointer-events: auto; }
+  .stars { color: var(--gold); }
+  .stars.short { color: var(--red); }
+  #news { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+  #news span { background: #fff; color: #14384c; border-radius: 9px; padding: 4px 10px; font-weight: 700; font-size: 13px; }
+  #news .bad { background: #d6483f; color: #fff; }
+
+  #desk { min-height: 0; display: flex; flex-direction: column; background: var(--deep); }
+  nav { display: flex; gap: 4px; padding: 8px 10px 0; }
+  nav button { flex: 1; background: none; color: var(--soft); border-radius: 10px 10px 0 0; padding: 6px 4px; }
+  nav button[aria-pressed=true] { background: var(--panel); color: var(--text); }
+  #page { flex: 1; min-height: 0; overflow-y: auto; background: var(--panel); padding: 14px 14px 18px; overscroll-behavior: contain; }
+  #run { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--deep); padding: 10px 14px max(10px, env(safe-area-inset-bottom)); }
+  #run .go { min-height: 52px; padding: 0 24px; font-size: 17px; }
+  #run b { display: block; font-size: 18px; }
+  #run b.bad { color: var(--red); }
+
+  h2 { font-size: 17px; margin: 18px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row > div:first-child { min-width: 0; }
+  .row strong { display: block; }
+  .row b { white-space: nowrap; }
+  .roof { display: inline-block; width: 15px; height: 10px; margin-right: 8px; clip-path: polygon(50% 0, 100% 100%, 0 100%); background: var(--c); }
+  .step { display: flex; align-items: center; gap: 4px; }
+  .step button { width: 44px; padding: 0; font-size: 20px; }
+  .step output { min-width: 52px; text-align: center; font-weight: 800; }
+  .prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .prices button { padding: 10px 6px; line-height: 1.25; background: var(--raised); }
+  .prices button b { display: block; font-size: 20px; }
+  .prices button small { font-weight: 500; }
+  .prices button[aria-pressed=true] { background: var(--teal); color: var(--ink); }
+  .prices button[aria-pressed=true] small { color: #14505a; }
+  .switch { width: 100%; text-align: left; background: none; border-radius: 0; padding: 10px 0; font-weight: 400; }
+  .switch i { flex: none; width: 46px; height: 26px; border-radius: 13px; background: #0b2233; position: relative; }
+  .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--soft); transition: transform .15s; }
+  .switch[aria-checked=true] i { background: var(--teal); }
+  .switch[aria-checked=true] i::after { transform: translateX(20px); background: var(--ink); }
+  .room { height: 16px; border-radius: 8px; background: #0b2233; overflow: hidden; display: flex; margin: 4px 0; }
+  .room i { background: var(--teal); }
+  .room i + i { background: var(--gold); }
+  .tip { background: #0b2233; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+  .up { color: var(--teal); } .down { color: var(--red); } .gold { color: var(--gold); }
+  .big { font-size: 30px; font-weight: 800; letter-spacing: -.5px; line-height: 1.1; }
+  .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .four div { background: var(--raised); border-radius: 10px; padding: 8px; text-align: center; }
+  .four b { display: block; font-size: 22px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: right; white-space: nowrap; }
+  td, th { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  td:first-child, th:first-child { text-align: left; }
+  input[type=range] { width: 100%; accent-color: var(--teal); min-height: 32px; }
+  summary { cursor: pointer; padding: 10px 0; font-weight: 700; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .buttons .go { flex: 1; min-height: 50px; }
+  dialog { width: min(460px, 94vw); max-height: 90vh; overflow: auto; border: 0; border-radius: 16px; padding: 20px; color: inherit; background: var(--panel); }
+  dialog::backdrop { background: #04121cb8; }
+  dialog p { margin: 8px 0; }
+
+  @media (min-width: 900px) {
+    #game { grid-template: 1fr / 1fr 430px; }
+    .purse { min-width: 230px; }
+    .purse b { font-size: 36px; }
+  }
+  @media (max-height: 480px) and (min-width: 600px) { #game { grid-template: 1fr / 1fr 340px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="game">
+  <section id="town" aria-label="Your town">
+    <canvas id="view"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="top">
+      <div class="purse"><small>Cash</small><b id="cash" class="num"></b><div class="goal"><i id="goal"></i></div><small id="goalText" class="num"></small><small id="owed" class="num"></small></div>
+      <div class="week"><button id="menu">Menu</button><span id="weekText"></span><span id="stars" class="stars"></span></div>
+    </div>
+    <div id="news"></div>
+  </section>
+  <section id="desk" aria-label="Your desk">
+    <nav id="tabs"></nav>
+    <div id="page"></div>
+    <div id="run"></div>
+  </section>
+</div>
+<dialog id="box"></dialog>
+
+<script type="module">
+import { createStudio, resolveEndpoint } from '../sdk/studio-sdk.js';
+import {
+  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, blocked, customers, forecast, fresh, hasWon, invest, owed, rules, runWeek, total,
+} from './sim.js';
+import { COLOURS, createMap } from './map.js';
+
+const studio = createStudio({ game: 'krakentycoon', version: '0.2.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
+const $ = (id) => document.getElementById(id);
+const money = (x) => (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
+const signed = (x) => (x >= 0 ? '+' : '') + money(x);
+const pct = (x) => Math.round(100 * x) + '%';
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const row = (a, b, c = '') => `<div class="row"><div>${a}</div><b class="num ${c}">${b}</b></div>`;
+
+const SAVE = 'kraken-tycoon';
+let s = read() ?? fresh(1);
+let tab = 'plan';
+let report = null; // last week's result, until the player goes on
+let driving = false;
+let saved = true;
+
+function read() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SAVE));
+    return kept?.v === 2 ? kept : null;
+  } catch { return null; }
+}
+function save() {
+  try { localStorage.setItem(SAVE, JSON.stringify(s)); } catch { saved = false; }
+}
+
+// Without 3D graphics the game still plays: the plan and the numbers are all there.
+let map = null;
+try {
+  map = createMap($('view'), $('labels'), { calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
+} catch { $('town').style.background = 'linear-gradient(#8cc7dd, #8cc27a)'; }
+
+// ---- the town's own controls: drag to look about, pinch or wheel to go closer, tap to hurry the week ----
+const fingers = new Map();
+let moved = 0;
+$('view').addEventListener('pointerdown', (e) => { $('view').setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; });
+$('view').addEventListener('pointermove', (e) => {
+  const was = fingers.get(e.pointerId);
+  if (!was) return;
+  const now = [e.clientX, e.clientY];
+  const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+  if (other) map?.zoomBy(Math.hypot(now[0] - other[0], now[1] - other[1]) / Math.max(1, Math.hypot(was[0] - other[0], was[1] - other[1])));
+  else map?.drag(now[0] - was[0], now[1] - was[1]);
+  moved += Math.abs(now[0] - was[0]) + Math.abs(now[1] - was[1]);
+  fingers.set(e.pointerId, now);
+});
+for (const end of ['pointerup', 'pointercancel']) $('view').addEventListener(end, (e) => { fingers.delete(e.pointerId); if (moved < 8) map?.hurry(); });
+$('view').addEventListener('wheel', (e) => { e.preventDefault(); map?.zoomBy(Math.exp(-e.deltaY / 500)); }, { passive: false });
+
+// ---- what is said over the town ----
+function drawTop(cash = s.cash) {
+  const { goal, weeks } = rules(s);
+  $('cash').textContent = money(cash);
+  $('cash').classList.toggle('low', cash < 600);
+  $('goal').style.width = Math.max(0, Math.min(100, (cash / goal) * 100)) + '%';
+  $('goalText').textContent = `Goal ${money(goal)}`;
+  $('owed').hidden = s.season === 1;
+  $('owed').textContent = `${money(owed(s))} owed to you`;
+  $('weekText').textContent = s.over ? 'Season over' : `Week ${Math.min(s.week, weeks)} of ${weeks}`;
+  $('stars').textContent = `★ ${s.stars.toFixed(2)}`;
+  $('stars').classList.toggle('short', s.stars < STAR_GOAL);
+  $('stars').title = `Finish with ${STAR_GOAL} or better`;
+}
+function drawNews(now) {
+  const news = [];
+  if (now.rival) news.push(['A rival is undercutting you', 1]);
+  if (now.winter) news.push(['Winter: half the home leads', 1]);
+  if (now.rain) news.push(['Rain: 2 fewer jobs a truck', 1]);
+  if (now.repair) news.push([`Pump repair: ${money(now.repair)}`, 1]);
+  if (now.rush) news.push(['Spring rush: more search leads', 0]);
+  if (now.referral) news.push(['A neighborhood group recommends you', 0]);
+  $('news').innerHTML = news.map(([text, bad]) => `<span class="${bad ? 'bad' : ''}">${text}</span>`).join('');
+}
+
+// ---- the desk ----
+const TABS = { plan: 'Plan', books: 'Books', grow: 'Grow', medals: 'Medals' };
+const PRICE_NAMES = { 225: ['Basic wash', 'Fills empty trucks'], 275: ['Standard', 'Fair all round'], 340: ['Premium', 'Best when busy'] };
+
+function planPage(f) {
+  const two = s.season === 2;
+  const now = f.back + f.won;
+  const share = (n) => Math.min(100, (n / Math.max(f.slots, now)) * 100);
+  const service = (key, name, cost, what) => `<button class="row switch" role="switch" aria-checked="${s[key]}" data-act="switch" data-key="${key}"><span><strong>${name}, ${money(cost)} a week</strong><small>${what}</small></span><i></i></button>`;
+  const advice = f.cash < 0 ? '<span class="down">This plan could empty the bank. Cut spending before you run it.</span>'
+    : now > f.slots + 1 ? 'More bookings than your crews can do. Turning people away hurts your reviews: charge more, or spend less on ads.'
+      : f.now.rival && s.price === 340 ? 'The rival is hardest on premium prices, for new work and for customers you already have.'
+        : now < f.slots * 0.55 ? 'Your crews have room. A lower price or another campaign would fill it.'
+          : f.due.length >= 4 && !s.care ? `${f.due.length} customers are due back. Follow-ups would keep about ${(f.due.length * 0.24).toFixed(0)} more of them.`
+            : s.care && !f.due.length ? 'Nobody is due back this week, so follow-ups have nothing to do.' : 'Run the week and see who says yes.';
+  return `
+    <h2>This week</h2>
+    <div class="row"><div><strong>About ${Math.round(now)} bookings for ${f.slots} slots</strong>
+      <div class="room" role="img" aria-label="${f.back.toFixed(0)} returning and ${f.won.toFixed(0)} new, for ${f.slots} slots"><i style="width:${share(f.back)}%"></i><i style="width:${share(f.won)}%"></i></div>
+      <small><span class="up">${f.back.toFixed(1)} returning</span> of ${f.due.length} due back, <span class="gold">${f.won.toFixed(1)} new</span></small></div></div>
+    <div class="tip">${advice}</div>
+    <h2>Price per job</h2>
+    <div class="prices">${PRICES.map((p) => `<button data-act="price" data-key="${p}" aria-pressed="${s.price === p}">${PRICE_NAMES[p][0]}<b class="num">$${p}</b><small>${PRICE_NAMES[p][1]}</small></button>`).join('')}</div>
+    <h2>Find customers</h2>
+    ${f.sources.map((x, i) => `<div class="row"><div><strong><span class="roof" style="--c:${COLOURS[i]}"></span>${x.name}</strong>
+      <small class="num">${count(x.leads, 'lead')}, ${pct(x.close)} say yes, ${pct(x.renew)} come back${x.contract ? `. Bills ${money(x.price)}, paid in ${s.collect ? 2 : 4} weeks` : ''}</small></div>
+      ${CHANNELS[i].cost ? `<div class="step"><button data-act="ads" data-key="${i}" data-by="-1" aria-label="Less on ${x.name}" ${s.ads[i] ? '' : 'disabled'}>−</button><output class="num">${money(s.ads[i] * CHANNELS[i].cost)}</output><button data-act="ads" data-key="${i}" data-by="1" aria-label="More on ${x.name}" ${s.ads[i] < 8 ? '' : 'disabled'}>+</button></div>` : '<b>Free</b>'}</div>`).join('')}
+    <small>Each extra campaign on one channel reaches fewer new people. Referrals grow with the customers you keep.</small>
+    <h2>Keep customers</h2>
+    ${service('care', 'Follow-ups', RULES.care.cost, 'Call everyone due back: 24 points more of them return.')}
+    ${service('qa', 'Quality checks', RULES.qa.cost, 'Better reviews, and premium customers expect it.')}
+    ${two ? service('collect', 'Collections', RULES.collect.cost, 'New invoices are paid in 2 weeks, not 4.') : ''}
+    <details><summary>Where the money goes this week</summary>
+      ${row('Work done, less its direct cost', signed(f.profit + f.fixed + f.services + f.ads))}${row('Ads', '−' + money(f.ads))}${row('Payroll, rent and repairs', '−' + money(f.fixed))}${row('Follow-ups and other services', '−' + money(f.services))}
+      ${row('Likely profit', signed(f.profit), f.profit < 0 ? 'down' : 'up')}${two ? row('Billed, not paid yet', '−' + money(f.onCredit)) + row('Old invoices paid', signed(f.incoming)) : ''}</details>`;
+}
+
+function reportPage(r) {
+  const won = hasWon(s);
+  const tip = r.profit > 0 && r.change < 0 ? `You made a profit and still ended with less cash: customers owe you ${money(owed(s))}. That gap is what sinks growing companies.`
+    : r.lost ? `You turned away ${count(r.lost, 'booking')}, and your reviews felt it. When you are this busy, a higher price earns more from the same crews.`
+      : r.dueBack >= 3 ? `${r.again} of ${r.dueBack} came back. Each one is a job you did not have to advertise for.`
+        : r.won ? `New customers cost you ${money(r.ads / r.won)} each in ads. They are due back in week ${r.week + RULES.returnWeeks}.` : 'Nobody new this week. Look at who says yes at this price.';
+  return `
+    ${s.over ? `<h2>${s.cash < 0 ? 'Out of cash' : won ? 'You did it' : 'Season over'}</h2><p>${ending(won)}</p>` : ''}
+    <h2>Week ${r.week}</h2>
+    <div class="big num ${r.profit < 0 ? 'down' : 'up'}">${signed(r.profit)} profit</div>
+    <div class="four"><div><b class="num">${r.won}</b><small>new</small></div><div><b class="num">${r.again}</b><small>returned</small></div><div><b class="num">${r.left.length}</b><small>left you</small></div><div><b class="num">${r.lost}</b><small>no room</small></div></div>
+    ${r.medals.map((id) => `<div class="tip gold"><strong>Medal: ${MEDALS.find((m) => m.id === id).name}</strong></div>`).join('')}
+    <div class="tip">${tip}</div>
+    ${row('Sales', money(r.sales))}${row('Direct cost of the work', '−' + money(r.direct))}${row('Ads', '−' + money(r.ads))}${row('Payroll, rent, repairs and services', '−' + money(r.fixed + r.services))}
+    ${s.season === 2 ? row('Billed, not paid yet', '−' + money(r.credit)) + row('Old invoices paid', signed(r.incoming)) : ''}
+    ${row('Change in cash', signed(r.change), r.change < 0 ? 'down' : 'up')}`;
+}
+function ending(won) {
+  const { goal, trucks } = rules(s);
+  if (s.cash < 0) return `The bank account ran dry in week ${s.week - 1}. ${owed(s) > 0 ? `${money(owed(s))} was still owed to you.` : 'Costs go out every week, busy or not.'}`;
+  if (won) return `${money(s.cash)} in the bank, ${s.stars.toFixed(2)} stars and ${count(s.trucks, 'truck')}. ${s.season === 1 ? 'Season 2 has a payroll, a rival and a winter.' : 'That is a company.'}`;
+  const short = [s.cash < goal && `${money(goal - s.cash)} more in the bank`, s.stars < STAR_GOAL && `${STAR_GOAL} stars, not ${s.stars.toFixed(2)}`, s.trucks < trucks && `${trucks} trucks`].filter(Boolean);
+  return `You needed ${short.join(', and ')}.`;
+}
+
+function booksPage() {
+  const won = total(s, 'won');
+  const gross = total(s, 'gross');
+  const dash = (ok, text) => (ok ? text : 'None yet');
+  return `
+    <h2>What a customer is worth</h2>
+    ${row('Cost to win one<br><small>Ads divided by new customers</small>', dash(won, money(total(s, 'spent') / won)))}
+    ${row('Earned from each so far<br><small>Gross profit, repeat visits included</small>', dash(won, money(gross / won)))}
+    ${row('Came back when due', dash(total(s, 'due'), pct(total(s, 'back') / total(s, 'due'))))}
+    ${row('Customers with you now', customers(s))}
+    <div class="scroll"><table><tr><th>From</th><th>Ads</th><th>New</th><th>Repeat</th><th>Cost each</th><th>Earned each</th></tr>${s.channels.map((c, i) => `<tr>${[CHANNELS[i].name, money(c.spent), c.won, c.back, c.won ? money(c.spent / c.won) : '–', c.won ? money(c.gross / c.won) : '–'].map((v) => `<td class="num">${v}</td>`).join('')}</tr>`).join('')}</table></div>
+    <h2>Try it: how often they come back</h2>
+    <input type="range" id="lab" min="10" max="90" value="60" aria-label="Chance a customer comes back"><div id="labOut"></div>
+    <h2>Where the cash went</h2>
+    ${row('Started with', money(rules(s).cash))}${row('Profit so far', signed(s.log.reduce((a, w) => a + w.profit, 0)))}${row('Invested', '−' + money(s.invested))}${s.season === 2 ? row('Owed to you', '−' + money(owed(s))) : ''}${row('In the bank', money(s.cash))}
+    ${s.owed.map((bill) => row(`Due in week ${bill.week}`, money(bill.amount))).join('')}
+    <div class="scroll"><table><tr><th>Week</th><th>Sales</th><th>Profit</th><th>New</th><th>Repeat</th><th>No room</th><th>Cash</th></tr>${[...s.log].reverse().map((w) => `<tr>${[w.week, money(w.sales), money(w.profit), w.won, w.again, w.lost, money(w.cash)].map((v) => `<td class="num">${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
+}
+function drawLab() {
+  const p = +$('lab').value / 100;
+  const job = s.price - RULES.direct[s.price];
+  $('labOut').innerHTML = row('Come back each time', pct(p)) + row('Visits from one customer', (1 / (1 - p)).toFixed(1)) + row(`Gross profit at $${s.price}`, money(job / (1 - p)));
+}
+
+const INVEST_TEXT = () => ({
+  crew: `12 more jobs a week, and ${money(rules(s).crew)} more payroll every week, busy or not.`,
+  training: 'Each crew fits in one more job, and every job costs $6 less. Can be done twice.',
+  auto: 'Quotes go out on their own: 6 points more people say yes.',
+  branch: `3 more referral leads a week, for ${money(RULES.branch.cost)} a week.`,
+  rival: `Their crew (${money(rules(s).crew)} more payroll a week) and 12 of their commercial customers, due back over the next three weeks.`,
+});
+function growPage() {
+  return `<h2>Invest</h2>${INVESTMENTS.map((x) => {
+    const why = blocked(s, x.id);
+    return `<div class="row"><div><strong>${x.name}</strong><small>${INVEST_TEXT()[x.id]}</small></div><button data-act="invest" data-key="${x.id}" ${why ? 'disabled' : ''}>${why && why !== 'Not enough cash' ? why : money(x.cost)}</button></div>`;
+  }).join('')}<div class="tip">You have ${count(s.trucks, 'crew')}. Keep enough cash for a few slow weeks: payroll does not wait.</div>`;
+}
+const medalsPage = () => `<h2>Medals</h2>${MEDALS.map((m) => row(`<strong>${m.name}</strong><small>${m.how}</small>`, s.medals.includes(m.id) ? 'Earned' : '', 'gold')).join('')}${row('Experience', s.xp + ' XP')}`;
+
+function draw() {
+  save();
+  const f = forecast(s);
+  drawTop();
+  if (report) $('news').innerHTML = '';
+  else drawNews(f.now);
+  $('tabs').innerHTML = Object.entries(TABS).map(([id, name]) => `<button data-act="tab" data-key="${id}" aria-pressed="${tab === id}">${name}</button>`).join('');
+  const inWeek = tab === 'plan' && (report || s.over);
+  const at = $('page').scrollTop;
+  $('page').innerHTML = inWeek ? (report ? reportPage(report) : `<h2>Season over</h2><p>${ending(hasWon(s))}</p>`) : { plan: () => planPage(f), books: booksPage, grow: growPage, medals: medalsPage }[tab]();
+  $('page').scrollTop = at;
+  if (tab === 'books') { $('lab').oninput = drawLab; drawLab(); }
+  const gain = f.cash - s.cash;
+  $('run').innerHTML = s.over
+    ? `<button data-act="again">Play season ${s.season} again</button><button class="go" data-act="other">Season ${s.season === 1 ? 2 : 1}</button>`
+    : report ? `<span></span><button class="go" data-act="next">Plan week ${s.week}</button>`
+      : `<div><small>Likely cash after</small><b class="num ${f.cash < 0 ? 'bad' : ''}">${money(f.cash)} <small class="${gain < 0 ? 'down' : 'up'}">${signed(gain)}</small></b></div><button class="go" data-act="run">Run week ${s.week}</button>`;
+  return f;
+}
+/** Draws everything, the town too. */
+function drawAll() {
+  const f = draw();
+  map?.show(s, f.now);
+}
+
+async function playWeek() {
+  if (driving || report || s.over) return;
+  driving = true;
+  if (s.week === 1) studio.track('level_start', { level: s.season });
+  tab = 'plan';
+  const before = s.cash;
+  const result = runWeek(s, Math.random);
+  save();
+  $('run').innerHTML = '<div><small>On the road</small><b class="num" id="sales">$0</b></div><button data-act="hurry">Skip ahead</button>';
+  $('page').inert = $('tabs').inert = true;
+  let sales = 0;
+  await map?.playWeek(result, (job) => { $('sales').textContent = `${money(sales += job.price)} of work done`; });
+  $('page').inert = $('tabs').inert = false;
+  driving = false;
+  report = result;
+  $('page').scrollTop = 0;
+  drawAll();
+  countCash(before, s.cash);
+  if (s.over) {
+    studio.track('level_end', { level: s.season, result: hasWon(s) ? 'win' : 'lose', week: result.week, broke: s.cash < 0 });
+    studio.feedback.maybePrompt();
+  }
+}
+function countCash(from, to) {
+  const start = performance.now();
+  const tick = (now) => {
+    const k = Math.min(1, (now - start) / 600);
+    drawTop(from + (to - from) * k);
+    if (k < 1 && report) requestAnimationFrame(tick);
+    else drawTop();
+  };
+  requestAnimationFrame(tick);
+}
+
+// ---- menus ----
+function open(html) {
+  $('box').innerHTML = html;
+  if (!$('box').open) $('box').showModal();
+  $('box').scrollTop = 0;
+}
+const menu = () => open(`<h2>Kraken Tycoon</h2>
+  <p>Run a pressure-washing company, a week at a time. Finish each season with enough cash, good reviews and a big enough fleet.</p>
+  <div class="row"><div><strong>Season 1, First truck</strong><small>16 weeks, $3,500 to start. Reach $15,000 with 4.5 stars.</small></div><button data-act="start" data-key="1">Start</button></div>
+  <div class="row"><div><strong>Season 2, Cash crunch</strong><small>26 weeks, $8,500 to start. Reach $30,000 with 4.5 stars and 2 trucks. Payroll, slow invoices, a rival and a winter.</small></div><button data-act="start" data-key="2">Start</button></div>
+  <p><small>Starting a season replaces the one you are playing. ${saved ? 'The game saves itself on this device.' : 'This browser will not save the game, so keep the page open.'}</small></p>
+  <div class="buttons"><button data-act="guide">How it works</button><button class="go" data-act="close">Keep playing</button></div>`);
+const guide = () => open(`<h2>How it works</h2>
+  <p>Each week you set a price, spend on ads, and choose which services to pay for. Then the trucks go out.</p>
+  <p><strong>The roofs</strong> show your customers, coloured by how they found you. A white ring at the door means they are due back this week. If they say no, they are gone.</p>
+  <p><strong>Price</strong> changes who says yes. Bargain hunters answer door hangers. People sent by a neighbor hardly ask.</p>
+  <p><strong>Customers you keep</strong> cost no ads, and they send you new ones.</p>
+  <p><strong>Cash</strong> is not profit. In season 2 property managers pay weeks after the job, and payroll is due now.</p>
+  <p><small>Drag the town to look around. Tap it to hurry the week along. The business is made up and sped up: no taxes, loans or resale.</small></p>
+  <div class="buttons"><button class="go" data-act="close">Got it</button></div>`);
+function start(season) {
+  s = fresh(season);
+  report = null;
+  tab = 'plan';
+  $('page').scrollTop = 0;
+  $('box').close();
+  drawAll();
+}
+
+const ACTS = {
+  tab: (d) => { tab = d.key; $('page').scrollTop = 0; draw(); },
+  price: (d) => { s.price = +d.key; draw(); },
+  ads: (d) => { s.ads[d.key] = Math.max(0, Math.min(8, s.ads[d.key] + +d.by)); draw(); },
+  switch: (d) => { s[d.key] = !s[d.key]; draw(); },
+  run: playWeek,
+  hurry: () => map?.hurry(),
+  next: () => { report = null; $('page').scrollTop = 0; draw(); },
+  invest: (d) => {
+    const x = INVESTMENTS.find((one) => one.id === d.key);
+    open(`<h2>${x.name}?</h2><p>${INVEST_TEXT()[x.id]}</p>${row('Cash after', money(s.cash - x.cost))}<div class="buttons"><button data-act="close">Not now</button><button class="go" data-act="confirm" data-key="${x.id}">Invest ${money(x.cost)}</button></div>`);
+  },
+  confirm: (d) => { invest(s, d.key); $('box').close(); drawAll(); },
+  start: (d) => start(+d.key),
+  again: () => start(s.season),
+  other: () => start(s.season === 1 ? 2 : 1),
+  close: () => $('box').close(),
+  guide, menu,
+};
+document.addEventListener('click', (e) => {
+  const button = e.target.closest?.('[data-act]');
+  if (!button || button.disabled) return;
+  const { act, key, by } = button.dataset;
+  ACTS[act]({ key, by });
+  // The desk is drawn again after each press: keep the keyboard where it was.
+  if (!button.isConnected && key !== undefined) document.querySelector(`[data-act="${act}"][data-key="${key}"]${by ? `[data-by="${by}"]` : ''}`)?.focus({ preventScroll: true });
+});
+$('menu').onclick = () => { if (!driving) menu(); };
+
+drawAll();
+if (!s.log.length) guide();
+</script>
+</body>
+</html>

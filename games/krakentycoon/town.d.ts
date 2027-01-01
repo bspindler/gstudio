@@ -1,0 +1,12 @@
+export type Point = { x: number; z: number };
+export type Place = Point & { tall: boolean; facing: number; door: Point };
+export const BLOCK: number;
+export const REACH: number;
+export const LINES: number[];
+export const YARD: Point & { door: Point };
+export const TOWN: { houses: Place[]; buildings: Place[]; parks: Point[] };
+export const PLACES: Place[];
+export function placeOf(home: number, managed: boolean): number;
+export function route(from: Point, to: Point): Point[];
+export function lengthOf(points: Point[]): number;
+export function rounds(places: Place[], trucks: number): Array<Array<{ place: Place; job: number }>>;

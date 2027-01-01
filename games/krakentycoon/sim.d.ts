@@ -1,0 +1,43 @@
+export type Price = 225 | 275 | 340;
+export type Visit = { from: number; home: number };
+export type Job = Visit & { again: boolean; price: number };
+export type State = {
+  v: number; season: 1 | 2; week: number; cash: number; stars: number; trucks: number; ads: number[]; price: Price;
+  care: boolean; qa: boolean; collect: boolean; training: number; auto: boolean; branch: number; takenOver: boolean;
+  due: Array<Visit & { week: number }>; owed: Array<{ week: number; amount: number }>; homes: number;
+  log: Array<{ week: number; profit: number; sales: number; won: number; again: number; lost: number; cash: number }>;
+  xp: number; medals: string[]; invested: number; over: boolean;
+  channels: Array<{ spent: number; leads: number; won: number; due: number; back: number; gross: number }>;
+};
+export type Conditions = { winter: boolean; rival: boolean; rain: boolean; rush: boolean; repair: number; referral: boolean };
+export type Source = { name: string; contract: boolean; price: number; direct: number; leads: number; close: number; renew: number; back: number; won: number };
+export type Forecast = {
+  now: Conditions; sources: Source[]; slots: number; due: State['due']; incoming: number; ads: number; services: number; fixed: number;
+  back: number; won: number; onCredit: number; profit: number; jobs: number; cash: number;
+};
+export type Week = {
+  week: number; jobs: Job[]; missed: Array<Visit & { again: boolean }>; left: Visit[]; again: number; won: number; lost: number; dueBack: number;
+  sales: number; direct: number; credit: number; ads: number; fixed: number; services: number; incoming: number; profit: number;
+  cash: number; change: number; stars: number; medals: string[];
+};
+export const PRICES: Price[];
+export const CHANNELS: Array<{ id: string; name: string; cost: number; leads: number; close: number; renew: number; price: Record<Price, number> }>;
+export const REFERRALS: number;
+export const MANAGERS: number;
+export const RULES: { direct: Record<Price, number>; slots: number; returnWeeks: number; care: { cost: number }; qa: { cost: number }; collect: { cost: number }; branch: { cost: number } };
+export const SEASONS: Record<1 | 2, { name: string; weeks: number; cash: number; goal: number; trucks: number; overhead: number; crew: number; ads: number[] }>;
+export const STAR_GOAL: number;
+export const MAX_TRUCKS: number;
+export const INVESTMENTS: Array<{ id: string; name: string; cost: number }>;
+export const MEDALS: Array<{ id: string; name: string; how: string }>;
+export function fresh(season: 1 | 2): State;
+export function rules(s: State): (typeof SEASONS)[1];
+export function owed(s: State): number;
+export function total(s: State, key: 'spent' | 'leads' | 'won' | 'due' | 'back' | 'gross'): number;
+export function customers(s: State): number;
+export function hasWon(s: State): boolean;
+export function conditions(season: 1 | 2, week: number): Conditions;
+export function forecast(s: State): Forecast;
+export function runWeek(s: State, random: () => number): Week;
+export function blocked(s: State, id: string): string;
+export function invest(s: State, id: string): boolean;
