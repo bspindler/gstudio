@@ -73,6 +73,9 @@ const _WINDOW_SEED := 7
 # Bare wall between neighbouring windows: flats, then the slim piers of a shopfront.
 const _PIER_M := 0.8
 const _SHOP_PIER_M := 0.3
+# A back door on a blank ground floor (width, height), and the width of its frame.
+const _DOOR_M := Vector2(1.2, 2.4)
+const _FRAME_M := 0.12
 
 # Tints of the fetched metals for awnings, containers and cranes, and plain materials for the rest.
 const _TINTED := {
@@ -302,6 +305,37 @@ static func building(batch: Batch, plot: Rect2, lot: Rect2, style: Dictionary, r
 		window_band(batch, plot, GROUND_FLOOR_M + storey * FLOOR_M + 0.9, 1.5, rng)
 	if rng.randf() < style.shop_chance:
 		shopfront(batch, plot, lot, rng)
+	else:
+		blank_ground_floor(batch, plot, lot)
+
+
+## The ground floor of a building with no shop: a low plinth and a few metal doors on each side of the plot that
+## is on the lot's edge. Drawn only, a few centimetres proud of the wall. It draws no random numbers.
+static func blank_ground_floor(batch: Batch, plot: Rect2, lot: Rect2) -> void:
+	for side in 4:
+		if not _on_lot_edge(plot, lot, side):
+			continue
+		var out := _side_normal(side)
+		var along := Vector3.UP.cross(out)
+		var basis := Basis(along, Vector3.UP, out)
+		var middle := _side_middle(plot, side)
+		var length := _side_length(plot, side)
+		var doors := clampi(int(length / 12.0), 1, 3)
+		# How far the plinth has got, measured along the side from its middle.
+		var cursor := -length * 0.5
+		for i in doors:
+			var at := length * ((i + 0.5) / doors - 0.5)
+			var foot := middle + along * at
+			# The leaf sits back behind the frame and lintel, so the doorway reads as recessed.
+			batch.add_quad("rail", foot - along * _DOOR_M.x * 0.5 + out * 0.02, along * _DOOR_M.x, Vector3(0.0, _DOOR_M.y, 0.0))
+			for jamb: float in [-1.0, 1.0]:
+				var post := foot + along * jamb * (_DOOR_M.x + _FRAME_M) * 0.5 + out * 0.05 + Vector3(0.0, _DOOR_M.y * 0.5, 0.0)
+				batch.add_box("painted_metal", post, Vector3(_FRAME_M, _DOOR_M.y, 0.1), FACE_SIDES, basis)
+			var lintel := foot + out * 0.06 + Vector3(0.0, _DOOR_M.y + 0.09, 0.0)
+			batch.add_box("painted_metal", lintel, Vector3(_DOOR_M.x + 0.4, 0.18, 0.12), FACE_ALL, basis)
+			_plinth(batch, middle, basis, cursor, at - _DOOR_M.x * 0.5 - _FRAME_M)
+			cursor = at + _DOOR_M.x * 0.5 + _FRAME_M
+		_plinth(batch, middle, basis, cursor, length * 0.5)
 
 
 ## The solid body of a building.
@@ -479,6 +513,14 @@ static func _wall_run(batch: Batch, east_west: bool, line: float, from: float, t
 			batch.add_solid("concrete", centre, size, FACE_SIDES)
 		if i + 1 < stops.size():
 			cursor = stops[i + 1]
+
+
+# A stretch of plinth along one side, from `from` to `to` metres from the side's middle.
+static func _plinth(batch: Batch, middle: Vector3, basis: Basis, from: float, to: float) -> void:
+	if to - from < 0.05:
+		return
+	var centre := middle + basis.x * (from + to) * 0.5 + basis.z * 0.03 + Vector3(0.0, 0.3, 0.0)
+	batch.add_box("concrete", centre, Vector3(to - from, 0.6, 0.06), FACE_SIDES | FACE_TOP, basis)
 
 
 ## One window to a bay about `window_m` wide, with `pier_m` of bare wall between neighbours.

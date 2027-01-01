@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.4 (2026-12-31)
+- Blank street-level walls now have a concrete plinth and recessed metal doors.
+
 ## 0.1.3 (2026-12-31)
 - The getaway driver now wears properly dark clothes, without the pale outline that made them look like a shop dummy.
 
