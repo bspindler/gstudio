@@ -9,6 +9,10 @@
 # sha256 against the pin, and unpacks it. The download lives outside the repo, in
 # ${GODOT_CACHE_DIR:-$HOME/.cache/getaway-godot}, so every checkout and git worktree shares one copy.
 # Set GODOT_CACHE_DIR to put it somewhere else.
+#
+# The play command above, with nothing after the path, first imports the project if anything in it changed since
+# the last import (tools/import.sh). Godot finds scripts through a list it only rebuilds on import, so a game
+# started straight after a `git pull` could not find the new ones and came up as a black screen.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -109,6 +113,19 @@ if [ -z "$binary" ]; then
   install
   binary="$(find_binary)"
   [ -n "$binary" ] || die "Godot $version was unpacked into $dest but has no executable"
+fi
+
+# changed_since_import: whether anything in the project is newer than its last import. Folders count too: a new,
+# renamed or deleted file changes its folder's date.
+changed_since_import() {
+  local stamp="$project/.godot/getaway_imported"
+  [ ! -f "$stamp" ] || [ -n "$(find "$project" -path "$project/.godot" -prune -o -newer "$stamp" -print -quit)" ]
+}
+
+project="$(cd "$here/.." && pwd)"
+if [ $# -eq 2 ] && [ "$1" = --path ] && [ "$(cd "$2" 2>/dev/null && pwd)" = "$project" ] && changed_since_import; then
+  echo "godot.sh: the game's files changed; importing them first" >&2
+  "$here/import.sh"
 fi
 
 exec "$binary" "$@"

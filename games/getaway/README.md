@@ -20,7 +20,7 @@ Everything runs through these scripts. None needs Godot installed.
 | Command | What it does |
 | --- | --- |
 | `games/getaway/tools/test.sh` | Runs every test headless. Exits non-zero unless all of them ran and passed. |
-| `games/getaway/tools/godot.sh --path games/getaway` | Plays the game. |
+| `games/getaway/tools/godot.sh --path games/getaway` | Plays the game. If its files changed since the last time (after a `git pull`, say), it imports them first, which takes a few seconds. |
 | `games/getaway/tools/godot.sh --path games/getaway --editor` | Opens the project in the Godot editor. |
 | `games/getaway/tools/fetch_assets.sh` | Downloads the pinned textures, sky, character model and sounds into `assets_cache/`. |
 | `games/getaway/tools/import.sh` | Imports the project headless, as opening the editor would. `test.sh` and `record_demo.sh` run it first. |
@@ -498,7 +498,7 @@ src/game/         the game scene's root: shared clock, save, heat, effects and d
 src/vehicle/      the car: physics, damage, spec, and its look (bodywork, wheels, lamps, windows)
 src/player/       player state (getting in and out of cars), input to car commands, the chase camera, the controller
 test/             GUT tests
-tools/            godot.sh, import.sh, test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, export.sh,
+tools/            godot.sh, import.sh, test.sh, godot.test.sh, fetch_assets.sh, fetch_assets.test.sh, record_demo.sh, export.sh,
                   gen_fx_textures.gd, gen_audio.gd, measure_game.gd
 addons/gut/       the test framework (vendored)
 ```

@@ -56,4 +56,6 @@ jobs:
           path: ~/.cache/getaway-godot
           key: getaway-godot-${{ runner.os }}-${{ hashFiles('games/getaway/GODOT_VERSION') }}
       - if: steps.changed.outputs.run
+        run: games/getaway/tools/godot.test.sh
+      - if: steps.changed.outputs.run
         run: games/getaway/tools/test.sh

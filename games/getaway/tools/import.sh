@@ -25,8 +25,14 @@ if [ -d "$cache" ]; then
   fi
 fi
 
+# godot.sh imports before play when anything is newer than this stamp. It carries the time the import started, so
+# a file that changes during the import counts as changed.
+mkdir -p "$project/.godot"
+touch "$project/.godot/getaway_importing"
+
 if ! "$here/godot.sh" --headless --path "$project" --import >"$log" 2>&1; then
   cat "$log" >&2
   echo "import.sh: Godot could not import the project" >&2
   exit 1
 fi
+mv -f "$project/.godot/getaway_importing" "$project/.godot/getaway_imported"

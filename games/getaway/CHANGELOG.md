@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.3 (2027-01-01)
+- The game no longer starts as a black screen after an update: the play command now picks up changed files by itself first.
+
 ## 0.6.2 (2027-01-01)
 - A police car that gives up half way through turning round now finishes its turn instead of standing across the road for good.
 
