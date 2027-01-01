@@ -74,6 +74,25 @@ func test_tunnel_lamps_are_under_the_roof():
 		assert_gt(lamp.lamp.y, Harbor.TUNNEL_CLEARANCE - 0.5, "above the traffic")
 
 
+func test_garage_lamps_hang_over_the_drives_under_the_ceiling():
+	var rect: Rect2 = district.lots[district.features.garage.lot].rect
+	var centre := rect.get_center()
+	var garage_lamps := _of_kind("garage")
+	assert_between(garage_lamps.size(), 4, 12, "a sparse few")
+	for lamp in garage_lamps:
+		var at := Vector2(lamp.lamp.x, lamp.lamp.z)
+		assert_true(rect.grow(-2.0).has_point(at), "inside the garage")
+		assert_lt(lamp.lamp.y, BuildingKit.GARAGE_CLEARANCE, "below the ceiling")
+		assert_gt(lamp.lamp.y, BuildingKit.GARAGE_CLEARANCE - 0.5, "above the cars")
+		# The pillars stand on every grid line but the two through the middle, where the drives run.
+		assert_true(is_equal_approx(at.x, centre.x) or is_equal_approx(at.y, centre.y), "over a drive, clear of the pillars")
+		for other in garage_lamps:
+			if other != lamp:
+				assert_gte(lamp.lamp.distance_to(other.lamp), Streetlights.KINDS.garage.range, "dark between the lamps")
+		if is_failing():
+			return
+
+
 # The player starts in the hideout's alley: it must not be dark.
 func test_the_hideout_alley_is_lit():
 	var hideout: Vector3 = district.features.hideout.position

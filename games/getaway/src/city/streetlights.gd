@@ -1,7 +1,8 @@
 class_name Streetlights
 extends RefCounted
 ## The district's lamps: sodium streetlights down both pavements of every street and along the elevated road,
-## lamps strung over the alleys, strip lamps under the tunnel roof, and floodlight masts on the quay and round the rail yard.
+## lamps strung over the alleys, strip lamps under the tunnel roof and the garage ceiling, and floodlight masts on
+## the quay and round the rail yard.
 ##
 ## plan() says where each lamp goes and build() makes them: one mesh of posts with one body that makes them
 ## solid, the glowing heads, and an OmniLight3D for each lamp in the GROUP group. A post stops a car, but it
@@ -25,11 +26,15 @@ const KINDS := {
 	"alley": {"height": 0.0, "arm": 0.0, "color": Color(1.0, 0.72, 0.42), "range": 16.0, "energy": 3.0},
 	"tunnel": {"height": 0.0, "arm": 0.0, "color": Color(0.78, 0.9, 1.0), "range": 18.0, "energy": 3.0},
 	"mast": {"height": 18.0, "arm": 0.0, "color": Color(0.82, 0.9, 1.0), "range": 60.0, "energy": 10.0},
+	"garage": {"height": 0.0, "arm": 0.0, "color": Color(0.7, 0.85, 1.0), "range": 12.0, "energy": 1.8},
 }
 
 const _POST := 0.22
 const _HEAD := Vector3(0.9, 0.14, 0.34)
-const _TUNNEL_LAMP_DROP := 0.25
+const _ROOF_LAMP_DROP := 0.25
+# Garage lamps stand this far apart along a drive, and none this near the wall it runs to.
+const _GARAGE_SPACING_M := 18.0
+const _GARAGE_WALL_CLEARANCE_M := 6.0
 const _ALLEY_LAMP_HEIGHT_M := 5.0
 # No alley lamp hangs this near an end of its alley.
 const _ALLEY_END_CLEARANCE_M := 8.0
@@ -65,6 +70,8 @@ static func plan(district: DistrictGen.District) -> Array[Dictionary]:
 	for lot in district.lots:
 		var rect: Rect2 = lot.rect
 		match lot.kind:
+			"garage":
+				_in_garage(lamps, rect)
 			"quay":
 				# One row along the landward side of the apron, clear of the container stacks.
 				_mast_row(lamps, Vector3(rect.position.x, 0.0, rect.end.y - 24.0), rect.size.x)
@@ -177,7 +184,21 @@ static func _under_roof(lamps: Array[Dictionary], from: Vector3, to: Vector3, ro
 		if not roof.grow(-2.0).has_point(Vector2(at.x, at.z)):
 			continue
 		var hang := Vector3(at.x, Harbor.TUNNEL_CLEARANCE, at.z)
-		lamps.append({"kind": "tunnel", "foot": hang, "lamp": hang - Vector3(0.0, _TUNNEL_LAMP_DROP, 0.0), "along": along})
+		lamps.append({"kind": "tunnel", "foot": hang, "lamp": hang - Vector3(0.0, _ROOF_LAMP_DROP, 0.0), "along": along})
+
+
+# Strip lamps under the garage ceiling, along the two drives through its middle. The drives cross half a
+# spacing from the nearest lamps, and there are dark bays from each lamp to the next.
+static func _in_garage(lamps: Array[Dictionary], plot: Rect2) -> void:
+	var centre := plot.get_center()
+	for along: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+		var half := (plot.size.x if along.x > 0.0 else plot.size.y) * 0.5
+		var out := _GARAGE_SPACING_M * 0.5
+		while out <= half - _GARAGE_WALL_CLEARANCE_M:
+			for side: float in [-1.0, 1.0]:
+				var hang := Vector3(centre.x, BuildingKit.GARAGE_CLEARANCE, centre.y) + along * out * side
+				lamps.append({"kind": "garage", "foot": hang, "lamp": hang - Vector3(0.0, _ROOF_LAMP_DROP, 0.0), "along": along})
+			out += _GARAGE_SPACING_M
 
 
 # Floodlight masts in a row running east from `start` for `length` metres.

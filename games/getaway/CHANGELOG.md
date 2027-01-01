@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.2 (2026-12-31)
+- The parking garage now has a few dim strip lamps over its drives, so you can make out your car in there.
+
 ## 0.1.1 (2026-12-31)
 - Buildings now show separate windows with real brick and concrete between them instead of long black bands.
 
