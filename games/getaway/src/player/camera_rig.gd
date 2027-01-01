@@ -4,6 +4,7 @@ extends Node3D
 ##
 ## - Speed: it drops back and widens its lens as the target speeds up, and above SHAKE_FROM_SPEED it
 ##   trembles a little, more the faster the target goes.
+## - Crashes: when a followed car crashes, the view lurches toward the hit and settles again.
 ## - Slides: at speed it leans toward the way the target is travelling, so a drifting car is seen from
 ##   behind its line of travel and shows its side.
 ## - Free look: the mouse (while `look` is held) or the right stick turns the view round the target. Once
@@ -33,6 +34,11 @@ const FOV_FAR := 85.0
 const SHAKE_FROM_SPEED := 150.0 / 3.6
 const SHAKE_FULL_SPEED := 240.0 / 3.6
 const SHAKE_MAX := 0.035
+## A crash lurches the camera toward the hit: not at all at Car.CRASH_MIN_SPEED_CHANGE, up to JOLT_MAX metres
+## for a change of speed of JOLT_FULL_SPEED_CHANGE m/s or more. It is gone after JOLT_SECONDS.
+const JOLT_MAX := 0.35
+const JOLT_FULL_SPEED_CHANGE := 12.0
+const JOLT_SECONDS := 0.35
 ## How fast the lens follows a change of who is followed: a person on foot to a car.
 const LENS_RATE := 6.0
 ## How fast the distance and the lens follow the speed: the share of the gap closed per second, as a rate.
@@ -95,6 +101,7 @@ var target: Node3D:
 			# Keep the view where it is and let it settle on the new target.
 			_retarget_offset += _pivot_of(target) - _pivot_of(value)
 		target = value
+		_listen_for_crashes(value as Car)
 ## The free look: how far the view is turned from straight behind the target, in radians. Positive yaw
 ## turns the view left, positive pitch tilts it up.
 var look_yaw := 0.0
@@ -121,6 +128,11 @@ var _capturing_mouse := false
 var _shoulder := 0.0
 ## Seconds of travel above SHAKE_FROM_SPEED: where the tremble is in its cycle.
 var _shake_time := 0.0
+## The car whose crashes jolt the view, or null.
+var _heard: Car
+## The last jolt at its full size, in the world, and the seconds since it.
+var _jolt := Vector3.ZERO
+var _jolt_age := 0.0
 
 
 func _init() -> void:
@@ -170,6 +182,7 @@ func snap() -> void:
 	look_pitch = 0.0
 	_look_idle = 0.0
 	_retarget_offset = Vector3.ZERO
+	_jolt = Vector3.ZERO
 	_yaw = _follow_yaw()
 	_distance = _wanted_distance()
 	_clear_distance = _distance
@@ -197,6 +210,7 @@ func advance(delta: float) -> void:
 	_retarget_offset = _retarget_offset.lerp(Vector3.ZERO, _ease(RETARGET_RATE, delta))
 	if not on_foot and _speed() > SHAKE_FROM_SPEED:
 		_shake_time += delta
+	_jolt_age += delta
 	_place_camera(delta)
 
 
@@ -230,6 +244,33 @@ static func shake_at(speed: float, time: float) -> Vector2:
 ## frame rate.
 static func _ease(rate: float, delta: float) -> float:
 	return 1.0 - exp(-rate * delta)
+
+
+func _listen_for_crashes(car: Car) -> void:
+	if is_instance_valid(_heard):
+		_heard.crashed.disconnect(_on_crashed)
+	_heard = car
+	_jolt = Vector3.ZERO
+	if car != null:
+		car.crashed.connect(_on_crashed)
+
+
+func _on_crashed(impulse: float, _other: Node) -> void:
+	var way := _heard.global_basis * _heard.last_crash_from
+	way.y = 0.0
+	var speed_change := impulse / _heard.spec.mass
+	var hard := inverse_lerp(Car.CRASH_MIN_SPEED_CHANGE, JOLT_FULL_SPEED_CHANGE, speed_change)
+	var size := JOLT_MAX * clampf(hard, 0.0, 1.0)
+	# A lighter touch straight after a heavy hit does not cut the heavy one short.
+	if size >= _jolt_now().length():
+		_jolt = way.normalized() * size
+		_jolt_age = 0.0
+
+
+## How far the last crash has the camera off its place now.
+func _jolt_now() -> Vector3:
+	var left := clampf(1.0 - _jolt_age / JOLT_SECONDS, 0.0, 1.0)
+	return _jolt * left * left
 
 
 func _wanted_distance() -> float:
@@ -315,6 +356,11 @@ func _place_camera(delta: float) -> void:
 	else:
 		var shake := shake_at(_speed(), _shake_time)
 		at += basis.x * shake.x + basis.y * shake.y
+		var jolt := _jolt_now()
+		if not jolt.is_zero_approx():
+			# No further than the walls allow: the camera may already be right in front of one.
+			var way := jolt.normalized()
+			at += way * _clear_distance_along(at, way, jolt.length(), 0.0)
 		# Eased, so the lens does not jump when the player gets into a car from a view on foot.
 		camera.fov = lerpf(camera.fov, fov_for_distance(_distance), _ease(LENS_RATE, delta))
 	camera.global_transform = Transform3D(basis, at)
@@ -322,7 +368,7 @@ func _place_camera(delta: float) -> void:
 
 ## How far from `pivot` toward `direction` the camera can sit, up to `wanted`, without passing through
 ## the static world. Bodies that move (other cars, debris) do not block it.
-func _clear_distance_along(pivot: Vector3, direction: Vector3, wanted: float) -> float:
+func _clear_distance_along(pivot: Vector3, direction: Vector3, wanted: float, least := MIN_DISTANCE) -> float:
 	var space := get_world_3d().direct_space_state
 	var exclude: Array[RID] = []
 	if target is CollisionObject3D:
@@ -335,6 +381,6 @@ func _clear_distance_along(pivot: Vector3, direction: Vector3, wanted: float) ->
 		if hit.is_empty():
 			return wanted
 		if hit.collider is StaticBody3D and not hit.collider.is_in_group(SEES_PAST_GROUP):
-			return clampf(pivot.distance_to(hit.position) - WALL_MARGIN, MIN_DISTANCE, wanted)
+			return clampf(pivot.distance_to(hit.position) - WALL_MARGIN, least, wanted)
 		exclude.append(hit.rid)
 	return wanted

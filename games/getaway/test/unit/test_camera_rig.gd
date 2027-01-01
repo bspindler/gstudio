@@ -334,3 +334,97 @@ func test_glass_behind_does_not_pull_the_camera_in():
 	await get_tree().physics_frame
 	_rig.advance(FRAME)
 	assert_almost_eq(_behind(), open, 0.01)
+
+
+# --- the jolt of a crash ---
+
+
+## A parked saloon that the camera follows.
+func _followed_car() -> Car:
+	var car: Car = load("res://scenes/car_saloon.tscn").instantiate()
+	car.freeze = true
+	add_child_autofree(car)
+	_rig.target = car
+	_rig.snap()
+	return car
+
+
+## Reports a crash from `from`, in the car's own space, at this change of speed in m/s.
+func _hit(car: Car, speed_change: float, from := Vector3.FORWARD) -> void:
+	car.last_crash_from = from * 500.0
+	car.crashed.emit(car.spec.mass * speed_change, null)
+
+
+## How far one frame after a crash moves the camera. The rig is snapped first, which clears any earlier one.
+func _jolt_of(car: Car, speed_change: float, from := Vector3.FORWARD) -> Vector3:
+	_rig.snap()
+	var rest := _rig.camera.global_position
+	_hit(car, speed_change, from)
+	_rig.advance(FRAME)
+	return _rig.camera.global_position - rest
+
+
+func test_a_harder_crash_jolts_the_camera_more():
+	var car := _followed_car()
+	var scrape := _jolt_of(car, 1.5).length()
+	var knock := _jolt_of(car, 5.0).length()
+	var smash := _jolt_of(car, 11.0).length()
+	assert_lt(scrape, 0.03, "a scrape barely shows")
+	assert_gt(knock, scrape + 0.05)
+	assert_gt(smash, knock + 0.1)
+
+
+func test_the_jolt_goes_toward_the_hit_and_stays_level():
+	var car := _followed_car()
+	var ahead := _jolt_of(car, 8.0)
+	assert_lt(ahead.z, -0.1, "a car that stops dead: the view carries on toward what it hit")
+	assert_almost_eq(ahead.y, 0.0, 0.001)
+	assert_gt(_jolt_of(car, 8.0, Vector3.RIGHT).x, 0.1, "and to the side for a hit from the side")
+	assert_almost_eq(_rig.camera.global_basis.x.y, 0.0, 0.001, "no roll")
+
+
+func test_the_jolt_stays_under_its_cap():
+	var car := _followed_car()
+	assert_between(_jolt_of(car, 100.0).length(), 0.2, CameraRig.JOLT_MAX + 0.001)
+	assert_between(CameraRig.JOLT_MAX, 0.2, 0.5, "a few tenths of a metre")
+
+
+func test_the_jolt_dies_away_in_about_a_third_of_a_second():
+	var car := _followed_car()
+	var rest := _rig.camera.global_position
+	_hit(car, 20.0)
+	var last := INF
+	for i in 12:
+		_rig.advance(FRAME)
+		var off := _rig.camera.global_position.distance_to(rest)
+		assert_lt(off, last, "always coming back")
+		last = off
+	_run(0.2)
+	assert_almost_eq(_rig.camera.global_position, rest, Vector3.ONE * 0.001)
+
+
+func test_snap_clears_the_jolt():
+	var car := _followed_car()
+	var rest := _rig.camera.global_position
+	_hit(car, 20.0)
+	_rig.snap()
+	assert_almost_eq(_rig.camera.global_position, rest, Vector3.ONE * 0.001)
+
+
+func test_the_rig_stops_listening_to_a_car_it_has_left():
+	var car := _followed_car()
+	_rig.target = _target
+	assert_false(car.crashed.is_connected(_rig._on_crashed))
+	_rig.target = car
+	assert_true(car.crashed.is_connected(_rig._on_crashed), "and listens again when back")
+
+
+func test_the_jolt_does_not_push_the_camera_into_a_wall():
+	var car := _followed_car()
+	# A wall along the car's right side, its face 0.4 m from the middle of the view.
+	_wall(Vector3(0.9, 5.0, 0.0), Vector3(1.0, 10.0, 30.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_hit(car, 20.0, Vector3.RIGHT)
+	_rig.advance(FRAME)
+	assert_lt(_rig.camera.global_position.x, 0.4 - CameraRig.WALL_MARGIN + 0.01)

@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.5.2 (2027-01-01)
+- The camera now jolts toward the hit when you crash your car, harder for a harder hit.
+
 ## 0.5.1 (2027-01-01)
 - Car crashes now thud with a rattle of metal, louder and deeper the harder you hit.
 
