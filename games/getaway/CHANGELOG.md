@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.2 (2027-01-01)
+- A police car that gives up half way through turning round now finishes its turn instead of standing across the road for good.
+
 ## 0.6.1 (2027-01-01)
 - Police cars no longer block a street after they give up: two that end up nose to nose now back off and drive on.
 

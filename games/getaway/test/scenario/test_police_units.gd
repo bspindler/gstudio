@@ -800,6 +800,20 @@ func test_two_cruisers_nose_to_nose_after_a_search_get_out_of_each_others_way():
 	assert_gt(_flat_distance(other.global_position, at), 15.0, "and so has the other")
 
 
+func test_a_cruiser_left_half_way_round_against_a_wall_finishes_its_turn():
+	var graph := _grid(3, 100.0)
+	_dispatch(graph)
+	var unit := _unit(graph, 3, 4, 50.0, 0)
+	# As a search called off left one: across the other lane, its back to its own, its nose at the houses.
+	var middle := graph.nodes[3].lerp(graph.nodes[4], 0.5)
+	_wall(middle + Vector3(0.0, 2.0, -6.0), Vector3(90.0, 4.0, 1.0))
+	unit.global_transform = Transform3D(Basis.looking_at(Vector3(0.3, 0.0, -1.0)), middle + Vector3(0.0, 0.05, -2.1))
+	var at := unit.global_position
+	await _seconds(45.0)
+	assert_eq(unit.mode(), &"patrol")
+	assert_gt(_flat_distance(unit.global_position, at), 15.0)
+
+
 func test_a_cruiser_on_patrol_waits_in_a_queue():
 	var graph := _grid(3, 100.0)
 	_dispatch(graph)

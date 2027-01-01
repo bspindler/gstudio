@@ -53,7 +53,7 @@ const REPLAN_M := 20.0
 const REPLAN_SECONDS := 1.0
 ## A road must be this much wider than the car, each side, to be driven down.
 const SIDE_ROOM := 0.3
-## On patrol, a unit held up this long by a car that is not facing its way backs off.
+## On patrol, a unit stopped this long by a wall, or by a car that is not facing its way, backs off.
 const FACE_OFF_SECONDS := 3.0
 const FACE_OFF_COSINE := 0.5
 
@@ -637,17 +637,17 @@ func _is_pushy() -> bool:
 	return _in_a_hurry()
 
 
-# A search called off can leave a unit turned in the road, nose to nose with a car in its lane. On patrol it would
-# wait for that car, and that car for it, for good. A car ahead that faces the same way is a queue: it waits.
+# A search called off can leave a unit turned in the road, its nose at a wall or at a car in its lane. On patrol it
+# would wait for that to move, for good. A car ahead that faces the same way is a queue, and worth waiting for.
 func _faces_off(delta: float) -> bool:
-	if not _held_up or linear_velocity.length() > 2.0:
+	if linear_velocity.length() > 2.0:
 		_faced_for = 0.0
 		return false
 	if _backing_left > 0.0:
 		return true
 	var car := _ahead as Car
-	if car != null and car.global_basis.z.dot(global_basis.z) < FACE_OFF_COSINE:
-		_faced_for += delta
+	var is_queue := car != null and car.global_basis.z.dot(global_basis.z) >= FACE_OFF_COSINE
+	_faced_for = _faced_for + delta if is_instance_valid(_ahead) and not _ahead is Pedestrian and not is_queue else 0.0
 	return _faced_for > FACE_OFF_SECONDS
 
 
