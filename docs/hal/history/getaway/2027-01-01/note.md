@@ -50,3 +50,18 @@ Changes:
 - HAL-508 polish(getaway): Hang a glowing bulb over the hideout door, with no live light: **merged** (0.5.4)
 - HAL-509 polish(getaway): Shape pedestrians' coats with a flared hem, lapels and a belt: **merged** (0.5.5)
 - HAL-510 polish(getaway): Give the robber a dark jacket so they stop reading as a bare mannequin: **merged** (0.5.6)
+
+## Run run-2027-01-01T16-19-45-807Z
+
+**No changes this run.** Getaway is still a tense, rainy night escape through a sodium-lit harbor city, and nothing here added to that or took away from it.
+
+These were planned but not built, in the order I would take them:
+
+1. **Hideout lantern:** replace the tiny bulb with a larger lantern right beside the doorway, so the start reads as home. It uses no live light, because an earlier lamp with one hurt smoothness.
+2. **Footsteps:** wet-pavement steps that follow your pace. The player is silent on foot today, in a game where police and guards hunt by hearing. What they can hear would not change.
+3. **Road spray:** a low mist behind the tyres at speed in the rain.
+4. **Pedestrian shoes:** simple boots, since the walkers look barefoot below their new coats.
+5. **Window interiors:** blinds and curtains in some lit windows, which now look like blank bright cards.
+6. **Stone ledge:** a line above the ground floor to break up flat walls. The metal dock sheds stay without one.
+
+All six suit the game's wet, lived-in night mood. They are still polish, though. The bigger gap is the job structure you asked for, which isn't built and wasn't in this plan. I would plan its first small piece alongside the lantern.
