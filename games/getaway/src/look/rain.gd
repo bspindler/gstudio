@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 
 func _physics_process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null:
+	if camera == null or not is_visible_in_tree():
 		return
 	var space := get_world_3d().direct_space_state
 	var wanted := int(round(SPLASHES * amount_ratio))

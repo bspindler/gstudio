@@ -77,6 +77,8 @@ func _ready() -> void:
 	# player's) and each one that joins later (traffic, police, cars staged or bought).
 	_wet_cars_under(self)
 	night.rain_changed.connect(_wet_cars_under.bind(self).unbind(1))
+	# Each day lain low turns night to day, or day back to night.
+	hideout.rested.connect(func() -> void: night.daylight = not night.daylight)
 
 	fx = Fx.new()
 	fx.name = "Fx"
@@ -94,7 +96,8 @@ func _ready() -> void:
 	audio.name = "Audio"
 	audio.settings = settings
 	add_child(audio)
-	audio.set_rain(true)
+	audio.set_rain(night.raining)
+	night.rain_changed.connect(audio.set_rain)
 
 	player.car_spawned.connect(_on_player_car_spawned)
 	if player.car != null:

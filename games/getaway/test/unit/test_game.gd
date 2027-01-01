@@ -30,6 +30,8 @@ func after_each():
 	for action in ACTIONS:
 		Input.action_release(action)
 	game.hideout.close_panel()
+	# A test that rests at the bed leaves it day.
+	game.night.daylight = false
 
 
 func _ticks(count: int) -> void:
@@ -144,6 +146,23 @@ func test_a_dry_night_leaves_the_road_dry():
 	dry.free()
 	game.night.raining = true
 	assert_true(game.player.car.surface_wet)
+
+
+func test_lying_low_turns_night_to_day_and_back():
+	assert_false(game.night.daylight, "a new game starts at night")
+	assert_true(game.hideout.use_station(&"bed"))
+	assert_true(game.night.daylight)
+	assert_false(game.player.car.surface_wet, "dry grip")
+	assert_false(game.audio.rain_player().playing)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_false(game.rain_splashes.is_raining())
+	assert_true(game.hideout.use_station(&"bed"))
+	assert_false(game.night.daylight)
+	assert_true(game.player.car.surface_wet)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(game.rain_splashes.is_raining())
 
 
 func test_switching_the_preset_reaches_the_look_the_effects_and_the_head_lamps():

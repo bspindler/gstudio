@@ -34,7 +34,8 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	var ground: Variant = ground_under(camera.global_position) if camera != null else null
+	# Hidden with the rain, by day: nothing splashes.
+	var ground: Variant = ground_under(camera.global_position) if camera != null and is_visible_in_tree() else null
 	if ground == null:
 		_rain(false)
 		return

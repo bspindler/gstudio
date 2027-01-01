@@ -193,6 +193,69 @@ func test_wet_version_is_made_once():
 	assert_almost_eq(wet.get_shader_parameter("roughness"), 0.8, 0.0001)
 
 
+func test_daylight_is_a_dry_sunny_day_and_night_comes_back_as_it_was():
+	var night := _night()
+	night.set_preset("High")
+	var env: Environment = night.get_node("WorldEnvironment").environment
+	var moon: DirectionalLight3D = night.get_node("Moon")
+	var sky := env.sky.sky_material
+	var was := [env.ambient_light_energy, env.fog_density, env.fog_light_color, moon.light_energy, moon.light_color]
+	watch_signals(night)
+	night.daylight = true
+	assert_false(night.raining)
+	assert_signal_emitted(night, "rain_changed")
+	assert_true(env.sky.sky_material is ProceduralSkyMaterial)
+	assert_ne(env.sky.sky_material, sky)
+	assert_gt(moon.light_energy, 1.0, "the sun")
+	assert_true(moon.shadow_enabled)
+	assert_gt(env.ambient_light_energy, was[0])
+	assert_lt(env.fog_density, was[1])
+	assert_false(night.get_node("Rain").visible)
+	night.daylight = false
+	assert_true(night.raining)
+	assert_same(env.sky.sky_material, sky)
+	assert_eq([env.ambient_light_energy, env.fog_density, env.fog_light_color, moon.light_energy, moon.light_color], was)
+	assert_false(moon.shadow_enabled)
+	assert_true(night.get_node("Rain").visible)
+
+
+func test_a_change_of_preset_keeps_the_day():
+	var night := _night()
+	night.daylight = true
+	var env: Environment = night.get_node("WorldEnvironment").environment
+	for preset: String in ["High", "Low"]:
+		night.set_preset(preset)
+		assert_true(env.sky.sky_material is ProceduralSkyMaterial, preset)
+		assert_true(night.get_node("Moon").shadow_enabled, preset)
+		assert_lt(env.fog_density, 0.004, preset)
+	night.daylight = false
+	assert_almost_eq(env.fog_density, 0.014, 0.0001, "the preset in use")
+
+
+func test_the_streetlights_are_off_by_day():
+	var night := _night()
+	var lamps := get_tree().get_nodes_in_group(Streetlights.GROUP)
+	var heads: MultiMeshInstance3D = harbor.get_node("District/Streetlights/Heads_street")
+	var glow := (heads.multimesh.mesh as BoxMesh).material as StandardMaterial3D
+	night.daylight = true
+	night.share_out_shadows(Vector3.ZERO)
+	assert_true(lamps.all(func(light: Light3D) -> bool: return not light.visible))
+	assert_false(glow.emission_enabled)
+	night.daylight = false
+	assert_true(lamps.all(func(light: Light3D) -> bool: return light.visible))
+	assert_true(glow.emission_enabled)
+
+
+func test_dry_takes_the_wet_off_again():
+	WetSurface.soak(harbor)
+	_accept_missing_asset_warnings()
+	var ground: MeshInstance3D = harbor.get_node("District/Ground/Mesh")
+	WetSurface.dry(harbor)
+	for surface in ground.mesh.get_surface_count():
+		assert_null(ground.get_surface_override_material(surface))
+	assert_gt(WetSurface.soak(harbor), 0, "and it can be wetted again")
+
+
 func test_rain_stays_over_the_camera():
 	var camera := Camera3D.new()
 	add_child_autofree(camera)

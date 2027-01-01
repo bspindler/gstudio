@@ -15,6 +15,8 @@ signal panel_opened(station: StringName)
 signal panel_closed
 ## Emitted after anything is bought, fitted, repaired, recovered or rested, once the save's data is up to date.
 signal progress_changed
+## Emitted after each day the player lies low at the bed.
+signal rested
 
 ## The places in the hideout the player can use. All but the bed open a panel.
 const STATIONS: Array[StringName] = [&"dealer", &"workbench", &"garage", &"map", &"bed"]
@@ -276,6 +278,7 @@ func _lie_low() -> void:
 	var lines := heat_lines()
 	_rest_notice = "You lay low for a day. It is day %d. %s" % [clock.day(), "No district has any heat left." if lines.is_empty() else ". ".join(lines) + "."]
 	commit()
+	rested.emit()
 
 
 func _show_status() -> void:

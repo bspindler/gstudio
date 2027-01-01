@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.3.0 (2027-01-01)
+- Lie low at the hideout bed to wake to a dry, sunlit Harbor; rest again and the rainy night returns.
+
 ## 0.2.0 (2027-01-01)
 - A new game now opens with a few short lines saying who you are and that the door beside you is home; they fade after a few seconds, or as soon as you drive off or get out.
 

@@ -34,6 +34,18 @@ static func soak(root: Node) -> int:
 	return soaked
 
 
+## Takes the wet off every surface under `root` that soak() swapped.
+static func dry(root: Node) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var instance := node as MeshInstance3D
+		if instance.mesh == null:
+			continue
+		for surface in instance.mesh.get_surface_count():
+			var wet := instance.get_surface_override_material(surface) as ShaderMaterial
+			if wet != null and wet.shader == SHADER:
+				instance.set_surface_override_material(surface, null)
+
+
 ## The wet version of a material: its colour, normal and roughness maps under the rain shader.
 static func wet_version(dry: BaseMaterial3D) -> ShaderMaterial:
 	var id := dry.get_instance_id()
