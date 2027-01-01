@@ -18,3 +18,15 @@ Changes:
 - HAL-500 feature(getaway): Open a new game with a short brief that says who you are and where home is: **held** (0.2.0)
 - HAL-501 feature(getaway): Lying low at the hideout bed wakes you to a dry, sunlit Harbor: **held** (0.2.0)
 - HAL-502 feature(getaway): Put the existing police force on the streets of the running game: **held** (0.2.0)
+
+## Run run-2027-01-01T13-46-25-592Z
+
+**What makes it itself:** a heavy car in a wet, sodium-lit harbor city, where the police hunt is something you can read and outwit.
+
+**Tonight kept that.** The stop lines (HAL-504) are worn and broken, so they suit the old streets, and they make it clear where traffic will stop. The score stayed at 75.83, as you'd expect from paint.
+
+**Still missing:** the start still doesn't look like home, because the door lamp (HAL-503) was dropped on smoothness. Crashes still have no sound and no camera response, and both tickets are written but unbuilt. I'd do those before more street detail, because they change how the game feels to drive.
+
+Changes:
+- HAL-503 polish(getaway): Hang a warm lamp over the hideout door so the start reads as home: **discarded** (0.1.10) (getaway: smooth regressed 4.21 (> 1))
+- HAL-504 polish(getaway): Paint worn stop lines where streets meet the signalled junctions: **merged** (0.1.10)
