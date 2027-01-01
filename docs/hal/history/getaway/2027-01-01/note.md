@@ -30,3 +30,23 @@ Changes:
 Changes:
 - HAL-503 polish(getaway): Hang a warm lamp over the hideout door so the start reads as home: **discarded** (0.1.10) (getaway: smooth regressed 4.21 (> 1))
 - HAL-504 polish(getaway): Paint worn stop lines where streets meet the signalled junctions: **merged** (0.1.10)
+
+## Run run-2027-01-01T14-40-29-952Z
+
+**What makes it itself:** weighty, honest driving through a rain-soaked, sodium-lit harbor, with a quiet, faceless driver.
+
+**Did tonight keep that?** Yes. The crash sound and camera jolt both scale with the physics of the hit, not a script, and handling and police are untouched. The sills add depth to the worn brick without changing the street layout. The coats and jacket give people a shape while keeping them anonymous.
+
+**Seen in pictures:** sills, coats and jacket were all judged better. Two small flaws remain on the jacket: its back edge stands off slightly and a paler shoulder shows. Backlight hides most of the coats' front detail, and legs at a run and hands against the wider hem are unchecked.
+
+**Not there yet:** the bulb causes no fault, and smoothness read 100 in both of its completed score runs, but it is too small to say "home".
+
+**Next:** a lamp that reads from the alley, a picture that catches a crash, then a first small piece of job structure.
+
+Changes:
+- HAL-505 polish(getaway): Give car crashes a metal thud that grows with the hit: **merged** (0.5.1)
+- HAL-506 polish(getaway): Jolt the chase camera briefly when the player's car crashes: **merged** (0.5.2)
+- HAL-507 polish(getaway): Put stone sills under upper-floor windows so walls gain depth: **merged** (0.5.3)
+- HAL-508 polish(getaway): Hang a glowing bulb over the hideout door, with no live light: **merged** (0.5.4)
+- HAL-509 polish(getaway): Shape pedestrians' coats with a flared hem, lapels and a belt: **merged** (0.5.5)
+- HAL-510 polish(getaway): Give the robber a dark jacket so they stop reading as a bare mannequin: **merged** (0.5.6)
