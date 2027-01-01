@@ -20,6 +20,7 @@ with a map with moving trucks, because it felt like a dashboard. All done in 0.2
 3. **Season 2.** More overhead and payroll, invoices paid after four weeks, a rival for three weeks in six that undercuts you and
    calls your customers, and winter from week 19.
 4. **The town.** Every customer is a house, with a roof coloured by channel; trucks drive to the week's real jobs.
+5. **Grime and sound (0.3.0).** Houses get dirtier until the next visit and are washed on screen; every sound is made in `sound.js`.
 
 ## What the simulation does now (measured 2027-01-01)
 
@@ -40,8 +41,6 @@ the exact numbers. Before 0.2.0, $340 was always right, $225 never won, follow-u
 ## Ideas
 
 - Season 1 is forgiving: a careful owner always wins it. Fine for a first season; a higher goal would be the first thing to try.
-- Sound: an engine, a pressure washer, a till.
-- Show a washed house: grime that comes off as the truck works.
 
 ---
 

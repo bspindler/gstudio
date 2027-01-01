@@ -51,6 +51,11 @@ export function placeOf(home, managed) {
   return managed ? TOWN.houses.length + (home % TOWN.buildings.length) : home % TOWN.houses.length;
 }
 
+/** How dirty a house is, 0 to 1. A customer's is clean after a visit and grimy by the next; nobody else's gets washed. */
+export function grime(weeksToVisit) {
+  return weeksToVisit === null ? 0.75 : [1, 0.6, 0.25][Math.max(0, weeksToVisit)] ?? 0;
+}
+
 /** The corners a truck turns at on its way between two doors, the doors included. */
 export function route(from, to) {
   const points = [from];

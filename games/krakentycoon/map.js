@@ -1,14 +1,16 @@
 // The town in 3D (three.js, the shared core library): every customer is a house with a coloured roof, and the
 // trucks drive to the week's real jobs. It draws what the rules decided and decides nothing itself.
 import * as THREE from '../sdk/vendor/three.module.js';
-import { LINES, PLACES, REACH, TOWN, YARD, lengthOf, placeOf, rounds, route } from './town.js';
+import { LINES, PLACES, REACH, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from './town.js';
 
 // Roof colours, by where the customer came from: the plan uses the same ones.
 export const COLOURS = ['#ffb84d', '#ff7d6b', '#a98bff', '#4fe0bd'];
 const PLAIN_ROOF = '#8b93a3';
 const SKIES = { day: '#bfe3ee', rain: '#8ea5b3', winter: '#dfe9f0' };
 const GROUND = { day: '#8cc27a', rain: '#6fa06c', winter: '#eef3f6' };
-const WEEK_SECONDS = 6.5;
+const WEEK_SECONDS = 9;
+// How long a wash takes, as metres the truck could have driven.
+const WASH = 13;
 const LANE = 0.45;
 const BEHIND = 6; // three.js's GreaterDepth, which the shared bundle does not export by name
 
@@ -70,8 +72,25 @@ export function createMap(canvas, labels, { calm = false } = {}) {
 
   // ---- houses, one instanced mesh for each part of them ----
   const white = flat('#ffffff');
-  const parts = (geometry, count) => {
-    const mesh = new THREE.InstancedMesh(geometry, white, count);
+  // Walls and roofs carry their own dirt: how much (x), and how far along the house it has been washed off (y).
+  const dirty = flat('#ffffff');
+  dirty.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute vec2 dirt; varying vec2 vDirt; varying vec3 vSpot; varying float vAlong;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n vDirt = dirt; vAlong = position.x + 0.5; vSpot = (instanceMatrix * vec4(position, 1.0)).xyz;',
+    );
+    shader.fragmentShader = 'varying vec2 vDirt; varying vec3 vSpot; varying float vAlong;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float streak = 0.5 + 0.5 * sin(vSpot.x * 5.3 + sin(vSpot.z * 4.1) * 1.7 + sin(vSpot.y * 2.3));
+      float blotch = 0.5 + 0.5 * sin(vSpot.x * 2.1 - vSpot.y * 3.7 + vSpot.z * 2.9);
+      float muck = vDirt.x * (0.5 + 0.3 * streak + 0.2 * blotch) * smoothstep(vDirt.y - 0.04, vDirt.y + 0.04, vAlong + 0.04);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.33, 0.2), muck);`,
+    );
+  };
+  const parts = (geometry, count, material = dirty) => {
+    if (material === dirty) geometry.setAttribute('dirt', new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2));
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     return mesh;
@@ -85,7 +104,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   const walls = parts(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), PLACES.length);
   const roofs = parts(gable, TOWN.houses.length);
   const tops = parts(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), TOWN.buildings.length);
-  const doors = parts(new THREE.BoxGeometry(0.42, 0.8, 0.1).translate(0, 0.4, 0), PLACES.length);
+  const doors = parts(new THREE.BoxGeometry(0.42, 0.8, 0.1).translate(0, 0.4, 0), PLACES.length, white);
   const panes = [];
   const WALLS = ['#f4ead7', '#e7d8c6', '#dfe6e4', '#f2dccb', '#d9dfea'];
   const colour = new THREE.Color();
@@ -280,15 +299,26 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     mesh.instanceColor.needsUpdate = true;
     roofOf.set(i, tone);
   }
+  function soil(i, amount, washed = 0) {
+    const tall = i >= TOWN.houses.length;
+    // Roofs take less of it, so that their colour still shows whose customer it is.
+    for (const [mesh, at, share] of [[walls, i, 1], tall ? [tops, i - TOWN.houses.length, 0.45] : [roofs, i, 0.45]]) {
+      const attribute = mesh.geometry.attributes.dirt;
+      attribute.setXY(at, amount * share, washed);
+      attribute.needsUpdate = true;
+    }
+  }
   PLACES.forEach((_, i) => paintRoof(i, PLAIN_ROOF));
   const whereIs = (visit) => placeOf(visit.home, visit.from === 2);
 
   /** Shows the town as it stands between weeks. */
   function show(s, now) {
     const homes = new Map(s.due.map((d) => [whereIs(d), COLOURS[d.from]]));
+    const visits = new Map(s.due.map((d) => [whereIs(d), d.week - s.week]));
     for (let i = 0; i < PLACES.length; i++) {
       const tone = homes.get(i) ?? PLAIN_ROOF;
       if (roofOf.get(i) !== tone) paintRoof(i, tone);
+      soil(i, grime(visits.get(i) ?? null));
     }
     dueAt = s.due.filter((d) => d.week === s.week).map(whereIs);
     ring.count = dueAt.length;
@@ -300,6 +330,40 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     weather.visible = kind !== 'day';
     sun.intensity = kind === 'rain' ? 1.1 : kind === 'winter' ? 1.9 : 2.4;
     for (const trip of others) if (trip.kind === 'rival') trip.truck.visible = now.rival;
+  }
+
+  // ---- water ----
+  const DROPS = 360;
+  const spray = Array.from({ length: DROPS }, () => ({ born: -9, from: new THREE.Vector3(), to: new THREE.Vector3() }));
+  const water = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(DROPS * 3), 3)),
+    new THREE.PointsMaterial({ color: '#dff6ff', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.7, depthTest: false }),
+  );
+  water.frustumCulled = false;
+  water.renderOrder = 3;
+  scene.add(water);
+  const FLIGHT = 0.22;
+  let nextDrop = 0;
+  /** Sends water from a truck to the edge of what it has washed so far. */
+  function squirt(truck, p, washed) {
+    const wide = p.tall ? 6.2 : 2.8;
+    for (let n = 0; n < 4; n++) {
+      const drop = spray[nextDrop++ % DROPS];
+      drop.born = time + n * 0.004;
+      drop.from.copy(truck.position).setY(1.5);
+      drop.to.set(p.x + (washed - 0.5) * wide + (Math.random() - 0.5) * 1.1, 0.2 + Math.random() * (p.tall ? p.height : 2.2), p.z + p.facing * 1.25);
+    }
+  }
+  function stepWater() {
+    const at = water.geometry.attributes.position;
+    spray.forEach((drop, i) => {
+      const k = (time - drop.born) / FLIGHT;
+      // Past the wall a drop runs down it for a moment; then it waits out of sight.
+      if (k < 0 || k > 1.6) at.setXYZ(i, 0, -500, 0);
+      else if (k < 1) at.setXYZ(i, drop.from.x + (drop.to.x - drop.from.x) * k, drop.from.y + (drop.to.y - drop.from.y) * k + Math.sin(k * Math.PI) * 0.5, drop.from.z + (drop.to.z - drop.from.z) * k);
+      else at.setXYZ(i, drop.to.x, Math.max(0.1, drop.to.y - (k - 1) * 0.8), drop.to.z);
+    });
+    at.needsUpdate = true;
   }
 
   // ---- a week's work ----
@@ -323,8 +387,8 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   }
 
   let week = null;
-  /** Drives the week. Calls onJob for each job as it is done; resolves when the trucks are home. */
-  function playWeek(result, onJob = () => {}) {
+  /** Drives the week. Tells of each job as it is done; resolves when the trucks are home. */
+  function playWeek(result, tell = {}) {
     return new Promise((done) => {
       const shares = rounds(result.jobs.map((job) => PLACES[whereIs(job)]), fleet.length);
       const runs = shares.map((stops) => {
@@ -334,8 +398,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
         for (const { place: to, job } of stops) {
           const way = route(at, to.door);
           legs.push({ way, from: gone, long: lengthOf(way), job });
-          // A stop costs as much of the week as driving a little way.
-          gone += lengthOf(way) + 5;
+          gone += lengthOf(way) + WASH;
           at = to.door;
         }
         const home = route(at, YARD.door);
@@ -343,7 +406,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
         return { legs, total: gone + lengthOf(home), done: 0 };
       });
       const empty = result.jobs.length === 0;
-      week = { runs, result, onJob, done, t: 0, seconds: empty ? 1.2 : calm ? 1.5 : WEEK_SECONDS, gone: [...result.left], lost: [...result.missed] };
+      week = { runs, result, tell, washing: 0, done, t: 0, seconds: empty ? 1.2 : calm ? 1.5 : WEEK_SECONDS, gone: [...result.left], lost: [...result.missed] };
       ring.count = 0;
     });
   }
@@ -353,27 +416,43 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     paintRoof(i, COLOURS[job.from]);
     pops.set(i, time);
     say(i, '+$' + job.price, job.again ? 'again' : 'won');
-    week.onJob(job);
+    soil(i, 0);
+    week.tell.job?.(job);
   }
   function stepWeek(dt) {
     week.t = Math.min(1, week.t + dt / week.seconds);
     const k = week.t;
+    let washing = 0;
     week.runs.forEach((run, i) => {
       const gone = k * run.total;
-      while (run.done < run.legs.length - 1 && gone >= run.legs[run.done].from + run.legs[run.done].long) finishJob(run.legs[run.done++].job);
+      while (run.done < run.legs.length - 1 && gone >= run.legs[run.done].from + run.legs[run.done].long + WASH) finishJob(run.legs[run.done++].job);
       const leg = run.legs.findLast((l) => gone >= l.from) ?? run.legs[0];
       place(fleet[i], leg.way, gone - leg.from);
+      const washed = (gone - leg.from - leg.long) / WASH;
+      if (leg.job < 0 || washed <= 0) return;
+      washing++;
+      const job = week.result.jobs[leg.job];
+      const at = whereIs(job);
+      soil(at, grime(job.again ? 0 : null), washed);
+      if (!calm) squirt(fleet[i], PLACES[at], washed);
     });
+    if (washing !== week.washing) week.tell.washing?.(week.washing = washing);
     const due = (list) => Math.ceil(list.length * Math.min(1, dt / week.seconds / Math.max(0.001, 1 - k + 0.15)));
     for (let n = due(week.gone); n > 0 && week.gone.length; n--) {
       const i = whereIs(week.gone.pop());
       paintRoof(i, PLAIN_ROOF);
+      soil(i, grime(null));
       say(i, 'Left', 'left');
+      week.tell.left?.();
     }
-    for (let n = due(week.lost); n > 0 && week.lost.length; n--) say(whereIs(week.lost.pop()), 'No room', 'lost');
+    for (let n = due(week.lost); n > 0 && week.lost.length; n--) {
+      say(whereIs(week.lost.pop()), 'No room', 'lost');
+      week.tell.missed?.();
+    }
     if (k >= 1) {
       const { done } = week;
       fleet.forEach(park);
+      week.tell.washing?.(0);
       week = null;
       done();
     }
@@ -452,6 +531,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
       if (!hop) pops.delete(i);
     }
     put.scale.set(1, 1, 1);
+    stepWater();
     if (weather.visible) {
       const at = weather.geometry.attributes.position;
       const speed = kind === 'rain' ? 1.7 : 0.16;

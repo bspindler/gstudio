@@ -7,6 +7,7 @@ export const YARD: Point & { door: Point };
 export const TOWN: { houses: Place[]; buildings: Place[]; parks: Point[] };
 export const PLACES: Place[];
 export function placeOf(home: number, managed: boolean): number;
+export function grime(weeksToVisit: number | null): number;
 export function route(from: Point, to: Point): Point[];
 export function lengthOf(points: Point[]): number;
 export function rounds(places: Place[], trucks: number): Array<Array<{ place: Place; job: number }>>;

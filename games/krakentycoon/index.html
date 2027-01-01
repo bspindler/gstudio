@@ -135,8 +135,9 @@ import {
   CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, blocked, customers, forecast, fresh, hasWon, invest, owed, rules, runWeek, total,
 } from './sim.js';
 import { COLOURS, createMap } from './map.js';
+import { createSound } from './sound.js';
 
-const studio = createStudio({ game: 'krakentycoon', version: '0.2.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'krakentycoon', version: '0.3.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
 const $ = (id) => document.getElementById(id);
 const money = (x) => (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
 const signed = (x) => (x >= 0 ? '+' : '') + money(x);
@@ -160,6 +161,13 @@ function read() {
 function save() {
   try { localStorage.setItem(SAVE, JSON.stringify(s)); } catch { saved = false; }
 }
+
+const QUIET = 'kraken-tycoon-quiet';
+let quiet = false;
+try { quiet = localStorage.getItem(QUIET) === '1'; } catch { /* the sound is on */ }
+const sound = createSound(() => new AudioContext());
+sound.mute(quiet);
+document.addEventListener('visibilitychange', () => sound.pause(document.hidden));
 
 // Without 3D graphics the game still plays: the plan and the numbers are all there.
 let map = null;
@@ -346,13 +354,23 @@ async function playWeek() {
   $('run').innerHTML = '<div><small>On the road</small><b class="num" id="sales">$0</b></div><button data-act="hurry">Skip ahead</button>';
   $('page').inert = $('tabs').inert = true;
   let sales = 0;
-  await map?.playWeek(result, (job) => { $('sales').textContent = `${money(sales += job.price)} of work done`; });
+  sound.start();
+  sound.engine(result.jobs.length > 0);
+  await map?.playWeek(result, {
+    job(job) { $('sales').textContent = `${money(sales += job.price)} of work done`; sound.paid(job.again); },
+    left: sound.left,
+    missed: sound.missed,
+    washing: (trucks) => sound.water(trucks > 0),
+  });
+  sound.engine(false);
   $('page').inert = $('tabs').inert = false;
   driving = false;
   report = result;
   $('page').scrollTop = 0;
   drawAll();
   countCash(before, s.cash);
+  if (s.over) sound.ending(hasWon(s));
+  else sound.week(result.profit > 0);
   if (s.over) {
     studio.track('level_end', { level: s.season, result: hasWon(s) ? 'win' : 'lose', week: result.week, broke: s.cash < 0 });
     studio.feedback.maybePrompt();
@@ -379,11 +397,12 @@ const menu = () => open(`<h2>Kraken Tycoon</h2>
   <p>Run a pressure-washing company, a week at a time. Finish each season with enough cash, good reviews and a big enough fleet.</p>
   <div class="row"><div><strong>Season 1, First truck</strong><small>16 weeks, $3,500 to start. Reach $15,000 with 4.5 stars.</small></div><button data-act="start" data-key="1">Start</button></div>
   <div class="row"><div><strong>Season 2, Cash crunch</strong><small>26 weeks, $8,500 to start. Reach $30,000 with 4.5 stars and 2 trucks. Payroll, slow invoices, a rival and a winter.</small></div><button data-act="start" data-key="2">Start</button></div>
+  <button class="row switch" role="switch" aria-checked="${!quiet}" data-act="sound"><strong>Sound</strong><i></i></button>
   <p><small>Starting a season replaces the one you are playing. ${saved ? 'The game saves itself on this device.' : 'This browser will not save the game, so keep the page open.'}</small></p>
   <div class="buttons"><button data-act="guide">How it works</button><button class="go" data-act="close">Keep playing</button></div>`);
 const guide = () => open(`<h2>How it works</h2>
   <p>Each week you set a price, spend on ads, and choose which services to pay for. Then the trucks go out.</p>
-  <p><strong>The roofs</strong> show your customers, coloured by how they found you. A white ring at the door means they are due back this week. If they say no, they are gone.</p>
+  <p><strong>The roofs</strong> show your customers, coloured by how they found you. Their houses get dirtier until the next visit, and a white ring at the door means they are due back this week. If they say no, they are gone.</p>
   <p><strong>Price</strong> changes who says yes. Bargain hunters answer door hangers. People sent by a neighbor hardly ask.</p>
   <p><strong>Customers you keep</strong> cost no ads, and they send you new ones.</p>
   <p><strong>Cash</strong> is not profit. In season 2 property managers pay weeks after the job, and payroll is due now.</p>
@@ -416,6 +435,12 @@ const ACTS = {
   other: () => start(s.season === 1 ? 2 : 1),
   close: () => $('box').close(),
   guide, menu,
+  sound: () => {
+    sound.mute(quiet = !quiet);
+    try { localStorage.setItem(QUIET, quiet ? '1' : '0'); } catch { /* for this visit only */ }
+    menu();
+    $('box').querySelector('[data-act=sound]').focus();
+  },
 };
 document.addEventListener('click', (e) => {
   const button = e.target.closest?.('[data-act]');

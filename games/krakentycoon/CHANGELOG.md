@@ -2,6 +2,10 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.3.0 (2027-01-01)
+- Trucks stop and wash: water flies and the grime comes off each house. A customer's house gets dirtier until the next visit, so you can see who needs you.
+- Sound: engines, the pressure washer, a till that climbs as the week's sales add up, and a tune for how it went. Turn it off in the menu.
+
 ## 0.2.0 (2027-01-01)
 - The town is now a place: a 3D map where every customer is a house with a coloured roof, and your trucks drive to the week's real jobs.
 - Price is a real choice. A basic wash fills empty trucks, premium pays best when your crews are busy, and each kind of customer reacts in their own way.

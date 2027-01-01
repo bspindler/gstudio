@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RULES, blocked, customers, forecast, fresh, hasWon, invest, owed, runWeek, type State } from '../../../games/krakentycoon/sim.js';
-import { PLACES, LINES, TOWN, YARD, lengthOf, placeOf, rounds, route } from '../../../games/krakentycoon/town.js';
+import { PLACES, LINES, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from '../../../games/krakentycoon/town.js';
 
 const always = () => 0;
 const never = () => 0.999;
@@ -79,6 +79,14 @@ describe('kraken tycoon: the town', () => {
     expect(TOWN.buildings.length).toBe(12);
     expect(PLACES[placeOf(3, true)]!.tall).toBe(true);
     expect(PLACES[placeOf(3, false)]!.tall).toBe(false);
+  });
+
+  it('lets a house get dirtier each week until its next visit', () => {
+    const weeks = [RULES.returnWeeks, 2, 1, 0].map(grime);
+    expect(weeks[0]).toBe(0);
+    expect(weeks).toEqual([...weeks].sort((a, b) => a - b));
+    expect(grime(0)).toBe(1);
+    expect(grime(null)).toBeGreaterThan(0.5);
   });
 
   it('keeps trucks on the streets, door to door', () => {
