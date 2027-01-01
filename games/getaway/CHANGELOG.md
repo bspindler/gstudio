@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.2.0 (2027-01-01)
+- A new game now opens with a few short lines saying who you are and that the door beside you is home; they fade after a few seconds, or as soon as you drive off or get out.
+
 ## 0.1.10 (2027-01-01)
 - Worn stop lines now mark where cars wait at every set of traffic lights.
 

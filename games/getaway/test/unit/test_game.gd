@@ -67,6 +67,11 @@ func _stand_at(place: Vector3) -> void:
 	game.player.foot.reset_physics_interpolation()
 
 
+func test_a_new_game_opens_with_its_brief():
+	var brief: NewGameBrief = game.get_node("HUD/Brief")
+	assert_true(brief.visible, "the scene's save is blank, so this is a new game")
+
+
 func test_one_fx_node_and_one_debris_with_a_context():
 	var effects := game.get_children().filter(func(node: Node) -> bool: return node is Fx)
 	var heaps := game.get_children().filter(func(node: Node) -> bool: return node is Breakable.Debris)

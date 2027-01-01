@@ -12,7 +12,7 @@ extends Node3D
 ## The player's guns are the dealer's, on the game's clock and dice; their shots show, are heard, raise
 ## heat and frighten the traffic.
 ##
-## Its scene holds the parts as children: Harbor, Player, NightRain, Hideout and HUD/Prompt.
+## Its scene holds the parts as children: Harbor, Player, NightRain, Hideout, HUD/Prompt and HUD/Brief.
 
 ## The id of the slice's one district, as heat and saves know it.
 const DISTRICT := "harbor"
@@ -56,6 +56,7 @@ var _heard_guns := {}
 @onready var night: NightRain = $NightRain
 @onready var hideout: Hideout = $Hideout
 @onready var _prompt: Label = $HUD/Prompt
+@onready var _brief: NewGameBrief = $HUD/Brief
 
 
 func _ready() -> void:
@@ -63,6 +64,8 @@ func _ready() -> void:
 	save = SaveGame.new() if save_path.is_empty() else SaveGame.load_from(save_path)
 
 	hideout.save_path = save_path
+	# Asked before the hideout opens the save, which marks it as started.
+	_brief.begin(Hideout.is_new_game(save), player.state.location(), player.state.mode)
 	hideout.open(save, clock)
 	hideout.move_into(harbor)
 	hideout.panel_opened.connect(_on_panel_opened)
@@ -123,6 +126,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _brief.visible:
+		_brief.follow(player.state.location(), player.state.mode)
 	var station := _station_in_reach()
 	_prompt.visible = station != &""
 	if _prompt.visible:

@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/game/game.gd" id="0_game"]
 [ext_resource type="PackedScene" path="res://scenes/hideout.tscn" id="4_hideout"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://src/look/free_camera.gd" id="3_camera"]
 [ext_resource type="Script" path="res://src/player/player_controller.gd" id="9_player"]
 [ext_resource type="PackedScene" path="res://scenes/car_saloon.tscn" id="9_saloon"]
+[ext_resource type="Script" path="res://src/game/new_game_brief.gd" id="10_brief"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("0_game")
@@ -46,3 +47,22 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_font_sizes/font_size = 24
 horizontal_alignment = 1
+
+[node name="Brief" type="Label" parent="HUD"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -280.0
+offset_right = 360.0
+offset_bottom = -170.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 1
+script = ExtResource("10_brief")
