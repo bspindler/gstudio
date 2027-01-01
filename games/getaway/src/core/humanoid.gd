@@ -102,6 +102,7 @@ const _OUTFITS: Array[Dictionary] = [
 	{"cloth": Color(0.03, 0.12, 0.095), "trim": Color(0.07, 0.055, 0.04), "head": Color(0.26, 0.09, 0.03), "hat": &"beanie"},
 ]
 const _SKIN := Color(0.16, 0.1, 0.075)
+const _ZIP_COLOUR := Color(0.32, 0.34, 0.37)
 const _UMBRELLAS: Array[Color] = [Color(0.03, 0.03, 0.035), Color(0.3, 0.05, 0.05), Color(0.06, 0.1, 0.22)]
 
 @export var look := Look.ROBBER
@@ -347,6 +348,13 @@ static func _tube(what: String, top: float, bottom: float, height: float) -> Mes
 		return tube)
 
 
+static func _box(what: String, size: Vector3) -> Mesh:
+	return _shared(what, func() -> Mesh:
+		var box := BoxMesh.new()
+		box.size = size
+		return box)
+
+
 static func _pill(what: String, radius: float, height: float) -> Mesh:
 	return _shared(what, func() -> Mesh:
 		var pill := CapsuleMesh.new()
@@ -357,17 +365,21 @@ static func _pill(what: String, radius: float, height: float) -> Mesh:
 		return pill)
 
 
-# A coat to the thigh, something over the head, and the umbrella. In the head bone's space +Y is up and +Z is
+# A coat to the knee, something over the head, and the umbrella. In the head bone's space +Y is up and +Z is
 # the way the face looks.
 func _dress_civilian(skeleton: Skeleton3D, colours: Dictionary) -> void:
 	var cloth := _cloth_of(colours, "cloth")
 	var wool := _cloth_of(colours, "head")
 	var skin: Material = _shared("skin", func() -> Material: return _matte(_SKIN, 0.8))
 	var hips := _attachment(skeleton, _HIPS_BONE, "Coat")
-	_shared_part(hips, "Skirt", _tube("coat", 0.18, 0.225, 0.38), cloth, Vector3(0.0, -0.05, 0.03)).scale = Vector3(1.0, 1.0, 0.96)
+	# It leans out in front, since at a walk the knees swing forward of the hips and never behind them.
+	var skirt := _shared_part(hips, "Skirt", _tube("coat", 0.175, 0.27, 0.44), cloth, Vector3(0.0, -0.08, 0.055))
+	skirt.rotation.x = -0.113
+	skirt.scale = Vector3(1.0, 1.0, 1.12)
 	var chest := _attachment(skeleton, _CHEST_BONE, "Collar")
 	_shared_part(chest, "Body", _tube("coat body", 0.15, 0.178, 0.5), cloth, Vector3(0.0, -0.11, 0.015)).scale = Vector3(1.1, 1.0, 0.98)
 	_shared_part(chest, "Scarf", _tube("scarf", 0.085, 0.13, 0.13), wool, Vector3(0.0, 0.2, 0.01))
+	_dress_coat_front(hips, chest, colours)
 	# The body under it all is in trousers, shoes and gloves. These are the coat's sleeves.
 	for side: String in ["L", "R"]:
 		var upper := _attachment(skeleton, "DEF-upper_arm." + side, "Sleeve" + side)
@@ -391,6 +403,37 @@ func _dress_civilian(skeleton: Skeleton3D, colours: Dictionary) -> void:
 		add_child(_umbrella)
 		_grip = UmbrellaGrip.new()
 		skeleton.add_child(_grip)
+
+
+# What tells the front of a coat from its back: a belt, and down the front either a dark opening under two
+# lapels or, on a hooded coat, a zip. `hips` and `chest` carry the skirt and the body; +Z is ahead in both.
+func _dress_coat_front(hips: Node3D, chest: Node3D, colours: Dictionary) -> void:
+	var which := posmod(outfit, _OUTFITS.size())
+	var dark: Material = _shared("facing %d" % which, func() -> Material:
+		return _cloth(colours, (colours.cloth as Color).darkened(0.65)))
+	_shared_part(hips, "Belt", _tube("belt", 0.19, 0.19, 0.055), dark, Vector3(0.0, 0.11, 0.034)).scale = Vector3(1.05, 1.0, 1.11)
+	var zipped: bool = colours.hat == &"hood"
+	var line: Material = dark
+	if zipped:
+		line = _shared("zip", func() -> Material: return _matte(_ZIP_COLOUR, 0.35))
+	var width := 0.012 if zipped else 0.036
+	var front := "Zip" if zipped else "Front"
+	# Each leans out at the bottom, as the coat under it does.
+	var upper := _box(front + " upper", Vector3(width, 0.48, 0.012))
+	_shared_part(chest, front, upper, line, Vector3(0.0, -0.12, 0.178)).rotation.x = -0.055
+	var lower := _box(front + " lower", Vector3(width, 0.465, 0.012))
+	_shared_part(hips, front + "Skirt", lower, line, Vector3(0.0, -0.08, 0.307)).rotation.x = -0.34
+	if zipped:
+		return
+	var lapel: Material = _shared("lapel %d" % which, func() -> Material:
+		return _cloth(colours, (colours.cloth as Color).darkened(0.35)))
+	for side: float in [-1.0, 1.0]:
+		var flap := _shared_part(
+			chest, "LapelL" if side > 0.0 else "LapelR", _box("lapel", Vector3(0.048, 0.19, 0.016)), lapel,
+			Vector3(0.05 * side, 0.02, 0.17)
+		)
+		# Wide apart at the neck, closing toward the chest, and turned to lie round it.
+		flap.rotation = Vector3(-0.055, 0.3 * side, -0.36 * side)
 
 
 # Held up in the right hand, which UmbrellaGrip keeps to the shaft.

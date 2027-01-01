@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.5.5 (2027-01-01)
+- People out in the rain now wear longer, flared coats with a belt and a clear front: two lapels over a dark opening, or a zip on hooded coats.
+
 ## 0.5.4 (2027-01-01)
 - A warm bulb now glows over the hideout door, so you can spot home from the rainy alley.
 
