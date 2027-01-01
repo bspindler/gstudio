@@ -47,8 +47,13 @@ const _CHEST_BONE := "DEF-spine.003"
 ## The slice is one night of rain, and dark clothes away from a lamp are a black shape on black. So that
 ## people can be made out: cloth gives off a trace of its own colour (_CLOTH_GLOW, as an emission energy)
 ## and catches the light at its edges (_RIM); the police wear a reflective band; a guard carries a torch.
+## That edge light is mostly white (_RIM_TINT is the share of the cloth's own colour in it), which washes
+## near-black cloth out to pale grey, so the robber has a weaker one that keeps more of the cloth's colour.
 const _CLOTH_GLOW := 0.1
 const _RIM := 0.6
+const _RIM_TINT := 0.3
+const _ROBBER_RIM := 0.2
+const _ROBBER_RIM_TINT := 0.75
 const _BAND_COLOUR := Color(0.8, 0.86, 0.5)
 const _BAND_GLOW := 0.7
 const _TORCH_COLOUR := Color(1.0, 0.93, 0.8)
@@ -56,19 +61,23 @@ const _TORCH_ENERGY := 2.0
 const _TORCH_RANGE_M := 9.0
 const _TORCH_ANGLE_DEG := 26.0
 
-## Clothes, and what is on the head: `cloth` is the body, `trim` the joints, gloves and boots.
+## Clothes, and what is on the head: `cloth` is the body, `trim` the joints, gloves and boots (on the plain
+## figure, the legs). `rim` and `rim_tint` are the edge light on both.
 const _LOOKS := {
 	Look.ROBBER: {
-		"cloth": Color(0.09, 0.1, 0.12), "trim": Color(0.04, 0.045, 0.055), "helmet": false, "kit": &"",
+		"cloth": Color(0.11, 0.12, 0.145), "trim": Color(0.025, 0.027, 0.032), "helmet": false, "kit": &"",
 		"head": Color(0.02, 0.02, 0.025), "visor": Color(0.16, 0.17, 0.19),
+		"rim": _ROBBER_RIM, "rim_tint": _ROBBER_RIM_TINT,
 	},
 	Look.GUARD: {
 		"cloth": Color(0.32, 0.31, 0.28), "trim": Color(0.09, 0.09, 0.09), "helmet": true, "kit": &"torch",
 		"head": Color(0.1, 0.1, 0.1), "visor": Color(0.02, 0.02, 0.025),
+		"rim": _RIM, "rim_tint": _RIM_TINT,
 	},
 	Look.POLICE: {
 		"cloth": Color(0.1, 0.16, 0.34), "trim": Color(0.04, 0.05, 0.09), "helmet": true, "kit": &"band",
 		"head": Color(0.82, 0.83, 0.85), "visor": Color(0.02, 0.025, 0.04),
+		"rim": _RIM, "rim_tint": _RIM_TINT,
 	},
 }
 
@@ -195,7 +204,7 @@ func _build_model(scene: PackedScene) -> bool:
 		for surface in mesh.get_surface_override_material_count():
 			var material := mesh.mesh.surface_get_material(surface)
 			var joints := material != null and material.resource_name.contains("Joints")
-			mesh.set_surface_override_material(surface, _cloth(colours.trim if joints else colours.cloth))
+			mesh.set_surface_override_material(surface, _cloth(colours, colours.trim if joints else colours.cloth))
 
 	var head := _attachment(skeleton, _HEAD_BONE, "HeadCover")
 	if colours.helmet:
@@ -330,11 +339,11 @@ static func _matte(colour: Color, roughness := 0.85) -> StandardMaterial3D:
 
 # Cloth: matte, with a trace of its own colour given off and its edges catching the light, so a figure in
 # the dark is a shape that can be made out.
-static func _cloth(colour: Color, roughness := 0.85) -> StandardMaterial3D:
+static func _cloth(look_colours: Dictionary, colour: Color, roughness := 0.85) -> StandardMaterial3D:
 	var material := _matte(colour, roughness)
 	material.rim_enabled = true
-	material.rim = _RIM
-	material.rim_tint = 0.3
+	material.rim = look_colours.rim
+	material.rim_tint = look_colours.rim_tint
 	material.emission_enabled = true
 	material.emission = colour.lightened(0.25)
 	material.emission_energy_multiplier = _CLOTH_GLOW
@@ -358,8 +367,8 @@ func _build_plain() -> void:
 	# Posed on drawn frames.
 	_plain.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_plain)
-	var cloth := _cloth(colours.cloth)
-	var trim := _cloth(colours.trim, 0.9)
+	var cloth := _cloth(colours, colours.cloth)
+	var trim := _cloth(colours, colours.trim, 0.9)
 
 	for side: float in [-1.0, 1.0]:
 		var leg := CapsuleMesh.new()

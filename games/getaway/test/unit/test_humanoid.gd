@@ -243,3 +243,27 @@ func test_cloth_can_be_made_out_in_the_dark():
 	assert_true(material.emission_enabled)
 	assert_between(material.emission_energy_multiplier, 0.02, 0.2, "a trace of light, not a glow")
 	assert_true(material.rim_enabled)
+
+
+# The plain figure is there with or without the fetched model, and is dressed from the same look.
+func test_the_robber_catches_less_light_at_the_edges_than_the_police():
+	var torsos: Array[StandardMaterial3D] = []
+	for look: Humanoid.Look in [Humanoid.Look.ROBBER, Humanoid.Look.POLICE]:
+		var torso := _figure(look, true).find_child("Torso", true, false) as MeshInstance3D
+		torsos.append(torso.mesh.surface_get_material(0) as StandardMaterial3D)
+	var robber := torsos[0]
+	var police := torsos[1]
+	assert_true(robber.rim_enabled, "still an edge to make the robber out by")
+	assert_gt(robber.rim, 0.0)
+	assert_lt(robber.rim, police.rim, "no pale outline over dark clothes")
+	assert_gt(robber.rim_tint, police.rim_tint, "what edge there is takes the colour of the cloth")
+
+
+func test_the_robber_wears_trousers_darker_than_the_jacket():
+	var figure := _figure(Humanoid.Look.ROBBER, true)
+	var torso := figure.find_child("Torso", true, false) as MeshInstance3D
+	var leg := figure.find_child("LegLeft", true, false) as MeshInstance3D
+	var jacket := (torso.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color
+	var trousers := (leg.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color
+	assert_gt(jacket.get_luminance(), trousers.get_luminance() * 3.0, "two garments, not one shape")
+	assert_lt(jacket.get_luminance(), 0.15, "and both are dark")

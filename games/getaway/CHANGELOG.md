@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.3 (2026-12-31)
+- The getaway driver now wears properly dark clothes, without the pale outline that made them look like a shop dummy.
+
 ## 0.1.2 (2026-12-31)
 - The parking garage now has a few dim strip lamps over its drives, so you can make out your car in there.
 
