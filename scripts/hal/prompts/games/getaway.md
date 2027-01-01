@@ -20,7 +20,7 @@ Not for the nightly loop, because each needs a working session with Brian: the D
 - A failing test is a hard failure, named in the result.
 There are only 32 escapes, so the two escape measures are noisy: leave `target` off a Hunt ticket, and judge it by the per-route counts in the score.
 
-**How to build here.** Godot cannot run in the build sandbox. `npm run hal -- score --game getaway` is how a change is tested: Hal runs it for you and lists each failing test. `npm test` says nothing about this game.
+**How to build here.** Godot cannot run in the build sandbox. `npm run hal -- score --game getaway` is how a change is tested: Hal runs it for you and lists each failing test. `npm test` says nothing about this game. End on a score: if nothing changes after it, Hal keeps that result and the build finishes minutes sooner.
 - Tests are GUT scripts, `games/getaway/test/**/test_*.gd`, one `func test_...` each. Add or extend one with each change in behaviour. Fewer tests, a `pending(` or a skipped script discards the work.
 - A new `.gd` file needs its `.gd.uid` file beside it: one line, `uid://` and 13 random characters from a-y and 0-8, used nowhere else.
 - New pictures and sounds must be made in code at run time, or drawn by materials and meshes the game builds. A binary file you cannot make here.

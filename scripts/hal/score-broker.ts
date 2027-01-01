@@ -9,7 +9,7 @@
 //
 // What the implementer controls is only the scorer name, checked against the game's own scorers; the scores are always
 // the gate's defaults. Whatever it writes in the dir (symlinks, junk, a forged response) only fools itself: Hal's gate
-// scores the final tree again, independently. Hal never follows a link here: requests are lstat'ed regular files of
+// scores the final tree itself (a native game's may be the score Hal made here, when the files hash the same). Hal never follows a link here: requests are lstat'ed regular files of
 // at most REQ_MAX bytes, responses are written to a fresh exclusive file and renamed into place.
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';

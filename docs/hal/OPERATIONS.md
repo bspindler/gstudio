@@ -81,7 +81,10 @@ worktree as it is at that moment, with the same sandboxed check its gate runs af
 results. That includes the browser-played `gearhold-play`, which takes about 30 seconds. Hal serves at most 12 scores
 per build, always with the gate's defaults, and only for the ticket's own game. It refuses when the build has changed
 Hal's scorer code (`scripts/hal/**`, `packages/core/src/hal/**`, `package.json`). None of this replaces the gate: Hal
-scores the final tree again on its own. (A "Hal asks" patch is not applied during the build, so these mid-build scores
+scores the final tree again on its own. The exception is Getaway, whose score takes minutes and runs its whole test
+suite: when the final files are exactly the ones Hal scored, that score stands (the first one, if it was asked twice),
+and the suite is not run again. A Getaway change also runs only the web tests that read its files; the full suite
+still runs once, before the push. (A "Hal asks" patch is not applied during the build, so these mid-build scores
 use main's judge; the final scores run on game change + patch together.)
 
 ### The look review (added 2027-01-01)

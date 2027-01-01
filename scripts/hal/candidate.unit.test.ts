@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseTrailers, type ScoreReport, type Ticket } from '@studio/core/hal';
 import { secretReadPaths } from './env.js';
-import { defaultCommands, FEATURE_IMPLEMENTER_TIMEOUT_MS, implementerTimeoutFor, isHalFault, HISTORY_SIZE, historySizeFor, IMPLEMENTER_TIMEOUT_MS, jpegSize, parseResult, runCandidate, scriptArgv, scorersFor, type CandidateCtx, type CandidateResult, type CheckCommands } from './candidate.js';
+import { defaultCommands, FEATURE_IMPLEMENTER_TIMEOUT_MS, implementerTimeoutFor, isHalFault, HISTORY_SIZE, historySizeFor, IMPLEMENTER_TIMEOUT_MS, jpegSize, NATIVE_TESTS, parseResult, runCandidate, scriptArgv, scorersFor, type CandidateCtx, type CandidateResult, type CheckCommands } from './candidate.js';
 import type { ClaudeCall, ClaudeResult } from './claude.js';
 import { ensureMainWorktree, HAL_MAIN, runGit, type GitRunner } from './git.js';
 import { sandboxAvailable } from './sandbox.js';
@@ -773,7 +773,80 @@ describe('runCandidate (temp git repo)', () => {
     expect(historySizeFor('hyperline')).toEqual(HISTORY_SIZE);
     const cmds = defaultCommands({ node: 'node', vitest: 'v', tsc: 't', tsx: 'x' }, { test: 'vitest run', typecheck: 'tsc -b' });
     expect(cmds.test('/wt', 'hyperline')).toEqual(cmds.test('/wt'));
-    expect(cmds.test('/wt', 'getaway').at(-1)).toEqual(['node', 'x', join('/wt', 'scripts/hal/check-entry.ts'), 'tests', 'getaway']);
+    const own = ['node', 'x', join('/wt', 'scripts/hal/check-entry.ts'), 'tests', 'getaway'];
+    // Of the web suite only the tests that read a native game's files; ci:local runs the rest before a push.
+    expect(cmds.test('/wt', 'getaway')).toEqual([['node', 'v', 'run', '--no-cache', ...NATIVE_TESTS, 'getaway'], own]);
+    // Its own suite is part of its score: with a clean score of these very files in hand, it is not run again.
+    expect(cmds.test('/wt', 'getaway', true)).toEqual([['node', 'v', 'run', '--no-cache', ...NATIVE_TESTS, 'getaway']]);
+    for (const t of NATIVE_TESTS) expect(existsSync(join(import.meta.dirname, '..', '..', t)), t).toBe(true);
+  });
+
+  describe('a native game\'s mid-build score', () => {
+    const CAR = 'games/getaway/src/car.gd';
+    const clean = report('getaway', 66, { coldEscapes: 37 });
+    /** One getaway candidate whose fake builder does `build`; says how often each check ran. */
+    async function getaway(build: (cwd: string, ask: () => Promise<unknown>) => Promise<void>, scoreOf: (n: number) => ScoreReport<unknown> = () => clean) {
+      put(repo, 'games/getaway/game.yaml', 'slug: getaway\nversion: 0.1.0\nengine: godot\n');
+      put(repo, 'games/getaway/CHANGELOG.md', '# Getaway\n\n## 0.1.0 (2026-11-10)\n- First.\n');
+      put(repo, CAR, 'var grip := 1.0\n');
+      gitIn(repo, 'add', '-A', 'games/getaway');
+      gitIn(repo, 'commit', '-q', '-m', 'getaway');
+      const sha = gitIn(repo, 'rev-parse', 'HEAD');
+      gitIn(repo, 'update-ref', HAL_MAIN, sha);
+      gitIn(mainDir, 'checkout', '-q', '--detach', sha);
+      let scores = 0;
+      const alreadyTested: Array<boolean | undefined> = [];
+      const r = await runCandidate(ticket({ game: 'getaway', kind: 'polish', target: undefined }), ctx({
+        baseline: { sha, scores: { getaway: clean } },
+        cmds: {
+          test: (_d, _g, tested) => { alreadyTested.push(tested); return [node('')]; },
+          score: () => result(scoreOf(++scores)),
+          screens: () => result({ game: 'getaway', shots: [], errors: [], reached: true, notes: [], blockedRequests: [] }),
+          controls: () => result([{ game: 'getaway', check: 'drives', ok: true, detail: '' }]),
+          shoot: (_d, _g, out) => result({ ok: true }, writeJpeg(out, fakeJpeg(960, 540))),
+        },
+        claude: async (call) => {
+          await build(call.cwd, () => askHalToScore(call.scoreDir!, 'getaway', { pollMs: 10, timeoutMs: 20_000 }));
+          return { first: ok(OUT) };
+        },
+      }));
+      return { r, scores, alreadyTested };
+    }
+
+    it('is the final score when the files did not change after it', async () => {
+      const { r, scores, alreadyTested } = await getaway(async (cwd, ask) => { put(cwd, CAR, 'var grip := 1.1\n'); await ask(); });
+      expect(r).toMatchObject({ verdict: 'merged', scoreReused: true, scoresAfter: { getaway: clean } });
+      expect(scores).toBe(1);
+      expect(alreadyTested).toEqual([true]);
+    });
+
+    it('is not used once a file changed after it', async () => {
+      const { r, scores, alreadyTested } = await getaway(async (cwd, ask) => { put(cwd, CAR, 'var grip := 1.1\n'); await ask(); put(cwd, CAR, 'var grip := 1.2\n'); });
+      expect(r.verdict).toBe('merged');
+      expect(r.scoreReused).toBeUndefined();
+      expect(scores).toBe(2);
+      expect(alreadyTested).toEqual([false]);
+    });
+
+    it('counts the first score of the same files, so asking again cannot fish for a better one', async () => {
+      const worse = report('getaway', 20, { coldEscapes: 5 });
+      const { r, scores } = await getaway(async (cwd, ask) => { put(cwd, CAR, 'var grip := 1.1\n'); await ask(); await ask(); }, (n) => (n === 1 ? worse : clean));
+      expect(scores).toBe(2);
+      expect(r.verdict).toBe('discarded');
+      expect(r.reasons.join()).toMatch(/regressed/);
+    });
+
+    it('with a failing test in it is checked afresh, so the failure goes back to the builder as before', async () => {
+      const { scores, alreadyTested } = await getaway(async (cwd, ask) => { put(cwd, CAR, 'var grip := 1.1\n'); await ask(); }, (n) => (n === 1 ? report('getaway', 0, { coldEscapes: 0 }, ['test_car: broke']) : clean));
+      expect(alreadyTested).toEqual([false]);
+      expect(scores).toBe(2);
+    });
+
+    it('is not used when the change adds git attributes, which could hide files from the scored copy', async () => {
+      const { r, scores } = await getaway(async (cwd, ask) => { put(cwd, CAR, 'var grip := 1.1\n'); put(cwd, 'games/getaway/.gitattributes', 'test export-ignore\n'); await ask(); });
+      expect(r.scoreReused).toBeUndefined();
+      expect(scores === 2 || r.verdict === 'discarded').toBe(true);
+    });
   });
 
   it('getaway goes through the whole pipeline: version, changelog and pictures land in one commit', async () => {

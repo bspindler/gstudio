@@ -73,8 +73,11 @@ export type CandidateBudget = {
  * nonce from $HAL_CHECK_NONCE (scripts/hal/check-entry.ts).
  */
 export type CheckCommands = {
-  /** `game`: a native game's own test suite is added to npm test. */
-  test: (dir: string, game?: string) => string[][];
+  /**
+   * `game`: a native game runs the web tests that read its files (NATIVE_TESTS) and its own test suite, which `tested`
+   * leaves out: a clean score of these very files has run it already.
+   */
+  test: (dir: string, game?: string, tested?: boolean) => string[][];
   typecheck: (dir: string) => string[][];
   score: (dir: string, scorer: string) => string[];
   /** `outDir`: where the pictures go; omitted, they are dropped with the check's temp dir. */
@@ -113,12 +116,21 @@ export function scriptArgv(script: string, tools: HalTools): string[][] {
   });
 }
 
+/**
+ * The web suite's tests that read a native game's files, besides those with its name in theirs. The rest play the web
+ * games, which a native game's change cannot touch (R18); ci:local runs them all before a push.
+ */
+export const NATIVE_TESTS = ['games-compliance', 'game-versions', 'hal-release', 'library', 'sdk-three'].map((t) => `packages/core/test/${t}.test.ts`);
+
 /** The real checks: package.json's test and typecheck scripts, and check-entry.ts in the tree, all with Hal's tools. */
 export function defaultCommands(tools: HalTools, scripts: Record<string, string>): CheckCommands {
   const script = (name: string) => { const v = scripts[name]; if (typeof v !== 'string') throw new Error(`package.json has no ${name} script`); return scriptArgv(v, tools); };
   const entry = (dir: string) => [tools.node, tools.tsx, join(dir, 'scripts', 'hal', 'check-entry.ts')];
   return {
-    test: (dir, game) => [...script('test'), ...(game !== undefined && isNativeGame(game) ? [[...entry(dir), 'tests', game]] : [])],
+    test: (dir, game, tested) => {
+      if (game === undefined || !isNativeGame(game)) return script('test');
+      return [...script('test').map((argv) => [...argv, ...NATIVE_TESTS, game]), ...(tested ? [] : [[...entry(dir), 'tests', game]])];
+    },
     typecheck: () => script('typecheck'),
     score: (dir, scorer) => [...entry(dir), 'score', scorer],
     screens: (dir, game, outDir) => [...entry(dir), 'screens', game, ...(outDir ? [outDir] : [])],
@@ -184,6 +196,8 @@ export type CandidateResult = {
   costUsd: number;
   /** Scores Hal ran for the implementer while it worked (the score broker). */
   scoreRequests?: number;
+  /** A mid-build score of exactly the final files was used as the final score (native games). */
+  scoreReused?: boolean;
   /** Fix rounds the implementer got after failing npm test / typecheck (absent: none were needed). */
   fixRounds?: number;
   /** The squash commit on refs/hal/main. */
@@ -390,6 +404,10 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     // worktree the implementer may write.
     const snapDir = join(privDir, 'snap');
     const treeEntry = (t: string, p: string) => git(['rev-parse', '--verify', '-q', `${t}:${p}`], ctx.repo).then((o) => o.trim(), () => '');
+    // A native game's score takes minutes and runs its whole test suite. Hal ran it, isolated, on a tree it hashed
+    // itself, so when the final files hash the same it is the final score too. The first score of a tree counts:
+    // asking again cannot fish for a better one. Browser-played scorers are always run again.
+    const scored = new Map<string, ScoreReport<unknown>>();
     const scoreNow = async (scorer: string): Promise<unknown> => {
       const snap = await snapshotTree(wt.dir, wt.base, tree); // no prune: the implementer's tree is left alone
       for (const p of SCORER_PATHS) {
@@ -407,7 +425,10 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
         const nonce = newNonce();
         const r = await inTree(snapDir, (await cmd('score'))(snapDir, scorer), [snapDir], nonce);
         if (r.code !== 0) throw new Error(`score ${scorer} ${r.timedOut ? 'timed out' : r.error ?? `exited ${r.code}`}: ${tail(r.stderr || r.stdout)}`);
-        return parseResult(r.stdout, nonce);
+        const report = parseResult<ScoreReport<unknown>>(r.stdout, nonce);
+        const key = `${scorer} ${snap}`;
+        if (isNativeGame(game) && !scored.has(key)) scored.set(key, report);
+        return report;
       } finally { await rm(snapDir, { recursive: true, force: true }); }
     };
     const book = (billing: Billing, usd: number | null, slice: number, role: 'implementer' | 'reviewer' = 'implementer') => {
@@ -485,6 +506,8 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     const rounds = ctx.fixRounds ?? FIX_ROUNDS;
     let parsed = await implement(prompt, slice);
     let t2 = '';
+    /** The mid-build scores of the final files, when every scorer has one and none found anything broken. */
+    let reuse: Map<string, ScoreReport<unknown>> | null = null;
     // Steps 3-5, once per attempt. A failing npm test or typecheck is the implementer's to fix, like any failed build:
     // up to `rounds` fix rounds, each a fresh implementer call in the same worktree with the failure output, and each
     // attempt goes through every step again (tree, tripwires, release, checks). Anything else still discards at once.
@@ -554,11 +577,17 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       const extra = await changedPaths(wt.dir, tc, t2, tree);
       if (!extra.every((p) => releasePaths.includes(p))) discard(`release changed unexpected paths: ${extra.join(', ')}`);
 
+      // The release edits are only Hal's version and changelog, so a score of T1 is a score of T2. Not with an asks patch
+      // (the judge itself changed), nor with git attributes, which could have kept files out of the scored copy.
+      const own = scorersFor(game).map((s) => [s, scored.get(`${s} ${t1}`)] as const);
+      const plain = tc === t1 && !diff.files.some((f) => /(^|\/)\.gitattributes$/.test(f.path));
+      reuse = plain && own.length > 0 && own.every(([, r]) => r !== undefined && r.hardFailures.length === 0) ? new Map(own as Array<[string, ScoreReport<unknown>]>) : null;
+
       // 5. Tests and typecheck, isolated, each step guarded.
       let steps: Array<[string, string[]]>;
       try {
         steps = [
-          ...(await cmd('test'))(wt.dir, game).map((a): [string, string[]] => ['npm test', a]),
+          ...(await cmd('test'))(wt.dir, game, reuse !== null).map((a): [string, string[]] => ['npm test', a]),
           ...(await cmd('typecheck'))(wt.dir).map((a): [string, string[]] => ['npm run typecheck', a]),
         ];
       } catch (e) { return discard(`checks unavailable: ${msg(e)}`); }
@@ -598,6 +627,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       try { return parseResult<T>(r.stdout, nonce); } catch (e) { throw new Error(`${label}: ${msg(e)}`); }
     };
     const scorers = scorersFor(game);
+    if (reuse) res.scoreReused = true;
     const before = ctx.baseline.scores;
     const reasons: string[] = [];
     const target = ticket.target;
@@ -605,7 +635,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     if (target !== undefined && !scorers.some(hasTarget)) reasons.push(`target measure "${target}" is not a measure of ${game}`);
     for (const s of scorers) {
       let after: ScoreReport<unknown>;
-      try { after = await check<ScoreReport<unknown>>(`score ${s}`, (await cmd('score'))(wt.dir, s)); } catch (e) { if (e instanceof Discard) throw e; reasons.push(`score ${s} failed: ${msg(e)}`); continue; }
+      try { after = reuse?.get(s) ?? await check<ScoreReport<unknown>>(`score ${s}`, (await cmd('score'))(wt.dir, s)); } catch (e) { if (e instanceof Discard) throw e; reasons.push(`score ${s} failed: ${msg(e)}`); continue; }
       res.scoresAfter[s] = after;
       // A fix is judged on not making things worse: its target need not gain (measurement v2, P0.3; three level 9
       // fixes were thrown out for "no real gain"). The polish gate still discards any measure that regresses.
