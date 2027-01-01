@@ -50,7 +50,7 @@
 
   #desk { min-height: 0; display: flex; flex-direction: column; background: var(--deep); }
   nav { display: flex; gap: 4px; padding: 8px 10px 0; }
-  nav button { flex: 1; background: none; color: var(--soft); border-radius: 10px 10px 0 0; padding: 6px 4px; }
+  nav button { flex: 1 1 auto; background: none; color: var(--soft); border-radius: 10px 10px 0 0; padding: 6px 4px; }
   nav button[aria-pressed=true] { background: var(--panel); color: var(--text); }
   #page { flex: 1; min-height: 0; overflow-y: auto; background: var(--panel); padding: 14px 14px 18px; overscroll-behavior: contain; }
   #run { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--deep); padding: 10px 14px max(10px, env(safe-area-inset-bottom)); }
@@ -86,6 +86,19 @@
   .room { height: 16px; border-radius: 8px; background: #0b2233; overflow: hidden; display: flex; margin: 4px 0; }
   .room i { background: var(--teal); }
   .room i + i { background: var(--gold); }
+  .card { background: var(--raised); border-radius: 12px; padding: 12px; margin: 10px 0; }
+  .who { display: flex; gap: 12px; align-items: center; }
+  .who svg { flex: none; width: 60px; height: 60px; border-radius: 12px; background: #0b2233; }
+  .who > div { flex: 1; min-width: 0; }
+  .who strong { font-size: 17px; }
+  .mood { height: 8px; border-radius: 4px; background: #0b2233; overflow: hidden; margin: 5px 0 3px; }
+  .mood i { display: block; height: 100%; background: var(--teal); }
+  .mood i.mid { background: var(--gold); } .mood i.bad { background: var(--red); }
+  .card p { margin: 8px 0; }
+  .card .row { border-bottom: 0; padding: 4px 0; }
+  .card button { background: #0b2233; }
+  .card button.go, .card button[aria-pressed=true] { background: var(--teal); color: var(--ink); }
+  nav button i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-left: 5px; vertical-align: middle; }
   .tip { background: #0b2233; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
   .up { color: var(--teal); } .down { color: var(--red); } .gold { color: var(--gold); }
   .big { font-size: 30px; font-weight: 800; letter-spacing: -.5px; line-height: 1.1; }
@@ -135,12 +148,12 @@
 <script type="module">
 import { createStudio, resolveEndpoint } from '../sdk/studio-sdk.js';
 import {
-  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, blocked, conditions, crewCost, customers, forecast, fresh, hasWon, invest, owed, rules, runWeek, total, yours,
+  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, applicants, blocked, conditions, crewCost, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, owed, rules, runWeek, setWage, total, yours,
 } from './sim.js';
-import { COLOURS, createMap } from './map.js';
+import { CABS, COLOURS, createMap } from './map.js';
 import { createSound } from './sound.js';
 
-const studio = createStudio({ game: 'krakentycoon', version: '0.4.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'krakentycoon', version: '0.5.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
 const $ = (id) => document.getElementById(id);
 const money = (x) => (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
 const signed = (x) => (x >= 0 ? '+' : '') + money(x);
@@ -149,7 +162,8 @@ const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const row = (a, b, c = '') => `<div class="row"><div>${a}</div><b class="num ${c}">${b}</b></div>`;
 
 const SAVE = 'kraken-tycoon';
-let s = read() ?? fresh(1);
+const newSeason = (season) => fresh(season, Math.floor(Math.random() * 1e9));
+let s = read() ?? newSeason(1);
 let tab = 'plan';
 let showBooks = false; // the plan's money, folded out or not
 let report = null; // last week's result, until the player goes on
@@ -159,7 +173,7 @@ let saved = true;
 function read() {
   try {
     const kept = JSON.parse(localStorage.getItem(SAVE));
-    return kept?.v === 3 ? kept : null;
+    return kept?.v === 4 ? kept : null;
   } catch { return null; }
 }
 function save() {
@@ -253,7 +267,8 @@ function because(r, id, up) {
     price: ['Your price', `${money(before.price)} to ${money(r.price)} a job. That changes what each job earns and who says yes.`],
     ads: ['Your ads', `${money(before.ads)} to ${money(r.ads)}${up ? ', and it paid for itself' : r.ads > before.ads ? '. It costs now and pays back when those customers return' : '. You saved the money and won fewer customers'}.`],
     services: ['Your services', up ? 'They brought in more than they cost this week.' : 'They cost more than they brought in this week.'],
-    growth: ['Your investments', up ? 'They brought in more than they cost this week.' : 'The new payroll is here before the work to fill it.'],
+    growth: ['Your investments', up ? 'They brought in more than they cost this week.' : 'They cost more than they brought in this week.'],
+    crew: ['Your people', `${count(r.on, 'person', 'people')} with room for ${r.slots} jobs, ${before.slots} last week. ${up ? 'The extra work covered their pay.' : r.slots >= before.slots ? 'Their pay went up before the work did.' : 'Less room means fewer jobs.'}`],
     stars: ['Your reviews', up ? 'Better stars, so more people say yes.' : 'Fewer stars, so fewer people say yes.'],
     luck: [up ? 'Better luck' : 'Worse luck', (up ? plenty < 0.5 : plenty > -0.5) ? (up ? 'Last week fell short of the odds. This week did not.' : 'Last week beat the odds by more than this week did.') : `${count(r.won + r.again + r.lost, 'person', 'people')} said yes. This plan gets about ${Math.round(r.likely)} in an ordinary week.`],
   }[id];
@@ -267,7 +282,8 @@ function whyPage(r) {
     ${big.map((part) => { const [name, what] = because(r, part.id, part.amount > 0); return row(`<strong>${name}</strong><small>${what}</small>`, signed(part.amount), part.amount < 0 ? 'down' : 'up'); }).join('')}
     ${Math.abs(rest) >= 1 ? row('<small>Everything else</small>', signed(rest)) : ''}`;
 }
-const TABS = { plan: 'Plan', books: 'Books', grow: 'Grow', medals: 'Medals' };
+const TABS = { plan: 'Plan', crew: 'Crew', grow: 'Grow', books: 'Books', medals: 'Medals' };
+const HOURS = { easy: ['Easy week', '3 fewer jobs each, people rest'], normal: ['Normal', 'A full week is tiring'], over: ['Overtime', '3 more jobs each, at a price'] };
 const PRICE_NAMES = { 225: ['Basic wash', 'Fills empty trucks'], 275: ['Standard', 'Fair all round'], 340: ['Premium', 'Best when busy'] };
 
 function planPage(f) {
@@ -275,8 +291,12 @@ function planPage(f) {
   const now = f.back + f.won;
   const share = (n) => Math.min(100, (n / Math.max(f.slots, now)) * 100);
   const service = (key, name, cost, what) => `<button class="row switch" role="switch" aria-checked="${s[key]}" data-act="switch" data-key="${key}"><span><strong>${name}, ${money(cost)} a week</strong><small>${what}</small></span><i></i></button>`;
-  const advice = f.cash < 0 ? '<span class="down">This plan could empty the bank. Cut spending before you run it.</span>'
-    : now > f.slots + 1 ? 'More bookings than your crews can do. Turning people away hurts your reviews: charge more, or spend less on ads.'
+  const worry = s.crew.find(worried);
+  const advice = !s.crew.length ? '<span class="down">There is nobody to drive your trucks. Hire someone on the Crew page.</span>'
+    : f.cash < 0 ? '<span class="down">This plan could empty the bank. Cut spending before you run it.</span>'
+    : worry ? `${worry.name}: ${need(worry)} See the Crew page.`
+    : s.crew.length < s.trucks ? 'A truck is parked with nobody to drive it. Insurance does not wait: hire someone on the Crew page.'
+    : now > f.slots + 1 ? 'More bookings than your people can do. Turning customers away hurts your reviews: charge more, spend less on ads, or ask for a week of overtime.'
       : f.now.rival && s.price === 340 ? 'The rival is hardest on premium prices, for new work and for customers you already have.'
         : now < f.slots * 0.55 ? 'Your crews have room. A lower price or another campaign would fill it.'
           : f.due.length >= 4 && !s.care ? `${f.due.length} customers are due back. Follow-ups would keep about ${(f.due.length * 0.24).toFixed(0)} more of them.`
@@ -298,15 +318,71 @@ function planPage(f) {
     ${service('care', 'Follow-ups', RULES.care.cost, 'Call everyone due back: 24 points more of them return.')}
     ${service('qa', 'Quality checks', RULES.qa.cost, 'Better reviews, and premium customers expect it.')}
     <h2>Run the trucks</h2>
-    ${service('routes', 'Route planning', RULES.routes.cost * s.trucks, `Each truck keeps to one side of town: less fuel, and time for one more job. Likely fuel this week: ${money(f.fuel)}.`)}
+    <div class="prices">${Object.entries(HOURS).map(([id, [name, what]]) => `<button data-act="hours" data-key="${id}" aria-pressed="${s.hours === id}">${name}<small style="display:block">${what}</small></button>`).join('')}</div>
+    ${s.hours === 'over' ? `<p><small>Each job past a normal week costs ${money(RULES.overtime)} more in pay. One long week is a favor. Every one after it wears people down harder.</small></p>` : ''}
+    ${service('routes', 'Route planning', RULES.routes.cost * s.crew.length, `Each truck keeps to one side of town: less fuel, and time for one more job. Likely fuel this week: ${money(f.fuel)}.`)}
     ${two ? service('collect', 'Collections', RULES.collect.cost, 'New invoices are paid in 2 weeks, not 4.') : ''}
     <details${showBooks ? ' open' : ''} id="likely"><summary>Where the money goes this week</summary>
       ${statement(f)}${toCash(f, { credit: f.onCredit, taxPaid: f.taxDue, change: f.cash - s.cash })}</details>`;
 }
 
+// ---- the crew ----
+const MOOD = (p) => (p.mood >= RULES.mood.loyal ? ['Happy here', ''] : p.mood >= 50 ? ['Doing fine', ''] : p.mood >= RULES.mood.sick ? ['Worn down', 'mid'] : p.mood >= RULES.mood.leaving ? ['Unhappy', 'bad'] : ['Looking for other work', 'bad']);
+const offered = (p) => p.offer > p.wage && p.mood < RULES.mood.loyal;
+const worried = (p) => offered(p) || p.mood < RULES.mood.leaving;
+const skillName = (p) => (p.skill < 1.5 ? 'Green' : p.skill < 2.5 ? 'Steady' : p.skill < 3.5 ? 'Skilled' : p.skill < 4.5 ? 'Expert' : 'The best in town');
+/** What is on someone's mind, most pressing first. */
+function need(p) {
+  const under = goingRate(s, p.skill) - p.wage;
+  if (offered(p)) return `the rival offered ${money(p.offer)} a week. Match it, or they go.`;
+  const pay = under >= 20 ? `paid ${money(under)} a week under the going rate for someone this good.` : '';
+  const work = p.long ? `${count(p.long, 'long week')} in a row.` : p.last?.work < 0 ? 'had a full week, and it shows.' : '';
+  const why = p.last && p.last.work < p.last.pay ? work || pay : pay || work;
+  if (p.mood < RULES.mood.leaving) return `may quit this week: ${why || 'a hard stretch, and not over it yet.'}`;
+  return why || (p.weeks < RULES.hire.slowWeeks ? 'still learning your streets, so a few jobs fewer each week.' : 'nothing to complain about.');
+}
+const SKIN = ['#f1c9a5', '#8d5a3b', '#d9a06f', '#5f3b28', '#e8b48c', '#b57b4f'];
+const HAIR = ['#2b211d', '#6b4226', '#16181d', '#a5673f', '#8c8f96'];
+/** A face: the cap is the color of their truck, and the rest of it is how they feel. */
+function face(p, cap) {
+  const n = [...p.name].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
+  const curve = ((p.mood - 45) / 55) * 7;
+  const brow = p.mood < RULES.mood.sick ? 2.5 : 0;
+  return `<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M8 60q2-14 22-14t22 14z" fill="${cap}"/><rect x="25" y="38" width="10" height="11" fill="${SKIN[n % 6]}"/>
+    <path d="M${n % 2 ? '15 24v16q4 4 7 0' : '16 24v9'}H${n % 2 ? '38q3 4 7 0V24' : '44V24'}z" fill="${HAIR[n % 5]}"/><ellipse cx="30" cy="31" rx="13" ry="14" fill="${SKIN[n % 6]}"/>
+    <path d="M16 23q0-13 14-13t14 13z" fill="${cap}"/><path d="M15 22h30q6 0 7 3H15z" fill="${cap}" style="filter:brightness(.8)"/>
+    <g fill="#1d2329"><circle cx="25" cy="31" r="1.8"/><circle cx="36" cy="31" r="1.8"/></g>
+    <g fill="none" stroke="#1d2329" stroke-width="1.6" stroke-linecap="round"><path d="M22 ${27 - brow / 2}l5 ${-brow}M34 ${27 - brow * 1.5}l5 ${brow}"/><path d="M25 ${39 - curve / 3}q5.5 ${curve} 11 0"/></g></svg>`;
+}
+function crewPage() {
+  const spare = s.trucks - s.crew.length;
+  const rooms = forecast(s).rooms;
+  const cards = s.crew.map((p, i) => {
+    const [mood, tone] = MOOD(p);
+    const rate = goingRate(s, p.skill);
+    return `<div class="card"><div class="who">${face(p, CABS[i])}<div><strong>${p.name}</strong> <small>${skillName(p)}, ${count(rooms[i], 'job')} this week</small>
+      <div class="mood" role="img" aria-label="Mood ${Math.round(p.mood)} of 100"><i class="${tone}" style="width:${Math.max(3, p.mood)}%"></i></div><small class="${tone === 'bad' ? 'down' : ''}">${mood}${p.out ? '. Out sick for part of this week' : ''}</small></div></div>
+      <p><small>${need(p).replace(/^./, (c) => c.toUpperCase())}</small></p>
+      ${offered(p) ? `<button class="go" style="width:100%" data-act="match" data-key="${p.id}">Match ${money(p.offer)} a week</button>` : ''}
+      <div class="row"><div>Weekly pay<br><small>Going rate ${money(rate)}</small></div><div class="step"><button data-act="wage" data-key="${p.id}" data-by="-1" aria-label="Undo a raise for ${p.name}" ${p.wage > p.floor ? '' : 'disabled'}>−</button><output class="num">${money(p.wage)}</output><button data-act="wage" data-key="${p.id}" data-by="1" aria-label="Raise ${p.name}'s pay by ${money(RULES.raise)}">+</button></div></div>
+      <button style="width:100%" data-act="bonus" data-key="${p.id}" aria-pressed="${p.bonus}">${p.bonus ? `${money(RULES.bonus.cost)} bonus goes out this week` : `Give a ${money(RULES.bonus.cost)} bonus this week`}</button></div>`;
+  }).join('');
+  return `<h2>Your people</h2>${cards || '<div class="tip down">Nobody works here. The trucks stay parked until you hire.</div>'}
+    <div class="tip">A raise is for good, and a bonus is for one week. People get better with work, and then others want them too.</div>
+    ${spare > 0 && !s.over ? `<h2>${count(spare, 'truck')} with no driver</h2>${applicants(s).map((p) => `<div class="card"><div class="who">${face(p, '#8a97a5')}<div><strong>${p.name}</strong><small style="display:block">${skillName(p)}. Asks ${money(p.wage)} a week, slow for the first ${RULES.hire.slowWeeks} weeks.</small></div><button data-act="hire" data-key="${p.id}" ${s.cash < RULES.hire.cost ? 'disabled' : ''}>Hire ${money(RULES.hire.cost)}</button></div></div>`).join('') || '<div class="tip">Nobody else applied this week.</div>'}` : ''}`;
+}
+const WENT = { pay: 'The pay was under what others offer.', work: 'Too many full weeks without a rest.', rival: 'The rival offered more, and nobody matched it.' };
+/** Who left, who may, and who is out next week. */
+function peopleNews(r) {
+  const out = s.crew.filter((p) => p.out);
+  return r.quit.map((q) => `<div class="tip"><strong class="down">${q.name} quit.</strong> ${WENT[q.why]} Hire someone on the Crew page, and check on the others.</div>`).join('')
+    + (s.over ? '' : s.crew.filter(worried).map((p) => `<div class="tip"><strong class="gold">${p.name}</strong> ${need(p)}</div>`).join('')
+      + out.map((p) => `<div class="tip"><strong class="gold">${p.name}</strong> called out sick for part of next week.</div>`).join(''));
+}
+
 function reportPage(r) {
   const won = hasWon(s);
-  const tip = r.profit > 0 && r.change < 0 ? `You made a profit and still ended with less cash: customers owe you ${money(owed(s))}. That gap is what sinks growing companies.`
+  const tip = r.profit > 0 && r.change < 0 && r.credit > r.taxPaid ? `You made a profit and still ended with less cash: customers owe you ${money(owed(s))}. That gap is what sinks growing companies.`
     : r.lost ? `You turned away ${count(r.lost, 'booking')}, and your reviews felt it. When you are this busy, a higher price earns more from the same crews.`
       : r.taxPaid > r.profit ? `The state took its ${money(r.taxPaid)}. Customers paid it on top of your price, and it was only ever passing through your bank.`
       : r.jobs.length >= 7 && !r.planned ? `Your trucks drove ${miles(r.miles)} in the order the phone rang: ${money(r.fuel / r.jobs.length)} of fuel a job. Route planning would cut that.`
@@ -319,6 +395,7 @@ function reportPage(r) {
     <div class="four"><div><b class="num">${r.won}</b><small>new</small></div><div><b class="num">${r.again}</b><small>returned</small></div><div><b class="num">${r.left.length}</b><small>left you</small></div><div><b class="num">${r.lost}</b><small>no room</small></div></div>
     ${r.medals.map((id) => `<div class="tip gold"><strong>Medal: ${MEDALS.find((m) => m.id === id).name}</strong></div>`).join('')}
     <div class="tip">${tip}</div>
+    ${peopleNews(r)}
     ${whyPage(r)}
     <h2>The books</h2>
     ${statement(r, r.miles)}${toCash(r, r)}`;
@@ -357,17 +434,17 @@ function drawLab() {
 }
 
 const INVEST_TEXT = () => ({
-  crew: `12 more jobs a week, and ${money(crewCost(s.season))} more in pay and insurance every week, busy or not.`,
-  training: 'Each crew fits in one more job, and every job uses $6 less soap. Can be done twice.',
+  truck: `Room for about 12 more jobs a week once you hire someone to drive it (${money(RULES.hire.cost)}). Together about ${money(crewCost(s.season))} a week in pay and insurance, busy or not.`,
+  training: 'Everyone fits in one more job, and every job uses $6 less soap. Can be done twice.',
   auto: 'Quotes go out on their own: 6 points more people say yes.',
   branch: `3 more referral leads a week, for ${money(RULES.branch.cost)} a week.`,
-  rival: `Their crew (${money(crewCost(s.season))} more in pay and insurance a week) and 12 of their commercial customers, due back over the next three weeks.`,
+  rival: `Their truck, one skilled person who is not sure about you (about ${money(crewCost(s.season))} a week in pay and insurance), and 12 of their commercial customers, due back over the next three weeks.`,
 });
 function growPage() {
   return `<h2>Invest</h2>${INVESTMENTS.map((x) => {
     const why = blocked(s, x.id);
     return `<div class="row"><div><strong>${x.name}</strong><small>${INVEST_TEXT()[x.id]}</small></div><button data-act="invest" data-key="${x.id}" ${why ? 'disabled' : ''}>${why && why !== 'Not enough cash' ? why : money(x.cost)}</button></div>`;
-  }).join('')}<div class="tip">You have ${count(s.trucks, 'crew')}. Keep enough cash for a few slow weeks: payroll does not wait.</div>`;
+  }).join('')}<div class="tip">You have ${count(s.trucks, 'truck')}. Keep enough cash for a few slow weeks: payroll does not wait.</div>`;
 }
 const medalsPage = () => `<h2>Medals</h2>${MEDALS.map((m) => row(`<strong>${m.name}</strong><small>${m.how}</small>`, s.medals.includes(m.id) ? 'Earned' : '', 'gold')).join('')}${row('Experience', s.xp + ' XP')}`;
 
@@ -377,10 +454,10 @@ function draw() {
   drawTop();
   if (report) $('news').innerHTML = '';
   else drawNews(f);
-  $('tabs').innerHTML = Object.entries(TABS).map(([id, name]) => `<button data-act="tab" data-key="${id}" aria-pressed="${tab === id}">${name}</button>`).join('');
+  $('tabs').innerHTML = Object.entries(TABS).map(([id, name]) => `<button data-act="tab" data-key="${id}" aria-pressed="${tab === id}">${name}${id === 'crew' && !s.over && (s.crew.length < s.trucks || s.crew.some(worried)) ? '<i role="img" aria-label="needs you"></i>' : ''}</button>`).join('');
   const inWeek = tab === 'plan' && (report || s.over);
   const at = $('page').scrollTop;
-  $('page').innerHTML = inWeek ? (report ? reportPage(report) : `<h2>Season over</h2><p>${ending(hasWon(s))}</p>`) : { plan: () => planPage(f), books: booksPage, grow: growPage, medals: medalsPage }[tab]();
+  $('page').innerHTML = inWeek ? (report ? reportPage(report) : `<h2>Season over</h2><p>${ending(hasWon(s))}</p>`) : { plan: () => planPage(f), books: booksPage, crew: crewPage, grow: growPage, medals: medalsPage }[tab]();
   $('page').scrollTop = at;
   if ($('likely')) $('likely').ontoggle = (e) => { showBooks = e.target.open; };
   if (tab === 'books') { $('lab').oninput = drawLab; drawLab(); }
@@ -459,13 +536,14 @@ const guide = () => open(`<h2>How it works</h2>
   <p><strong>The roofs</strong> show your customers, coloured by how they found you. Their houses get dirtier until the next visit, and a white ring at the door means they are due back this week. If they say no, they are gone.</p>
   <p><strong>Price</strong> changes who says yes. Bargain hunters answer door hangers. People sent by a neighbor hardly ask.</p>
   <p><strong>Customers you keep</strong> cost no ads, and they send you new ones.</p>
+  <p><strong>Your people</strong> do the work. Good pay and a rest now and then keep them, and they get better every week they stay. You will see it coming before anyone quits.</p>
   <p><strong>The cost of the work</strong> is crew pay, soap and fuel. Crews are paid busy or not, so empty slots are what hurts.</p>
   <p><strong>Sales tax</strong> is added to every bill. It sits in your bank, and every four weeks the state takes it. Do not spend it.</p>
   <p><strong>Cash</strong> is not profit. In season 2 property managers pay weeks after the job, and payroll is due now.</p>
   <p><small>Drag the town to look around. Tap it to hurry the week along. The business is made up and sped up: no income tax, loans or resale.</small></p>
   <div class="buttons"><button class="go" data-act="close">Got it</button></div>`);
 function start(season) {
-  s = fresh(season);
+  s = newSeason(season);
   report = null;
   tab = 'plan';
   $('page').scrollTop = 0;
@@ -485,7 +563,17 @@ const ACTS = {
     const x = INVESTMENTS.find((one) => one.id === d.key);
     open(`<h2>${x.name}?</h2><p>${INVEST_TEXT()[x.id]}</p>${row('Cash after', money(s.cash - x.cost))}${s.tax ? row('Of which is sales tax, not yours', money(s.tax)) : ''}<div class="buttons"><button data-act="close">Not now</button><button class="go" data-act="confirm" data-key="${x.id}">Invest ${money(x.cost)}</button></div>`);
   },
-  confirm: (d) => { invest(s, d.key); $('box').close(); drawAll(); },
+  confirm: (d) => {
+    invest(s, d.key);
+    $('box').close();
+    if (s.crew.length < s.trucks) tab = 'crew'; // a new truck needs somebody to drive it
+    drawAll();
+  },
+  hours: (d) => { s.hours = d.key; draw(); },
+  wage: (d) => { const p = s.crew.find((one) => one.id === +d.key); setWage(s, p.id, p.wage + RULES.raise * d.by); draw(); },
+  bonus: (d) => { const p = s.crew.find((one) => one.id === +d.key); p.bonus = !p.bonus; draw(); },
+  match: (d) => { matchOffer(s, +d.key); draw(); },
+  hire: (d) => { hire(s, +d.key); drawAll(); },
   start: (d) => start(+d.key),
   again: () => start(s.season),
   other: () => start(s.season === 1 ? 2 : 1),

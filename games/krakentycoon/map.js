@@ -4,6 +4,8 @@ import * as THREE from '../sdk/vendor/three.module.js';
 import { LINES, PLACES, REACH, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from './town.js';
 
 // Roof colours, by where the customer came from: the plan uses the same ones.
+// The crew's own colours, for their cab on the map and their cap on the desk.
+export const CABS = ['#62ebcb', '#ffc861', '#ff9e8f', '#8fb7ff', '#d8a5ff'];
 export const COLOURS = ['#ffb84d', '#ff7d6b', '#a98bff', '#4fe0bd'];
 const PLAIN_ROOF = '#8b93a3';
 const SKIES = { day: '#bfe3ee', rain: '#8ea5b3', winter: '#dfe9f0' };
@@ -194,7 +196,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
       box(0.8, 0.36, 0.7, '#dfe8ee', -0.08, 0.6, 0, inside);
     } else {
       box(1.65, 1.15, 0.95, BODY[kind], -0.35, 0.25, 0, inside);
-      box(0.75, 0.78, 0.92, kind === 'ours' ? '#62ebcb' : '#8f2a25', 0.86, 0.25, 0, inside);
+      truck.cab = box(0.75, 0.78, 0.92, kind === 'ours' ? CABS[0] : '#8f2a25', 0.86, 0.25, 0, inside);
       box(0.1, 0.36, 0.8, '#24384a', 1.2, 0.62, 0, inside);
       if (kind === 'ours') box(1.67, 0.24, 0.97, '#1b4a67', -0.35, 0.55, 0, inside);
     }
@@ -323,6 +325,8 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     dueAt = s.due.filter((d) => d.week === s.week).map(whereIs);
     ring.count = dueAt.length;
     setFleet(s.trucks);
+    // A truck with nobody to drive it is grey.
+    fleet.forEach((truck, i) => truck.cab.material.color.set(s.crew[i] ? CABS[i] : '#7c8794'));
     kind = now.winter ? 'winter' : now.rain ? 'rain' : 'day';
     scene.background.set(SKIES[kind]);
     land.color.set(GROUND[kind]);
@@ -390,7 +394,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   /** Drives the week. Tells of each job as it is done; resolves when the trucks are home. */
   function playWeek(result, tell = {}) {
     return new Promise((done) => {
-      const shares = rounds(result.jobs.map((job) => PLACES[whereIs(job)]), fleet.length, result.planned);
+      const shares = rounds(result.jobs.map((job) => PLACES[whereIs(job)]), result.rooms, result.planned);
       const runs = shares.map((stops) => {
         const legs = [];
         let at = YARD.door;
@@ -501,7 +505,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
     fit();
     // Where the whole town does not fit, the view rides along with the first truck until the player drags it.
     want.set(0, 0, 0);
-    if (week && !calm && !week.held && camera.right - camera.left < 70) want.copy(fleet[0].position).sub(look).sub(held).setY(0);
+    if (week && !calm && !week.held && week.runs.length && camera.right - camera.left < 70) want.copy(fleet[0].position).sub(look).sub(held).setY(0);
     follow.lerp(want, 1 - Math.exp(-dt * 2.5));
     spot.copy(look).add(held).add(follow);
     camera.position.set(spot.x + 60, 84, spot.z + 60);

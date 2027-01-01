@@ -2,6 +2,14 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.5.0 (2027-01-01)
+- Your crew are people now, with names, faces, skill, pay and a mood. They get better every week they work, and then they are worth more to everyone else too.
+- Choose the week's hours: an easy week rests people, and overtime fits in more jobs. One long week is a favor, but each one after it wears harder.
+- Give raises and bonuses, or lose people. You always see it coming: someone who may quit says so, and why, before you run the week.
+- Hire from three applicants. New people start slow, and nobody great is ever looking for work.
+- In season 2 the rival tries to hire your best person. Match the offer, or keep them happy enough to say no.
+- Fixed: in season 1 the week's tip could blame unpaid invoices when it was the sales tax.
+
 ## 0.4.0 (2027-01-01)
 - See why a week was better or worse than the last: each cause in dollars, from your price and your regulars to plain luck.
 - Books the way an owner reads them: crew pay, soap and fuel are the cost of the work, then gross profit, then insurance, office and ads.

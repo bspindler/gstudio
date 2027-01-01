@@ -50,20 +50,33 @@ export const RULES = {
   returnWeeks: 3,
   branch: { leads: 3, cost: 180 },
   auto: 0.06,
+  // How hard the week is: jobs more or fewer for each person, and what an hour past normal costs on top.
+  hours: { easy: -3, normal: 0, over: 3 },
+  overtime: 90,
+  hire: { cost: 400, slowWeeks: 3, slow: 3 },
+  // When someone walks out, the others wonder whether they should, and their customers notice.
+  quit: { mood: -8, stars: -0.06 },
+  raise: 40,
+  bonus: { cost: 150, mood: 10 },
+  // Good people cost more everywhere: what the going rate adds for each point of skill above 2.
+  skill: { rate: 0.08, aWeek: 0.08, stars: 0.01, max: 5 },
+  // Below `sick` they start calling out; below `leaving` they are looking for other work; at `loyal` a rival cannot have them.
+  mood: { start: 70, sick: 40, leaving: 30, loyal: 70, sickOdds: 0.25, leaveOdds: 0.5, sickSlots: 4, grumpyStars: -0.02 },
+  offer: { odds: 0.35, more: 1.12 },
   training: { soap: 6, slots: 1 },
 };
 
 export const SEASONS = {
   1: { name: 'First truck', weeks: 16, cash: 3500, goal: 15000, trucks: 1, office: 120, pay: 430, insurance: 70, ads: [1, 1, 0] },
-  2: { name: 'Cash crunch', weeks: 26, cash: 8500, goal: 30000, trucks: 2, office: 140, pay: 710, insurance: 150, ads: [1, 1, 1] },
+  2: { name: 'Cash crunch', weeks: 26, cash: 8500, goal: 30000, trucks: 2, office: 140, pay: 640, insurance: 130, ads: [1, 1, 1] },
 };
 /** What one more crew adds to every week, busy or not. */
 export const crewCost = (season) => SEASONS[season].pay + SEASONS[season].insurance;
 export const STAR_GOAL = 4.5;
 
 export const INVESTMENTS = [
-  { id: 'crew', name: 'Hire a crew and truck', cost: 3500 },
-  { id: 'training', name: 'Train all crews', cost: 1200 },
+  { id: 'truck', name: 'Add a truck', cost: 3100 },
+  { id: 'training', name: 'Train everyone', cost: 1200 },
   { id: 'auto', name: 'Service Velocity', cost: 1800 },
   { id: 'branch', name: 'Open Seattle', cost: 2400 },
   { id: 'rival', name: 'Take over a local competitor', cost: 5500 },
@@ -76,12 +89,12 @@ const taxOn = (price) => Math.round(price * RULES.tax.rate);
 
 // Each customer has a number, `home`, which the map makes a house. `homes` is where the search for a free one starts.
 // `last` is what the week before looked like, kept so that explain() can say what changed.
-export function fresh(season) {
+export function fresh(season, seed = 1) {
   const start = SEASONS[season];
   return {
-    v: 3, season, week: 1, cash: start.cash, stars: 4.5, trucks: 1, ads: [...start.ads], price: 275,
+    v: 4, seed, season, crew: [starter(season, seed)], hours: 'normal', week: 1, cash: start.cash, stars: 4.5, trucks: 1, ads: [...start.ads], price: 275,
     care: false, qa: false, collect: false, routes: false, tax: 0, last: null, training: 0, auto: false, branch: 0, takenOver: false,
-    due: [], owed: [], log: [], homes: 0, xp: 0, medals: [], invested: 0, over: false,
+    due: [], owed: [], log: [], homes: 0, xp: 0, medals: [], invested: 0, over: false, hired: [],
     channels: CHANNELS.map(() => ({ spent: 0, leads: 0, won: 0, due: 0, back: 0, gross: 0 })),
   };
 }
@@ -123,9 +136,8 @@ function leadsFrom(s, i, now) {
 }
 
 /** Miles driven for a week's jobs, by the same rounds the map shows. */
-function milesFor(jobs, trucks, planned) {
-  const places = jobs.map((job) => PLACES[placeOf(job.home, job.from === MANAGERS)]);
-  return RULES.miles.perMetre * sum(rounds(places, trucks, planned).map((stops) => {
+function milesFor(shares) {
+  return RULES.miles.perMetre * sum(shares.map((stops) => {
     const doors = [YARD.door, ...stops.map((stop) => stop.place.door), YARD.door];
     return sum(doors.slice(1).map((door, i) => lengthOf(route(doors[i], door))));
   }));
@@ -145,17 +157,19 @@ function statement({ sales, pay, soap, fuel, ads, services, insurance, office, r
 export function forecast(s) {
   const now = conditions(s.season, s.week);
   const start = rules(s);
-  const slots = s.trucks * (RULES.slots + s.training * RULES.training.slots + (s.routes ? RULES.routes.slots : 0) - (now.rain ? 2 : 0));
+  const rooms = s.crew.map((p) => roomOf(s, p, now));
+  const slots = sum(rooms);
+  const normal = sum(s.crew.map((p) => roomOf(s, p, now, 'normal')));
   const due = s.due.filter((d) => d.week === s.week);
   const incoming = sum(s.owed.filter((bill) => bill.week === s.week).map((bill) => bill.amount));
   const weekly = {
     ads: sum(s.ads.map((n, i) => n * CHANNELS[i].cost)),
-    services: (s.care ? RULES.care.cost : 0) + (s.qa ? RULES.qa.cost : 0) + (s.collect ? RULES.collect.cost : 0) + (s.routes ? RULES.routes.cost * s.trucks : 0),
+    services: (s.care ? RULES.care.cost : 0) + (s.qa ? RULES.qa.cost : 0) + (s.collect ? RULES.collect.cost : 0) + (s.routes ? RULES.routes.cost * s.crew.length : 0),
     insurance: start.insurance * s.trucks,
     office: start.office + s.branch * RULES.branch.cost,
     repair: now.repair,
   };
-  const basePay = start.pay * s.trucks;
+  const basePay = sum(s.crew.map((p) => p.wage + (p.bonus ? RULES.bonus.cost : 0)));
 
   const sources = CHANNELS.map((channel, i) => {
     const contract = s.season === 2 && i === MANAGERS;
@@ -178,7 +192,7 @@ export function forecast(s) {
   const back = sum(sources.map((x) => x.back));
   const won = sum(sources.map((x) => x.won));
   const jobs = Math.min(slots, back + won);
-  const work = { sales: 0, pay: basePay, soap: 0, fuel: likelyMiles(jobs, s.trucks, s.routes) * RULES.miles.cost };
+  const work = { sales: 0, pay: basePay + Math.max(0, jobs - normal) * RULES.overtime, soap: 0, fuel: likelyMiles(jobs, s.crew.length, s.routes) * RULES.miles.cost };
   let onCredit = 0;
   let taxed = 0;
   for (const x of sources) {
@@ -192,14 +206,103 @@ export function forecast(s) {
   const taxDue = s.week % RULES.tax.every === 0 ? s.tax + taxed : 0;
   const books = statement({ ...work, ...weekly });
   return {
-    ...books, now, sources, slots, due, incoming, weekly, basePay, back, won, jobs, onCredit, taxed, taxDue,
+    ...books, now, sources, slots, rooms, normal, due, incoming, weekly, basePay, back, won, jobs, onCredit, taxed, taxDue,
     cash: s.cash + books.profit - onCredit + incoming + taxed - taxDue,
   };
 }
 
+// ---- the people ----
+const NAMES = ['Dana', 'Marcus', 'Priya', 'Luis', 'Tess', 'Andre', 'Mei', 'Omar', 'Rosa', 'Cole', 'Nia', 'Viktor', 'June', 'Hector', 'Amara', 'Sam', 'Ingrid', 'Theo', 'Kiri', 'Wade', 'Lena', 'Malik', 'Noor', 'Gus'];
+// The same town for the same seed: who applies is settled by the week, so looking twice changes nothing.
+const hash = (...xs) => {
+  let h = 2166136261;
+  for (const x of xs) h = Math.imul(h ^ x, 16777619) ^ (h >>> 13);
+  return (h ^ (h >>> 16)) >>> 0;
+};
+const person = (id, name, skill, wage, mood = RULES.mood.start) => ({ id, name, skill, wage, floor: wage, mood, weeks: 0, bonus: false, out: false, offer: 0, long: 0, last: null });
+function starter(season, seed) {
+  return { ...person(0, NAMES[hash(seed, 99) % NAMES.length], 2, SEASONS[season].pay), weeks: RULES.hire.slowWeeks };
+}
+/** What someone this good is paid around town. */
+export const goingRate = (s, skill) => Math.round((rules(s).pay * (1 + RULES.skill.rate * (skill - 2))) / 10) * 10;
+
+/** The three people looking for work this week. Nobody great is ever among them: great is something you grow. */
+export function applicants(s) {
+  const names = NAMES.filter((name) => !s.crew.some((p) => p.name === name));
+  const first = hash(s.seed, s.week, 7) % names.length;
+  return [0, 1, 2].map((k) => {
+    const h = hash(s.seed, s.week, k);
+    const skill = [1, 1.5, 2][k] + (h % 5) / 10;
+    return person(s.week * 10 + k, names[(first + k * 5) % names.length], skill, goingRate(s, skill) + ((h >>> 4) % 4) * 10);
+  }).filter((p) => !s.hired.includes(p.id));
+}
+export function hire(s, id) {
+  const who = applicants(s).find((p) => p.id === id);
+  if (!who || s.over || s.crew.length >= s.trucks || s.cash < RULES.hire.cost) return false;
+  s.cash -= RULES.hire.cost;
+  s.invested += RULES.hire.cost;
+  s.crew.push(who);
+  s.hired.push(id);
+  return true;
+}
+/** Changes someone's pay. It can go up, and back to where the week began: nobody takes a pay cut. */
+export function setWage(s, id, wage) {
+  const who = s.crew.find((p) => p.id === id);
+  who.wage = Math.max(who.floor, wage);
+}
+/** Pays what the rival offered. */
+export function matchOffer(s, id) {
+  const who = s.crew.find((p) => p.id === id);
+  who.wage = Math.max(who.wage, who.offer);
+}
+
+/** How many jobs someone can do this week. */
+function roomOf(s, p, now, hours = s.hours) {
+  return Math.max(1, RULES.slots + Math.floor(p.skill) - 2 + s.training * RULES.training.slots + (s.routes ? RULES.routes.slots : 0) + RULES.hours[hours]
+    - (now.rain ? 2 : 0) - (p.weeks < RULES.hire.slowWeeks ? RULES.hire.slow : 0) - (p.out ? RULES.mood.sickSlots : 0));
+}
+/** What a week does to someone's mood: their pay against the going rate, and how full their days were. One long week
+ *  is a favor. Each one after it in a row wears harder, and no raise makes up for that. */
+function feel(s, p, jobs, normal) {
+  const load = jobs / normal;
+  return {
+    pay: clamp(Math.round((p.wage / goingRate(s, p.skill) - 1) * 45), -8, 4),
+    work: load > 1 ? -6 - 5 * p.long : load > 0.85 ? -3 : load > 0.6 ? 2 : 4,
+    bonus: p.bonus ? RULES.bonus.mood : 0,
+  };
+}
+/** Who leaves at the end of the week, and why. Anyone who goes was warned about when the week was planned. */
+function peopleAfter(s, loads, normals, now, random) {
+  const quit = [];
+  const { mood, offer, skill } = RULES;
+  s.crew = s.crew.filter((p, i) => {
+    const felt = feel(s, p, loads[i], normals[i]);
+    const warned = p.mood < mood.leaving;
+    const offered = p.offer > p.wage;
+    p.last = { jobs: loads[i], room: normals[i], ...felt };
+    p.mood = clamp(p.mood + felt.pay + felt.work + felt.bonus, 0, 100);
+    if (offered && p.mood < mood.loyal) {
+      quit.push({ name: p.name, why: 'rival' });
+      return false;
+    }
+    if (warned && p.mood < mood.leaving && random() < mood.leaveOdds) {
+      quit.push({ name: p.name, why: felt.pay < felt.work ? 'pay' : 'work' });
+      return false;
+    }
+    if (loads[i]) p.skill = Math.min(skill.max, p.skill + skill.aWeek);
+    Object.assign(p, { weeks: p.weeks + 1, long: loads[i] > normals[i] ? p.long + 1 : 0, bonus: false, offer: 0, floor: p.wage, out: p.mood < mood.sick && random() < mood.sickOdds });
+    return true;
+  });
+  for (const p of s.crew) p.mood = Math.max(0, p.mood + quit.length * RULES.quit.mood);
+  s.stars = clamp(s.stars + quit.length * RULES.quit.stars, 2, 5);
+  const best = s.crew.reduce((a, p) => (!a || p.skill > a.skill ? p : a), null);
+  if (now.rival && best && random() < offer.odds) best.offer = Math.round((best.wage * offer.more) / 10) * 10;
+  return quit;
+}
+
 // What explain() needs to play last week's plan again.
-const PLAN = ['season', 'week', 'due', 'price', 'ads', 'care', 'qa', 'collect', 'routes', 'trucks', 'training', 'auto', 'branch', 'stars'];
-const planOf = (s) => ({ ...Object.fromEntries(PLAN.map((key) => [key, s[key]])), ads: [...s.ads], due: s.due.map((d) => ({ ...d })) });
+const PLAN = ['season', 'week', 'due', 'price', 'ads', 'care', 'qa', 'collect', 'routes', 'trucks', 'training', 'auto', 'branch', 'crew', 'hours', 'stars'];
+const planOf = (s) => ({ ...Object.fromEntries(PLAN.map((key) => [key, s[key]])), ads: [...s.ads], crew: s.crew.map((p) => ({ ...p })), due: s.due.map((d) => ({ ...d })) });
 
 /** Why this week's profit was not last week's: starts from last week, changes one thing at a time to this week's, and
  *  says what each was worth. What the forecast cannot explain is luck. The parts add up to the whole difference. */
@@ -220,6 +323,7 @@ function explain(last, plan, profit, expected) {
   change('ads', only('ads'));
   change('services', only('care', 'qa', 'collect', 'routes'));
   change('growth', only('trucks', 'training', 'auto', 'branch'));
+  change('crew', only('crew', 'hours'));
   change('stars', only('stars'));
   parts.push({ id: 'luck', amount: (profit - expected) - (last.profit - last.expected) });
   return parts.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
@@ -284,8 +388,9 @@ export function runWeek(s, random) {
   const booked = [...shuffle(back, random), ...shuffle(won, random)];
   const jobs = booked.slice(0, f.slots);
   const missed = booked.slice(f.slots);
-  const miles = milesFor(jobs, s.trucks, s.routes);
-  const work = { sales: 0, pay: f.basePay, soap: 0, fuel: Math.round(miles * RULES.miles.cost) };
+  const shares = rounds(jobs.map((job) => PLACES[placeOf(job.home, job.from === MANAGERS)]), f.rooms, s.routes);
+  const miles = milesFor(shares);
+  const work = { sales: 0, pay: f.basePay + Math.max(0, jobs.length - f.normal) * RULES.overtime, soap: 0, fuel: Math.round(miles * RULES.miles.cost) };
   const shared = jobs.length ? (work.pay + work.fuel) / jobs.length : 0;
   let credit = 0;
   let taxed = 0;
@@ -314,20 +419,24 @@ export function runWeek(s, random) {
   s.tax -= taxPaid;
   s.cash += books.profit - credit + f.incoming + taxed - taxPaid;
   const why = s.last && explain(s.last, plan, books.profit, f.profit);
-  const before = s.last && { profit: s.last.profit, price: s.last.plan.price, ads: s.last.ads, dueBack: s.last.dueBack };
-  s.last = { plan, expected: f.profit, profit: books.profit, ads: books.ads, dueBack: f.due.length };
+  const before = s.last && { profit: s.last.profit, price: s.last.plan.price, ads: s.last.ads, dueBack: s.last.dueBack, slots: s.last.slots };
+  s.last = { plan, expected: f.profit, profit: books.profit, ads: books.ads, dueBack: f.due.length, slots: f.slots };
 
   let stars = missed.length * RULES.missedStars;
   if (jobs.length) {
     stars += RULES.weekStars + (s.qa ? RULES.qa.stars : 0) + (jobs.length === f.slots ? RULES.fullStars : 0);
     if (s.price === 340 && !s.qa) stars += RULES.premiumStars;
+    // The customer meets the person, not the company.
+    for (const p of s.crew) stars += ((p.skill - 2) * RULES.skill.stars + (p.mood < RULES.mood.sick ? RULES.mood.grumpyStars : 0)) / s.crew.length;
   }
   s.stars = clamp(s.stars + stars, 2, 5);
 
+  const on = s.crew.length;
+  const quit = peopleAfter(s, shares.map((stops) => stops.length), s.crew.map((p) => roomOf(s, p, f.now, 'normal')), f.now, random);
   const again = jobs.filter((job) => job.again).length;
   const result = {
     ...books, week: s.week, jobs, missed, left, again, won: jobs.length - again, lost: missed.length, dueBack: f.due.length,
-    slots: f.slots, likely: f.back + f.won, now: f.now, price: s.price, planned: s.routes, miles, credit, incoming: f.incoming, taxed, taxPaid, why, before,
+    slots: f.slots, likely: f.back + f.won, now: f.now, price: s.price, planned: s.routes, rooms: f.rooms, on, quit, miles, credit, incoming: f.incoming, taxed, taxPaid, why, before,
     cash: s.cash, change: s.cash - cashBefore, stars: s.stars, medals: [],
   };
   s.log.push({ week: s.week, profit: books.profit, sales: books.sales, gross: books.gross, won: result.won, again, lost: result.lost, cash: s.cash });
@@ -348,7 +457,7 @@ export const MEDALS = [
   { id: 'returns', name: 'Ten returns', how: '10 repeat jobs', earned: (s) => total(s, 'back') >= 10 },
   { id: 'four', name: 'Four figures', how: '$1,000 profit in a week', earned: (s, r) => r.profit >= 1000 },
   { id: 'legend', name: 'Local legend', how: '4.9 stars', earned: (s) => s.stars >= 4.9 },
-  { id: 'fleet', name: 'Fleet boss', how: '2 crews', earned: (s) => s.trucks >= 2 },
+  { id: 'fleet', name: 'Fleet boss', how: '2 trucks', earned: (s) => s.trucks >= 2 },
   { id: 'collector', name: 'Cash collector', how: '$2,000 collected in one week of season 2', earned: (s, r) => r.incoming >= 2000 },
   { id: 'loyal', name: 'Loyal following', how: '70% of customers kept, over 20 or more', earned: (s) => total(s, 'due') >= 20 && total(s, 'back') / total(s, 'due') >= 0.7 },
   { id: 'tycoon', name: 'Tycoon', how: 'Win a season', earned: (s) => s.over && hasWon(s) },
@@ -358,9 +467,9 @@ export const MEDALS = [
 export function blocked(s, id) {
   const { cost } = INVESTMENTS.find((x) => x.id === id);
   if (s.over) return 'Season over';
-  if (s.season === 1 && id !== 'crew') return 'Season 2';
+  if (s.season === 1 && id !== 'truck') return 'Season 2';
   const full = s.trucks >= MAX_TRUCKS;
-  if ({ crew: full, training: s.training >= 2, auto: s.auto, branch: s.branch > 0, rival: s.takenOver || full }[id]) return 'Done';
+  if ({ truck: full, training: s.training >= 2, auto: s.auto, branch: s.branch > 0, rival: s.takenOver || full }[id]) return 'Done';
   return s.cash < cost ? 'Not enough cash' : '';
 }
 
@@ -369,12 +478,14 @@ export function invest(s, id) {
   const { cost } = INVESTMENTS.find((x) => x.id === id);
   s.cash -= cost;
   s.invested += cost;
-  if (id === 'crew' || id === 'rival') s.trucks++;
+  if (id === 'truck' || id === 'rival') s.trucks++;
   if (id === 'training') s.training++;
   if (id === 'auto') s.auto = true;
   if (id === 'branch') s.branch = 1;
   if (id === 'rival') {
     s.takenOver = true;
+    const names = NAMES.filter((name) => !s.crew.some((p) => p.name === name));
+    s.crew.push({ ...person(-1, names[hash(s.seed, 5) % names.length], 3, goingRate(s, 3), 50), weeks: RULES.hire.slowWeeks });
     const taken = new Set(s.due.map((d) => placeOf(d.home, d.from === MANAGERS)));
     for (let i = 0; i < 12; i++) s.due.push({ from: MANAGERS, home: moveIn(s, MANAGERS, taken), week: s.week + (i % RULES.returnWeeks) });
   }

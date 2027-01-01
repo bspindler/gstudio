@@ -29,20 +29,24 @@ the rival, and a coach who can take you through a season. In four releases, so e
 1. **The books (0.4.0, done).** Crew pay, soap and fuel are the cost of the work. `explain()` splits the change in profit from last week
    into causes that add up to the dollar, luck included. Fuel is the miles on the map; route planning shortens them. Sales tax is held
    for the state and never counts toward the goal. Door hangers land near the customers you have.
-2. **Crews.** Named people with skill, a wage and a mood; they get better, burn out, or quit.
+2. **Crews (0.5.0, done).** Operator: build mood around pay and overwork. Pay is judged against a going rate that rises with skill.
+   Long weeks in a row wear harder each time, so money cannot buy off exhaustion. Nobody quits without a week's warning, and
+   applicants are never great, or burning people out would be the best plan (it was, until this was measured).
 3. **Dilemmas and the rival, in the town.** One or two choices a week, pinned to a place; the rival's vans at houses you used to wash.
 4. **The coach.** Takes a new owner through a season. Last, because it teaches the finished systems.
 
 ## What the simulation does now (measured 2027-01-01)
 
-An owner who weighs every plan each week by its profit and by what its customers should bring in later, 200 seasons each:
+An owner who weighs every plan each week by its profit and by what its customers should bring in later, 60 seasons each:
 
 | Owner | Season 1 wins | Season 2 wins |
 |---|---|---|
-| Free to change price, follow-ups only once customers are due | 100% | 91% |
-| The same, follow-ups from the start | 100% | 81% |
-| Always $340 | 98% | 34% |
-| Always $275 | 100% | 9% |
+| Free to change price, follow-ups only once customers are due, looks after the crew | 100% | 88% |
+| The same, follow-ups from the start | 100% | 82% |
+| The same, never gives a raise | 100% | 52% |
+| The same, overtime every week | 100% | 32% |
+| Always $340 | 100% | 48% |
+| Always $275 | 100% | 23% |
 | Never follow-ups | 100% | 0% |
 | Opening settings, never changed | 0% | 0% |
 

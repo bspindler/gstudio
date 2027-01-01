@@ -1,4 +1,5 @@
 import type { Conditions, Job, State, Week } from './sim.js';
+export const CABS: string[];
 export const COLOURS: string[];
 export function createMap(canvas: HTMLCanvasElement, labels: HTMLElement, options?: { calm?: boolean }): {
   show(s: State, now: Conditions): void;

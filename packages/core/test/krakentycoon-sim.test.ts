@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNELS, HANGERS, MANAGERS, RULES, blocked, customers, forecast, fresh, hasWon, invest, owed, runWeek, yours, type State } from '../../../games/krakentycoon/sim.js';
+import { CHANNELS, HANGERS, MANAGERS, RULES, applicants, blocked, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, setWage, owed, runWeek, yours, type State } from '../../../games/krakentycoon/sim.js';
 import { PLACES, LINES, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from '../../../games/krakentycoon/town.js';
 
 const always = () => 0;
@@ -51,7 +51,7 @@ describe('kraken tycoon: a week', () => {
     s.price = 340;
     let n = 1;
     const random = () => ((n = (n * 16807) % 2147483647) / 2147483647);
-    invest(s, 'crew');
+    invest(s, 'truck');
     while (!s.over) runWeek(s, random);
     expect(s.cash).toBe(8500 + s.log.reduce((a, w) => a + w.profit, 0) - s.invested - owed(s) + s.tax);
   });
@@ -67,9 +67,9 @@ describe('kraken tycoon: a week', () => {
   it('only invests when it can', () => {
     const s = fresh(1);
     expect(blocked(s, 'auto')).toBe('Season 2');
-    expect(invest(s, 'crew')).toBe(true);
-    expect(s).toMatchObject({ cash: 0, trucks: 2, invested: 3500 });
-    expect(invest(s, 'crew')).toBe(false);
+    expect(invest(s, 'truck')).toBe(true);
+    expect(s).toMatchObject({ cash: 400, trucks: 2, invested: 3100 });
+    expect(invest(s, 'truck')).toBe(false);
   });
 });
 
@@ -133,7 +133,7 @@ describe('kraken tycoon: the books', () => {
   it('makes a planned round shorter, worth paying for on a busy week and not on a quiet one', () => {
     const miles = (routes: boolean) => {
       let sum = 0;
-      for (let i = 0; i < 20; i++) season(Object.assign(fresh(1), { routes, ads: [1, 1, 1] }), (w) => { sum += w.miles / w.jobs.length; }, i);
+      for (let i = 0; i < 20; i++) season(Object.assign(fresh(1), { routes, ads: [1, 1, 1] }), (w) => { sum += w.miles / (w.jobs.length || 1); }, i);
       return sum;
     };
     expect(miles(true)).toBeLessThan(miles(false) * 0.75);
@@ -173,6 +173,123 @@ describe('kraken tycoon: the books', () => {
   });
 });
 
+describe('kraken tycoon: the crew', () => {
+  const quiet = (season: 1 | 2 = 1) => Object.assign(fresh(season), { ads: [0, 0, 0] });
+
+  it('leaves a new truck parked until somebody is hired to drive it', () => {
+    const s = fresh(1);
+    s.cash = 9000;
+    const alone = forecast(s).slots;
+    invest(s, 'truck');
+    expect(forecast(s).slots).toBe(alone);
+    const [who] = applicants(s);
+    expect(hire(s, who!.id)).toBe(true);
+    expect(forecast(s).slots).toBeGreaterThan(alone);
+    expect(applicants(s).map((p) => p.id)).not.toContain(who!.id);
+    expect(hire(s, applicants(s)[0]!.id)).toBe(false); // no truck for a third
+    expect(s.cash).toBe(9000 - 3100 - RULES.hire.cost);
+  });
+
+  it('shows the same applicants however often you look, and asks more for the better ones', () => {
+    const s = fresh(2, 42);
+    expect(applicants(s)).toEqual(applicants(s));
+    const [green, , good] = applicants(s);
+    expect(good!.skill).toBeGreaterThan(green!.skill);
+    expect(good!.wage).toBeGreaterThan(green!.wage);
+  });
+
+  it('lets pay rise, and go back only as far as the week began', () => {
+    const s = fresh(1);
+    setWage(s, 0, 470);
+    expect(forecast(s).basePay).toBe(470);
+    setWage(s, 0, 300);
+    expect(s.crew[0]!.wage).toBe(430);
+  });
+
+  it('wears people down with overtime, and rests them with an easy week', () => {
+    const after = (hours: State['hours']) => {
+      const s = Object.assign(fresh(1), { hours, ads: [8, 8, 8] });
+      const week = runWeek(s, always);
+      expect(week.jobs.length).toBe(RULES.slots + RULES.hours[hours]);
+      return s.crew[0]!.mood;
+    };
+    expect(after('over')).toBeLessThan(after('normal'));
+    expect(after('normal')).toBeLessThan(after('easy'));
+  });
+
+  it('makes each long week in a row harder than the one before, whatever the pay', () => {
+    const s = Object.assign(fresh(1), { hours: 'over', ads: [8, 8, 8] });
+    setWage(s, 0, 900);
+    const falls: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const before = s.crew[0]!.mood;
+      runWeek(s, always);
+      falls.push(before - s.crew[0]!.mood);
+    }
+    expect(falls).toEqual([...falls].sort((a, b) => a - b));
+    expect(falls[3]).toBeGreaterThan(falls[0]! + RULES.bonus.mood);
+  });
+
+  it('pays extra for every job past a normal week', () => {
+    const s = Object.assign(fresh(1), { hours: 'over', ads: [8, 8, 8] });
+    expect(runWeek(s, always).pay).toBe(430 + 15 * RULES.job[275].pay + 3 * RULES.overtime);
+  });
+
+  it('pays a bonus once, out of crew pay', () => {
+    const s = quiet();
+    s.crew[0]!.bonus = true;
+    expect(runWeek(s, never).pay).toBe(430 + RULES.bonus.cost);
+    expect(s.crew[0]).toMatchObject({ bonus: false, mood: RULES.mood.start + 4 + RULES.bonus.mood });
+  });
+
+  it('never lets anyone quit without a week of warning, and says why they went', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const s = Object.assign(fresh(1, seed), { hours: 'over', ads: [3, 3, 2], cash: 50_000 });
+      const random = dice(seed);
+      while (!s.over && s.crew.length) {
+        const [before] = s.crew.map((p) => p.mood);
+        const week = runWeek(s, random);
+        if (week.quit.length) {
+          expect(before).toBeLessThan(RULES.mood.leaving);
+          expect(week.quit[0]!.why).toBe('work');
+        }
+      }
+      expect(s.crew.length, `seed ${seed}`).toBe(0);
+    }
+  });
+
+  it('costs more to keep somebody as they get better', () => {
+    const s = fresh(1);
+    expect(goingRate(s, 4)).toBeGreaterThan(goingRate(s, 2));
+    runWeek(s, always);
+    expect(s.crew[0]!.skill).toBeGreaterThan(2);
+    s.crew[0]!.skill = 3.5;
+    runWeek(s, always);
+    expect(s.crew[0]!.last!.pay).toBeLessThan(0);
+  });
+
+  it('lets the rival take someone unless they are happy or you match', () => {
+    const offered = (mood: number, match: boolean) => {
+      const s = quiet(2);
+      Object.assign(s.crew[0]!, { mood, offer: 800 });
+      if (match) matchOffer(s, 0);
+      return runWeek(s, never).quit;
+    };
+    expect(offered(50, false)).toEqual([{ name: fresh(2).crew[0]!.name, why: 'rival' }]);
+    expect(offered(50, true)).toEqual([]);
+    expect(offered(90, false)).toEqual([]);
+  });
+
+  it('turns everyone away when there is nobody to send', () => {
+    const s = fresh(1);
+    s.crew = [];
+    const week = runWeek(s, always);
+    expect(week).toMatchObject({ sales: 0, pay: 0, fuel: 0 });
+    expect(week.lost).toBeGreaterThan(5);
+    expect(s.stars).toBeLessThan(4.5);
+  });
+});
+
 describe('kraken tycoon: the town', () => {
   it('has room for a season of customers', () => {
     expect(TOWN.houses.length).toBeGreaterThan(90);
@@ -205,10 +322,10 @@ describe('kraken tycoon: the town', () => {
 
   it('gives every job to exactly one truck, and no truck more than its share', () => {
     const places = PLACES.slice(0, 29);
-    const out = rounds(places, 3);
+    const out = rounds(places, [12, 12, 12]);
     expect(out.flat().map((stop) => stop.job).sort((a, b) => a - b)).toEqual(places.map((_, i) => i));
     expect(Math.max(...out.map((stops) => stops.length))).toBe(10);
-    expect(rounds([], 2)).toEqual([[], []]);
+    expect(rounds([], [12, 12])).toEqual([[], []]);
     expect(LINES).toContain(YARD.door.z);
   });
 });
@@ -222,11 +339,26 @@ const dice = (seed: number) => () => {
 };
 type Owner = (s: State) => void;
 
+/** Keeps every truck driven, pays the going rate, matches the rival, and spares people who are worn out. */
+function lookAfter(s: State, o: { raises?: boolean; hours?: State['hours'] } = {}) {
+  while (s.crew.length < s.trucks && hire(s, applicants(s).at(-1)?.id ?? -1)) { /* the best there is */ }
+  if (o.raises !== false) for (const p of s.crew) {
+    if (p.offer && p.mood < 75) matchOffer(s, p.id);
+    if (p.mood < 55) setWage(s, p.id, Math.max(p.wage, goingRate(s, p.skill) + RULES.raise));
+    p.bonus = p.mood < 40;
+  }
+  s.hours = 'normal';
+  const f = forecast(s);
+  const low = Math.min(...s.crew.map((p) => p.mood));
+  s.hours = o.hours ?? (low < 35 ? 'easy' : f.back + f.won > f.slots * 1.1 && low > 60 ? 'over' : 'normal');
+}
+
 /** Weighs every plan each week by this week's profit and what its customers should bring in later. */
-function careful(o: { prices?: State['price'][]; care?: boolean[]; early?: boolean } = {}): Owner {
+function careful(o: { prices?: State['price'][]; care?: boolean[]; early?: boolean; crew?: Parameters<typeof lookAfter>[1] } = {}): Owner {
   return (s) => {
     const two = s.season === 2;
     const weeksLeft = (two ? 26 : 16) - s.week;
+    lookAfter(s, o.crew);
     let best = -Infinity;
     let pick: Partial<State> = {};
     for (const price of o.prices ?? [225, 275, 340]) for (const care of o.care ?? [false, true]) for (const qa of [false, true]) for (const routes of [false, true])
@@ -250,22 +382,22 @@ function careful(o: { prices?: State['price'][]; care?: boolean[]; early?: boole
     const mine = s.cash - s.tax; // the state's money is not for trucks
     const busy = f.back + f.won > f.slots * (two ? 1.05 : 0.9);
     const needed = two && s.trucks < 2 && weeksLeft < 6;
-    if ((needed || (busy && weeksLeft >= 7)) && s.trucks < (two && mine > 12000 ? 3 : 2) && mine >= 3500 + (two ? 3500 : 600)) invest(s, 'crew');
+    if ((needed || (busy && weeksLeft >= 7)) && s.trucks < (two && mine > 12000 ? 3 : 2) && mine >= 3500 + (two ? 3500 : 600)) invest(s, 'truck');
     if (two && weeksLeft > 10 && mine > 5300) invest(s, 'auto');
     if (two && weeksLeft > 10 && mine > 4700 && s.trucks > 1) invest(s, 'training');
   };
 }
 
 function play(season: 1 | 2, owner: Owner, seasons = 60) {
-  const out = { won: 0, broke: 0, cash: 0, weeksAt: { 225: 0, 275: 0, 340: 0 }, weeks: 0 };
+  const out = { won: 0, broke: 0, cash: 0, weeksAt: { 225: 0, 275: 0, 340: 0 }, weeks: 0, quits: 0 };
   for (let i = 0; i < seasons; i++) {
-    const s = fresh(season);
+    const s = fresh(season, i);
     const random = dice(i * 7919 + season);
     while (!s.over) {
       owner(s);
       out.weeksAt[s.price]++;
       out.weeks++;
-      runWeek(s, random);
+      out.quits += runWeek(s, random).quit.length / seasons;
     }
     out.won += +hasWon(s) / seasons;
     out.broke += +(s.cash < 0) / seasons;
@@ -299,10 +431,20 @@ describe('kraken tycoon: what it teaches', () => {
     }
   }, 30_000);
 
+  it('makes people worth looking after: never a raise, or overtime every week, costs the season', () => {
+    const good = play(2, careful());
+    for (const crew of [{ raises: false }, { hours: 'over' }] as const) {
+      const bad = play(2, careful({ crew }));
+      expect(good.cash, JSON.stringify(crew)).toBeGreaterThan(bad.cash * 1.1);
+      expect(good.quits, JSON.stringify(crew)).toBeLessThan(bad.quits);
+    }
+  }, 30_000);
+
   it('lets season 2 sink a plan that won season 1, and a careful owner get through', () => {
     const premium: Owner = (s) => {
       Object.assign(s, { price: 340, care: true, qa: true, collect: s.season === 2, ads: [2, 2, 1] });
-      if (s.trucks < 2 && s.cash >= 5000) invest(s, 'crew');
+      if (s.trucks < 2 && s.cash >= 5000) invest(s, 'truck');
+      lookAfter(s);
     };
     expect(play(1, premium).won).toBeGreaterThan(0.8);
     const again = play(2, premium);
