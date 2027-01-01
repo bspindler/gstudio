@@ -446,6 +446,63 @@ func test_streets_are_drivable_ground():
 	assert_false(under.is_empty(), "there is ground")
 
 
+func test_stop_lines_are_painted_at_the_signals_and_nowhere_else():
+	var graph := district.graph
+	var lines := _stop_line_quads()
+	var claimed := {}
+	var approaches := 0
+	for node in graph.nodes.size():
+		if not TrafficCar.has_light(graph, node):
+			continue
+		for edge_index in graph.edges_at(node):
+			if not TrafficCar.is_drivable(graph, edge_index):
+				continue
+			approaches += 1
+			var from: Vector3 = graph.nodes[graph.other_end(edge_index, node)]
+			var run: Vector3 = graph.nodes[node] - from
+			var heading := Vector3(run.x, 0.0, run.z).normalized()
+			var right := heading.cross(Vector3.UP)
+			var setback := minf(TrafficCar.JUNCTION_SETBACK, graph.edge_length(edge_index) * 0.45)
+			var half: float = graph.edges[edge_index].width * 0.5
+			var innermost := INF
+			var outermost := -INF
+			for i in lines.size():
+				var back: Vector3 = lines[i].centre - graph.nodes[node]
+				var out := back.dot(right)
+				if absf(-back.dot(heading) - setback) > 0.5 or out <= 0.0 or out >= half or absf(back.y) > 0.1:
+					continue
+				claimed[i] = true
+				innermost = minf(innermost, out - lines[i].length * 0.5)
+				outermost = maxf(outermost, out + lines[i].length * 0.5)
+			assert_between(innermost, 0.0, 0.5, "node %d: the line starts at the middle of the road" % node)
+			assert_between(outermost, half - 0.6, half, "node %d: and reaches the kerb" % node)
+	assert_gt(approaches, 0, "Harbor has signals")
+	assert_eq(claimed.size(), lines.size(), "no stop line without a signal")
+	for line: Dictionary in lines:
+		assert_gt(line.normal.y, 0.99, "the paint faces up")
+
+
+# The stretches of paint on the ground that are as deep as a stop line, each {centre, length, normal}.
+func _stop_line_quads() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var mesh: Mesh = (harbor.get_node("District/Ground/Mesh") as MeshInstance3D).mesh
+	for surface in mesh.get_surface_count():
+		if mesh.surface_get_material(surface) != BuildingKit.material("lane_paint"):
+			continue
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		for first in range(0, vertices.size(), 4):
+			if absf(vertices[first].distance_to(vertices[first + 3]) - Harbor.STOP_LINE_DEPTH) > 0.01:
+				continue
+			found.append({
+				"centre": (vertices[first] + vertices[first + 2]) * 0.5,
+				"length": vertices[first].distance_to(vertices[first + 1]),
+				"normal": normals[first],
+			})
+	return found
+
+
 func test_physics_layers_are_named():
 	assert_eq(ProjectSettings.get_setting("layer_names/3d_physics/layer_1"), "world")
 	assert_eq(ProjectSettings.get_setting("layer_names/3d_physics/layer_2"), "sight_blockers")

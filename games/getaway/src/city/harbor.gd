@@ -44,6 +44,14 @@ const FEATURE_LOTS := {
 	"swap_spots": [Vector2i(4, 3), Vector2i(6, 1), Vector2i(0, 6)],
 }
 
+## How deep a stop line is painted, along the road.
+const STOP_LINE_DEPTH := 0.35
+# The gap a stop line leaves to the middle of the road and to the kerb.
+const _STOP_LINE_INNER := 0.25
+const _STOP_LINE_OUTER := 0.35
+# The paint that is left of a stop line, as stretches (from, to) of its length: the rest has worn off.
+const _STOP_LINE_WEAR: Array[Vector2] = [Vector2(0.0, 0.34), Vector2(0.37, 0.72), Vector2(0.75, 1.0)]
+
 const KERB_HEIGHT := 0.15
 const YARD_HEIGHT := 5.5
 const TUNNEL_CLEARANCE := 4.5
@@ -170,6 +178,27 @@ func _build_lane_paint(batch: BuildingKit.Batch) -> void:
 		while at + 3.0 < length - 8.0:
 			batch.add_quad("lane_paint", from + along * at - across * 0.5 + Vector3(0.0, 0.03, 0.0), along * 3.0, across)
 			at += 9.0
+	_build_stop_lines(batch)
+
+
+# A worn line across the incoming side of every road into a junction with lights, where traffic's lane ends.
+# Paint only. The junction end of each ramp is level this far out, so every line lies flat at its node's height.
+func _build_stop_lines(batch: BuildingKit.Batch) -> void:
+	var graph := district.graph
+	for node in graph.nodes.size():
+		if not TrafficCar.has_light(graph, node):
+			continue
+		for edge_index in graph.edges_at(node):
+			if not TrafficCar.is_drivable(graph, edge_index):
+				continue
+			var run := graph.nodes[node] - graph.nodes[graph.other_end(edge_index, node)]
+			var heading := Vector3(run.x, 0.0, run.z).normalized()
+			var right := heading.cross(Vector3.UP)
+			var setback := minf(TrafficCar.JUNCTION_SETBACK, graph.edge_length(edge_index) * 0.45)
+			var lane_end := graph.nodes[node] - heading * setback + Vector3(0.0, 0.03, 0.0)
+			var width: float = graph.edges[edge_index].width * 0.5 - _STOP_LINE_INNER - _STOP_LINE_OUTER
+			for stretch in _STOP_LINE_WEAR:
+				batch.add_quad("lane_paint", lane_end + right * (_STOP_LINE_INNER + width * stretch.x), right * width * (stretch.y - stretch.x), heading * STOP_LINE_DEPTH)
 
 
 func _build_elevated_road(batch: BuildingKit.Batch) -> void:

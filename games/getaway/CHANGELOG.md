@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.1.10 (2027-01-01)
+- Worn stop lines now mark where cars wait at every set of traffic lights.
+
 ## 0.1.9 (2026-12-31)
 - Building windows now have glazing bars, so lit shopfronts and flats read as framed panes instead of blank coloured cards.
 
