@@ -2,6 +2,14 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.0 (2027-01-01)
+- The story starts. Your phone rings at the hideout: Odile Marsh has a job for you, and the Dock Office is chapter one, from the call to the payout.
+- Plan it at the map table: see what Odile knows, choose the guns you bring, and leave a second car somewhere to change into.
+- The Dock Office is a building you can walk into, with guards on their rounds, one locked door and a safe in one of three rooms. Walk up behind a guard to put them down quietly (E); running is heard, and so is a shot.
+- Get out unseen and they take a minute and a half to find the safe open. Nobody knows your car then, so drive like everyone else.
+- Police can be lost by being clever: in a search they don't see you parked still under a roof, or pick you out of traffic at a normal speed unless they are close.
+- Stop for six seconds with an officer beside you and you are caught. Going down or being caught costs you the car and the guns you carried, and you wake at the hideout.
+
 ## 0.5.6 (2027-01-01)
 - The driver now wears a short dark jacket with a collar, hem and zip, so they cut a proper silhouette on foot.
 

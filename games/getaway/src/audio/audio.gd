@@ -78,6 +78,8 @@ const SOUNDS := {
 	&"grunt_4": {"asset": "sfx_guard_grunts", "file": "yelling sounds/3grunt4.wav", "scene": &"bark", "db": 6.0, "from": 0.24},
 	&"grunt_5": {"asset": "sfx_guard_grunts", "file": "yelling sounds/3grunt5.wav", "scene": &"bark", "db": 6.0, "from": 0.12},
 	&"grunt_6": {"asset": "sfx_guard_grunts", "file": "yelling sounds/3grunt6.wav", "scene": &"bark", "db": 6.0, "from": 0.4},
+	&"alarm_bell": {"path": "res://assets/audio/alarm_bell.wav", "scene": &"explosion", "db": -10.0},
+	&"phone_ring": {"path": "res://assets/audio/phone_ring.wav"},
 	&"rain": {"asset": "sfx_rain_loop", "file": ""},
 	&"radio_pursuit": {"path": "res://assets/audio/radio_pursuit.wav"},
 	&"radio_search": {"path": "res://assets/audio/radio_search.wav"},
@@ -152,6 +154,7 @@ var _voices: Array[AudioStreamPlayer3D] = []
 var _sirens: Array[AudioStreamPlayer3D] = []
 var _rain: AudioStreamPlayer
 var _radio: AudioStreamPlayer
+var _phone: AudioStreamPlayer
 # The rain's level under an open sky: what its scene was made with.
 var _rain_open_db := 0.0
 var _rng := Rng.new(_SEED)
@@ -320,6 +323,18 @@ func radio(event: StringName) -> void:
 		return
 	_radio.stream = call
 	_radio.play()
+
+
+## The phone in the player's pocket rings once.
+func ring_phone() -> void:
+	var tone := stream(&"phone_ring")
+	if tone == null or not is_inside_tree():
+		return
+	if _phone == null:
+		_phone = _scenes[&"radio"].instantiate()
+		add_child(_phone)
+		_phone.stream = tone
+	_phone.play()
 
 
 ## The player the rain loop is played through.

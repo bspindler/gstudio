@@ -47,6 +47,10 @@ var paper := false
 var show_player := true
 ## A way through the streets to ink in.
 var route := PackedVector3Array()
+## Where a second car is waiting, or null.
+var swap_at: Variant = null
+## Where the player is being sent, or null. The corner map keeps it on its edge when it is off the map.
+var goal: Variant = null
 
 var district: DistrictGen.District
 ## Where the player is, and the way they face on the ground (x is east, y is south).
@@ -189,6 +193,14 @@ func _draw_marks() -> void:
 		_dot(spot, PLACES[place][0])
 		if named:
 			_name_place(spot, PLACES[place][1], Color(0.12, 0.11, 0.11) if paper else PLACES[place][0])
+	if swap_at != null:
+		var spot := to_px_on_map(swap_at)
+		_marks.draw_rect(Rect2(spot - Vector2(7.0, 7.0), Vector2(14.0, 14.0)), Color(0.12, 0.11, 0.11))
+		_marks.draw_rect(Rect2(spot - Vector2(5.0, 5.0), Vector2(10.0, 10.0)), Color(0.3, 0.72, 0.78))
+		if named:
+			_name_place(spot, "Second car", Color(0.12, 0.11, 0.11) if paper else Color(0.3, 0.72, 0.78))
+	if goal != null:
+		_marks.draw_arc(to_px_on_map(goal), 11.0, 0.0, TAU, 24, PLAYER_COLOUR, 2.5, true)
 	if car_at != null:
 		var spot := to_px_on_map(car_at)
 		_marks.draw_rect(Rect2(spot - Vector2(5.0, 5.0), Vector2(10.0, 10.0)), Color.BLACK)

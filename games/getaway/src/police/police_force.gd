@@ -13,6 +13,9 @@ extends Node3D
 ##   - makes the target wanted when a unit sees it crash or is rammed by it, and adds the heat for it.
 ## The clock is the owner's to advance.
 
+## The target has been held: see ARREST_SECONDS.
+signal caught
+
 const SCENE := "res://scenes/police/police_force.tscn"
 
 ## Units on the street at level 1 and at level 2, by quality preset.
@@ -21,6 +24,8 @@ const MAX_ROADBLOCKS := {"High": 6, "Low": 3}
 ## A unit appears between these distances of the target.
 const SPAWN_MIN_M := 120.0
 const SPAWN_MAX_M := 450.0
+## Called in during a response it comes from further off: nobody turns up round the next corner.
+const SPAWN_MIN_RESPONDING_M := 260.0
 ## A roadblock is never set up closer to the target than this: it takes a road the target has yet to reach.
 const ROADBLOCK_MIN_M := 100.0
 ## Beyond this distance the target does not see a unit or a roadblock appear, whatever is in between.
@@ -35,6 +40,11 @@ const STUCK_SECONDS := 10.0
 const WITNESS_SECONDS := 1.0
 ## Ramming police adds its heat at most this often.
 const POLICE_CRASH_EVERY := 5.0
+## The target is caught after standing still, or as good as, this long in a pursuit with a unit this near that
+## can see it. Getting moving again starts the count afresh.
+const ARREST_SECONDS := 6.0
+const ARREST_M := 12.0
+const ARREST_SPEED := 1.5
 const _EYE_HEIGHT := 1.5
 const _LAYER_WORLD_MASK := 1
 
@@ -60,6 +70,7 @@ var _spawn_edges: Array[int] = []
 var _spawn_box: BoxShape3D
 var _target_crashed_at := -INF
 var _police_crash_at := -INF
+var _held_for := 0.0
 
 
 ## `preset` is Settings.preset. `district_id` is the id HeatState and HabitMemory know the district by, and
@@ -136,8 +147,36 @@ func _physics_process(delta: float) -> void:
 	dispatcher.tick(delta)
 	_forget_freed()
 	_notice_crimes()
+	_hold_target(delta)
 	_keep_units()
 	_keep_roadblocks()
+
+
+## How near the target is to being caught: 0 when it is free, 1 when it is over.
+func held_share() -> float:
+	return minf(_held_for / ARREST_SECONDS, 1.0)
+
+
+func _hold_target(delta: float) -> void:
+	if not _is_held():
+		_held_for = 0.0
+		return
+	var before := _held_for
+	_held_for += delta
+	if before < ARREST_SECONDS and _held_for >= ARREST_SECONDS:
+		caught.emit()
+
+
+func _is_held() -> bool:
+	if dispatcher.state() != &"pursuit" or not is_instance_valid(target):
+		return false
+	var moving: Variant = target.get(&"linear_velocity") if target is RigidBody3D else target.get(&"velocity")
+	if moving is Vector3 and moving.length() > ARREST_SPEED:
+		return false
+	for unit in _all_units():
+		if unit.sees_target() and unit.global_position.distance_to(target.global_position) <= ARREST_M:
+			return true
+	return false
 
 
 # Something else may free a unit. The array is changed in place: every unit holds it as its squad.
@@ -213,7 +252,7 @@ func _try_spawn_unit(id: int) -> bool:
 		to = edge.a
 	var along := lerpf(JUNCTION_CLEARANCE, _graph.edge_length(edge_index) - JUNCTION_CLEARANCE, _rng.randf())
 	var point := TrafficCar.lane_point(_graph, from, to, 0, along)
-	if _is_near_target(point, SPAWN_MIN_M) or not _is_near_target(point, SPAWN_MAX_M) and is_instance_valid(target):
+	if _is_near_target(point, SPAWN_MIN_RESPONDING_M if _is_responding() else SPAWN_MIN_M) or not _is_near_target(point, SPAWN_MAX_M) and is_instance_valid(target):
 		return false
 	if not _is_unseen(point):
 		return false
@@ -354,3 +393,5 @@ func _on_state_changed(state: StringName) -> void:
 	if state == &"gave_up":
 		# Lost: the police have nothing on the target until it is seen doing something again.
 		target_desc.erase("wanted")
+		target_desc.erase("clean")
+		target_desc.erase("unseen")

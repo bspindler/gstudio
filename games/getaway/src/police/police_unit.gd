@@ -26,6 +26,19 @@ const SCENE := "res://scenes/police/police_car.tscn"
 const PIT_MAX_KMH := 70.0
 ## Within this distance a unit sees all round, not only ahead: the crew notices a car beside them.
 const ALL_ROUND_SIGHT_M := 25.0
+## A target standing still under a roof (a tunnel, the parking garage) is out of the streetlights: a crew makes it
+## out only this near. Moving, it is seen as far off as anywhere.
+const SHADOW_SIGHT_M := 30.0
+## Slower than this, in m/s, it is standing still. A roof counts up to ROOF_REACH_M over it.
+const SHADOW_SPEED := 1.0
+const ROOF_REACH_M := 12.0
+## In a search, with the target out of sight, a car going no faster than the traffic is one of many in the rain: a
+## crew knows it for the one they want only this near. In a pursuit, or going faster than this, it stands out.
+const BLEND_SIGHT_M := 45.0
+const BLEND_KMH := 48.0
+## This many units chase at once, the nearest ones. The rest keep to their orders: more cars than this on one
+## bumper get in each other's way, and leave nobody to close the roads ahead.
+const MAX_CHASERS := 3
 ## Height of the observer's eyes above the road, and of the point on the target they look for.
 const EYE_HEIGHT := 1.2
 const TARGET_HEIGHT := 1.0
@@ -242,6 +255,8 @@ func _look() -> void:
 	var at := target.global_position + Vector3.UP * TARGET_HEIGHT
 	var fov := 360.0 if parked or eye.distance_to(at) < ALL_ROUND_SIGHT_M else Sight.PATROL_CAR_FOV_DEG
 	_sees = sight.can_see(eye, -global_basis.z, fov, Sight.PATROL_CAR_RANGE_M, at)
+	if _sees and eye.distance_to(at) > SHADOW_SIGHT_M:
+		_sees = not _blends_in(eye.distance_to(at)) and not _is_in_shadow(at)
 	if not _sees or not _is_worth_reporting():
 		return
 	_seen_at = clock.now()
@@ -249,6 +264,22 @@ func _look() -> void:
 	_seen_velocity = _velocity_of(target)
 	_mark_trail(_seen_pos)
 	dispatcher.report_sighting(_seen_pos, target_desc)
+
+
+# Whether the target is a car that passes for traffic from `distance` metres off.
+func _blends_in(distance: float) -> bool:
+	return (
+		distance > BLEND_SIGHT_M and target is Car and dispatcher != null and dispatcher.state() == &"search"
+		and _velocity_of(target).length() * 3.6 <= BLEND_KMH
+	)
+
+
+# Whether the target stands still at `at` with a roof over it.
+func _is_in_shadow(at: Vector3) -> bool:
+	if _velocity_of(target).length() > SHADOW_SPEED:
+		return false
+	var up := PhysicsRayQueryParameters3D.create(at, at + Vector3.UP * ROOF_REACH_M, Sight.SIGHT_BLOCKERS_MASK)
+	return not get_world_3d().direct_space_state.intersect_ray(up).is_empty()
 
 
 func _mark_trail(at: Vector3) -> void:
@@ -268,6 +299,14 @@ func _mark_trail(at: Vector3) -> void:
 func _is_worth_reporting() -> bool:
 	if dispatcher == null:
 		return false
+	# They changed cars with nobody looking: this is just another car, until it is seen doing something.
+	if target_desc.get("clean", false) and not target_desc.get("wanted", false):
+		return false
+	# A robbery nobody saw: they are looking for anyone in a hurry, and a car that drives like the rest is not.
+	if target_desc.get("unseen", false) and not target_desc.get("wanted", false):
+		if _velocity_of(target).length() * 3.6 <= BLEND_KMH:
+			return false
+		target_desc.erase("unseen")
 	var state := dispatcher.state()
 	if state == &"pursuit" or state == &"search":
 		return true
@@ -280,7 +319,17 @@ func _is_chasing() -> bool:
 	if dispatcher == null or not is_instance_valid(target) or clock.now() - _seen_at > CHASE_MEMORY:
 		return false
 	var state := dispatcher.state()
-	return state == &"pursuit" or state == &"search"
+	return (state == &"pursuit" or state == &"search") and _is_among_the_nearest()
+
+
+# Whether fewer than MAX_CHASERS of the units now chasing are nearer the target than this one.
+func _is_among_the_nearest() -> bool:
+	var mine := global_position.distance_squared_to(target.global_position)
+	var nearer := 0
+	for unit in squad:
+		if unit != self and is_instance_valid(unit) and unit.mode() == &"pursue" and unit.global_position.distance_squared_to(target.global_position) < mine:
+			nearer += 1
+	return nearer < MAX_CHASERS
 
 
 func _velocity_of(body: Node3D) -> Vector3:

@@ -57,6 +57,10 @@ var heat: HeatState
 var wallet: Wallet
 var dealer: Dealer
 var garage: Garage
+## What the district remembers of how the player gets away.
+var habits: HabitMemory
+## The job on offer or under way. Whoever runs the jobs (JobDirector) sets it; the planning map shows it.
+var runner: JobRunner
 ## The district the hideout stands in, once move_into() has placed it. The planning map draws it.
 var harbor: Harbor
 
@@ -128,6 +132,8 @@ func open(game_save: SaveGame, game_clock: Clock, game_heat: HeatState = null) -
 	wallet = Wallet.from_save(save)
 	dealer = Dealer.from_save(save)
 	garage = Garage.from_save(save, clock, heat)
+	var saved_habits: Variant = save.data.get("habits")
+	habits = HabitMemory.from_dict(saved_habits if saved_habits is Dictionary else {})
 
 
 ## Puts the wallet, arsenal, cars, heat and day into the save, writes the file when save_path is set, and
@@ -140,6 +146,7 @@ func commit() -> void:
 	dealer.write_to(save)
 	garage.write_to(save)
 	save.data["heat"] = heat.to_dict()
+	save.data["habits"] = habits.to_dict()
 	save.data["day"] = clock.day()
 	_save_notice = ""
 	if not save_path.is_empty():

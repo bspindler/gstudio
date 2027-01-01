@@ -238,11 +238,11 @@ func test_gives_up_after_45s_at_level1():
 
 
 func test_gives_up_after_75s_at_level2():
-	assert_eq(Dispatcher.LOSE_TIME_L2, 75.0)
+	assert_eq(Dispatcher.LOSE_TIME_L2, 60.0)
 	_heat_to_level_2()
 	var dispatcher := _dispatcher()
 	dispatcher.report_sighting(HERE, CAR)
-	_run(dispatcher, 74.75)
+	_run(dispatcher, 59.75)
 	assert_eq(dispatcher.state(), &"search")
 	dispatcher.tick(0.25)
 	assert_eq(dispatcher.state(), &"gave_up")

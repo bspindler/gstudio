@@ -56,6 +56,9 @@ var _figure: Node3D
 ## True while the steering comes from keys, false from a stick.
 var _steer_from_keys := true
 var _works_on: Car
+## Where the player's own car is kept, and the way it points.
+var _home := Transform3D.IDENTITY
+var _graph: RoadGraph
 var _engine_work_left := 0.0
 
 
@@ -141,12 +144,54 @@ func _start_at(car_position: Vector3, heading: Vector3, on_foot: Vector3, graph:
 		car.queue_free()
 		car = null
 	state.position = on_foot
+	heading.y = 0.0
+	_home = Transform3D(Basis.looking_at(heading.normalized() if heading.length() > 0.1 else Vector3.FORWARD, Vector3.UP), car_position)
+	_graph = graph
 	if car_scene != null:
 		car = _spawn_car(car_position, heading, graph)
 		if car != null and start_in_car:
 			# The start puts the player at the wheel wherever the door is, so reach does not come into it.
 			state.position = car.global_position
 			state.enter_car(car)
+	_show_mode()
+	camera_rig.snap()
+
+
+## The player's own car is taken out of the world: the police have it. They are left on foot.
+func take_car_away() -> void:
+	if state.mode == PlayerState.Mode.DRIVING and state.car == car:
+		state.exit_car()
+	if is_instance_valid(car):
+		car.queue_free()
+	car = null
+
+
+## Puts the player's own car back where it is kept, or the first clear place behind it. It is a new node, and
+## car_spawned says so.
+func bring_car_home() -> void:
+	take_car_away()
+	if car_scene == null:
+		return
+	var room := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.4, 1.2, 5.2)
+	room.shape = box
+	var at := _home
+	for step in 5:
+		at = _home.translated_local(Vector3(0.0, 0.0, 6.5 * step))
+		room.transform = at.translated_local(Vector3.UP)
+		if get_world_3d().direct_space_state.intersect_shape(room, 1).is_empty():
+			break
+	car = _spawn_car(at.origin, -at.basis.z, _graph)
+
+
+## Stands the player at a place, out of any car.
+func stand_at(place: Vector3) -> void:
+	if state.mode == PlayerState.Mode.DRIVING:
+		state.exit_car()
+	state.position = place
+	if state.mode == PlayerState.Mode.DOWN:
+		state.get_up(place)
 	_show_mode()
 	camera_rig.snap()
 

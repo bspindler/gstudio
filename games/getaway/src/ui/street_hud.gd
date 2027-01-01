@@ -15,11 +15,18 @@ const LOOK_EVERY_S := 0.25
 const REMEMBERS_S := 4.0
 
 var map: CityMap
+## Where the player is being sent, and where a second car waits for them, or null.
+var goal: Variant = null
+var swap_at: Variant = null
 
 var _player: PlayerController
 var _police: PoliceForce
 var _sight: Sight
 var _notice: Label
+var _task: Label
+var _bar: Control
+var _bar_share := 0.0
+var _bar_colour := Color.WHITE
 var _notice_left := 0.0
 var _look_in := 0.0
 # Police unit instance id -> { at, age }.
@@ -39,6 +46,20 @@ func _init() -> void:
 	_notice.add_theme_constant_override("outline_size", 8)
 	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_notice)
+	_task = Label.new()
+	_task.visible = false
+	_task.add_theme_font_size_override("font_size", 22)
+	_task.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	_task.add_theme_constant_override("outline_size", 7)
+	_task.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_task)
+	_bar = Control.new()
+	_bar.visible = false
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar.draw.connect(func() -> void:
+		_bar.draw_rect(Rect2(Vector2.ZERO, _bar.size), Color(0.0, 0.0, 0.0, 0.7))
+		_bar.draw_rect(Rect2(Vector2(3.0, 3.0), Vector2((_bar.size.x - 6.0) * _bar_share, _bar.size.y - 6.0)), _bar_colour))
+	add_child(_bar)
 
 
 func _ready() -> void:
@@ -51,6 +72,12 @@ func _ready() -> void:
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_notice.offset_top = 70.0
 	_notice.offset_bottom = 150.0
+	_task.position = Vector2(MAP_MARGIN, 20.0)
+	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_bar.offset_left = -130.0
+	_bar.offset_right = 130.0
+	_bar.offset_top = -100.0
+	_bar.offset_bottom = -84.0
 
 
 ## `police` may be null: a world with none.
@@ -68,6 +95,24 @@ func notify(text: String) -> void:
 	_notice_left = NOTICE_SECONDS
 	_notice.modulate.a = 1.0
 	_notice.visible = true
+
+
+## What the player is doing now, kept in the corner of the screen. "" shows nothing.
+func set_task(text: String) -> void:
+	_task.text = text
+	_task.visible = text != ""
+
+
+func task() -> String:
+	return _task.text
+
+
+## A bar low on the screen for something that takes a moment, filled to `share`. Nothing is shown at 0.
+func show_bar(share: float, colour := Color(0.95, 0.69, 0.29)) -> void:
+	_bar.visible = share > 0.0
+	_bar_share = clampf(share, 0.0, 1.0)
+	_bar_colour = colour
+	_bar.queue_redraw()
 
 
 ## The line on show, or "" when there is none.
@@ -106,6 +151,8 @@ func tell(to: CityMap) -> void:
 	to.car_at = car.global_position if not driving and is_instance_valid(car) and car.is_inside_tree() else null
 	to.police_at.assign(_seen.values().map(func(one: Dictionary) -> Vector3: return one.at))
 	to.search = _police.dispatcher.search_area() if _police != null and _police.dispatcher != null else null
+	to.goal = goal
+	to.swap_at = swap_at
 	to.refresh()
 
 

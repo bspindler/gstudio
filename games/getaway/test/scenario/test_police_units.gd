@@ -715,3 +715,121 @@ func test_force_marks_the_target_wanted_when_a_unit_sees_it_crash():
 	await _until(func() -> bool: return force.dispatcher.state() == &"pursuit", 8.0)
 	assert_eq(force.dispatcher.state(), &"pursuit", "the patrol saw the crash and called it in")
 	assert_gt(force.heat.get_heat(HARBOR), heat_before, "and the district is hotter for it")
+
+
+# ---- getting away, and not ----
+
+
+func _watched_car(ahead: float) -> Array:
+	var graph := _streets([Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, -1500.0)], [[0, 1]])
+	_dispatch(graph)
+	var unit := _unit(graph, 0, 1, 20.0, 0)
+	unit.parked = true
+	var car := _plain_car(unit.global_position + Vector3(0.0, 0.0, -ahead), Vector3.FORWARD)
+	unit.target = car
+	unit.target_desc = {"wanted": true}
+	return [unit, car]
+
+
+func _roof_over(at: Vector3) -> void:
+	var batch := BuildingKit.Batch.new()
+	batch.add_solid("concrete", at + Vector3.UP * 5.0, Vector3(12.0, 0.5, 12.0))
+	var body := batch.build_body(1 | Sight.SIGHT_BLOCKERS_MASK)
+	add_child_autofree(body)
+
+
+func test_a_car_standing_under_a_roof_is_only_made_out_from_near():
+	var far := _watched_car(40.0)
+	_roof_over(far[1].global_position)
+	await _seconds(0.5)
+	assert_false(far[0].sees_target(), "40 m off, still, under a roof")
+	far[1].linear_velocity = Vector3.FORWARD * 4.0
+	await _ticks(2)
+	assert_true(far[0].sees_target(), "moving, it is seen")
+
+
+func test_a_car_standing_under_a_roof_is_seen_from_close_by():
+	var near := _watched_car(24.0)
+	_roof_over(near[1].global_position)
+	await _seconds(0.5)
+	assert_true(near[0].sees_target())
+
+
+func test_in_a_search_a_car_at_the_pace_of_traffic_passes_for_traffic():
+	var far := _watched_car(70.0)
+	var unit: PoliceUnit = far[0]
+	var car: Car = far[1]
+	await _ticks(2)
+	assert_eq(dispatcher.state(), &"pursuit", "wanted, and seen at 70 m")
+	# Something in the way until it is a search.
+	unit.sight = null
+	await _seconds(Dispatcher.LOST_SIGHT_TIME + 0.5)
+	assert_eq(dispatcher.state(), &"search")
+	unit.sight = sight
+	car.linear_velocity = Vector3.FORWARD * 10.0
+	await _ticks(2)
+	assert_false(unit.sees_target(), "36 km/h: one car among others")
+	car.linear_velocity = Vector3.FORWARD * 20.0
+	await _ticks(2)
+	assert_true(unit.sees_target(), "72 km/h: that is them")
+
+
+func test_a_car_changed_into_unseen_is_nobodys_business_until_it_does_something():
+	var pair := _watched_car(40.0)
+	pair[0].target_desc = {"clean": true}
+	dispatcher.report_sighting(Vector3(900.0, 0.0, 0.0), {})
+	await _seconds(0.5)
+	assert_true(pair[0].sees_target())
+	assert_eq(dispatcher.last_known_pos(), Vector3(900.0, 0.0, 0.0), "seen, and not reported")
+	pair[0].target_desc["wanted"] = true
+	await _ticks(3)
+	assert_lt(_flat_distance(dispatcher.last_known_pos(), pair[1].global_position), 2.0)
+
+
+func test_someone_nobody_saw_is_only_picked_out_for_hurrying():
+	var pair := _watched_car(40.0)
+	pair[0].target_desc = {"unseen": true}
+	dispatcher.report_sighting(Vector3(900.0, 0.0, 0.0), {})
+	pair[1].linear_velocity = Vector3.FORWARD * 10.0
+	await _ticks(3)
+	assert_eq(dispatcher.last_known_pos(), Vector3(900.0, 0.0, 0.0), "36 km/h, like anyone")
+	pair[1].linear_velocity = Vector3.FORWARD * 22.0
+	await _ticks(3)
+	assert_lt(_flat_distance(dispatcher.last_known_pos(), pair[1].global_position), 3.0, "79 km/h, away from a robbery")
+	assert_false(pair[0].target_desc.has("unseen"), "and they know the car now")
+
+
+func test_no_more_than_three_chase_at_once():
+	var graph := _streets([Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, -1500.0)], [[0, 1]])
+	_dispatch(graph)
+	var car := _plain_car(Vector3(0.0, 0.0, -105.0), Vector3.FORWARD)
+	for id in 5:
+		var unit := _unit(graph, 0, 1, 20.0 + 16.0 * id, id)
+		unit.target = car
+		unit.target_desc = {"wanted": true}
+	each_tick = func() -> void: car.linear_velocity = Vector3.FORWARD * 6.0
+	await _seconds(1.5)
+	var chasing := squad.filter(func(unit: PoliceUnit) -> bool: return unit.mode() == &"pursue")
+	assert_eq(chasing.size(), PoliceUnit.MAX_CHASERS)
+	assert_eq(dispatcher.state(), &"pursuit")
+
+
+func test_a_target_held_still_beside_a_unit_is_caught_and_one_that_moves_is_not():
+	var graph := _streets([Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, -1500.0)], [[0, 1]])
+	var force := _force(graph, "Low")
+	await _seconds(1.0)
+	watch_signals(force)
+	var unit := force.units()[0]
+	unit.parked = true
+	await _seconds(3.0)
+	var car := _plain_car(unit.global_position - unit.global_basis.z * 9.0, unit.global_basis.x)
+	force.set_target(car, {"wanted": true})
+	await _seconds(PoliceForce.ARREST_SECONDS - 1.0)
+	assert_signal_not_emitted(force, "caught")
+	assert_gt(force.held_share(), 0.5)
+	car.linear_velocity = Vector3.UP.cross(unit.global_basis.z) * 3.0
+	await _ticks(2)
+	assert_eq(force.held_share(), 0.0, "moving again")
+	car.linear_velocity = Vector3.ZERO
+	await _seconds(PoliceForce.ARREST_SECONDS + 0.5)
+	assert_signal_emit_count(force, "caught", 1)

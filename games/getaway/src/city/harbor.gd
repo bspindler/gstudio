@@ -131,6 +131,8 @@ func build(new_district: DistrictGen.District) -> void:
 		var batch := BuildingKit.Batch.new()
 		_build_lot(batch, lot)
 		_lot_nodes[lot.id] = _add_batch(lots, "Lot%d_%s" % [lot.id, lot.kind], batch, sight_layers)
+		if lot.kind == "dock_office":
+			DockOffice.dress(_lot_nodes[lot.id], lot.rect)
 	_build_boundary()
 	_root.add_child(Streetlights.build(district))
 
@@ -338,7 +340,7 @@ func _build_lot(batch: BuildingKit.Batch, lot: Dictionary) -> void:
 		"hideout":
 			BuildingKit.landmark(batch, lot.rect, "brick", features.hideout.door, features.hideout.facing, 5.0, rng)
 		"dock_office":
-			BuildingKit.landmark(batch, lot.rect, "concrete", features.dock_office.door, features.dock_office.facing, 2.4, rng)
+			DockOffice.build(batch, lot.rect, rng)
 		"rail_yard":
 			_build_yard(batch, lot.rect, rng)
 		"quay":

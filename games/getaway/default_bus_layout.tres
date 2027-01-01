@@ -1,4 +1,4 @@
-[gd_resource type="AudioBusLayout" load_steps=2 format=3]
+[gd_resource type="AudioBusLayout" format=3 uid="uid://b0iv1socupp2r"]
 
 [sub_resource type="AudioEffectHardLimiter" id="limiter"]
 resource_name = "HardLimiter"

@@ -17,6 +17,9 @@ extends SceneTree
 ## radio_escalated.wav  police radio: static and four quick high beeps.
 ## radio_gave_up.wav    police radio: static and two falling beeps.
 ##
+## phone_ring.wav       a cheap mobile phone: two short trills of two notes.
+## alarm_bell.wav       an electric bell on a wall, struck twenty times a second, for five seconds.
+##
 ## The radio is beeps and static only: no voice, and nothing recorded from a real police radio.
 ##
 ## A loop is written with a "smpl" chunk naming its loop points, which Godot's WAV importer reads, so the
@@ -39,7 +42,36 @@ func _init() -> void:
 	_save("radio_search.wav", _radio(1.1, [1000.0, 1000.0], 0.14, 0.12, 302), false)
 	_save("radio_escalated.wav", _radio(1.1, [1400.0, 1400.0, 1400.0, 1400.0], 0.06, 0.05, 303), false)
 	_save("radio_gave_up.wav", _radio(1.1, [1100.0, 800.0], 0.16, 0.08, 304), false)
+	_save("phone_ring.wav", _phone(1.3), false)
+	_save("alarm_bell.wav", _bell(5.0), false)
 	quit()
+
+
+func _phone(seconds: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(roundi(seconds * RATE))
+	for i in out.size():
+		var t := float(i) / RATE
+		var trill := fmod(t, 0.6)
+		if trill > 0.42:
+			continue
+		var hz := 1320.0 if fmod(trill, 0.07) < 0.035 else 1660.0
+		# A square wave with its corners off: the small speaker of a cheap phone.
+		out[i] = tanh(3.0 * sin(TAU * hz * t)) * 0.5 * minf(1.0, minf(trill, 0.42 - trill) * 200.0)
+	return out
+
+
+func _bell(seconds: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(roundi(seconds * RATE))
+	for i in out.size():
+		var t := float(i) / RATE
+		var struck := exp(-fmod(t, 0.05) * 16.0)
+		var tone := 0.0
+		for partial: Array in [[1870.0, 1.0], [2510.0, 0.6], [4130.0, 0.35], [5290.0, 0.2]]:
+			tone += partial[1] * sin(TAU * partial[0] * t)
+		out[i] = tanh(tone * struck) * minf(1.0, (seconds - t) * 2.0)
+	return out
 
 
 func _rng(seed_value: int) -> RandomNumberGenerator:

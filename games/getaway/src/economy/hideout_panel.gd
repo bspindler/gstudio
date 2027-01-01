@@ -416,7 +416,11 @@ func _fill_garage() -> void:
 	if held:
 		_wrapped(sheet, "The police have it in their pound. Pay the fee to get it back.", 19, INK)
 		_bill(sheet, "Pound fee", Garage.IMPOUND_FEE)
-		_act(_button(sheet, "Recover", wallet.cash >= Garage.IMPOUND_FEE, StringName(car_id)), func() -> bool: return garage.recover_impounded(wallet, car_id))
+		if wallet.cash >= Garage.IMPOUND_FEE:
+			_act(_button(sheet, "Recover", true, StringName(car_id)), func() -> bool: return garage.recover_impounded(wallet, car_id))
+		else:
+			_wrapped(sheet, "You are %s short. Odile will cover it, and take it out of the next job." % _money(Garage.IMPOUND_FEE - wallet.cash), 17, INK)
+			_act(_button(sheet, "Recover on credit", true, StringName(car_id)), func() -> bool: return garage.recover_on_credit(wallet, car_id))
 		return
 	for panel_key: String in CarDamage.PANEL_KEYS:
 		var share: float = damage.panels[panel_key]

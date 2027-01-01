@@ -6,6 +6,9 @@ extends RefCounted
 ## Emitted when a car has been given a new CarDamage. Whoever holds the Car node sets its `damage` to
 ## damage_of(car_id).
 signal car_repaired(car_id: String)
+## Emitted when the police take a car, and when it is back.
+signal car_impounded(car_id: String)
+signal car_recovered(car_id: String)
 
 ## Cash to get a car back from the pound.
 const IMPOUND_FEE := 1500
@@ -50,8 +53,9 @@ func is_impounded(car_id: String) -> bool:
 
 ## The police take the car: it can't be driven or repaired until it is recovered.
 func impound(car_id: String) -> void:
-	if _cars.has(car_id):
+	if _cars.has(car_id) and not _cars[car_id].impounded:
 		_cars[car_id].impounded = true
+		car_impounded.emit(car_id)
 
 
 ## Makes the car as new for CarDamage.repair_cost(). False, with nothing charged, when the cash falls short,
@@ -73,6 +77,19 @@ func recover_impounded(wallet: Wallet, car_id: String) -> bool:
 	if not is_impounded(car_id) or not wallet.spend(IMPOUND_FEE):
 		return false
 	_cars[car_id].impounded = false
+	car_recovered.emit(car_id)
+	return true
+
+
+## Gets the car back for someone who cannot pay the fee: all their cash, and the rest owed (Wallet.owed). False,
+## with nothing taken, when they can pay or the car is not impounded.
+func recover_on_credit(wallet: Wallet, car_id: String) -> bool:
+	if not is_impounded(car_id) or wallet.cash >= IMPOUND_FEE:
+		return false
+	wallet.owed += IMPOUND_FEE - wallet.cash
+	wallet.cash = 0
+	_cars[car_id].impounded = false
+	car_recovered.emit(car_id)
 	return true
 
 

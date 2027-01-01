@@ -843,6 +843,8 @@ Studio files touched: `.gitignore`, `.github/workflows/ci.yml`, `scripts/build-p
 
 ### Task 23: The Dock Office job
 
+*Built 2027-01-01 (0.6.0). The building is made in code (`src/city/dock_office.gd`), and the brief, plan and result are the phone, the planning map and the payout slip.*
+
 **Files:**
 - Create: `src/job/{job_def.gd,job_runner.gd}`, `data/jobs/dock_office.tres`, `scenes/dock_office.tscn` (interior with 3 layouts), `scenes/ui/{brief.tscn,plan.tscn,result.tscn}`
 - Test: `test/unit/test_job_runner.gd`, `test/scenario/test_dock_office.gd`
@@ -871,7 +873,7 @@ Studio files touched: `.gitignore`, `.github/workflows/ci.yml`, `scripts/build-p
     - `on_player_down`: `failed`. Remove the carried loadout except earned weapons, impound the car, keep heat, wake at the hideout and advance 1 day.
     - Habit memory records the escape route and hide spot used.
 
-- [ ] **Step 1:** Failing tests in `test_job_runner.gd`:
+- [x] **Step 1:** Failing tests in `test_job_runner.gd`:
   - `test_first_success_pays_6000_12rep_3parts_and_marksman`
   - `test_replay_pays_full_cash_half_rep`
   - `test_rep_floor_1`
@@ -884,7 +886,7 @@ Studio files touched: `.gitignore`, `.github/workflows/ci.yml`, `scripts/build-p
   - `test_layout_varies_with_runs`
 
   Run. Expected: FAIL.
-- [ ] **Step 2:** Scenario `test_dock_office`, a bot run:
+- [x] **Step 2:** Scenario `test_dock_office`, a bot run:
   1. plan with the saloon and a swap spot
   2. a quiet approach on a fixed layout
   3. take the box
@@ -892,8 +894,8 @@ Studio files touched: `.gitignore`, `.github/workflows/ci.yml`, `scripts/build-p
   5. reach the hideout
 
   Expected: `done`, with cash +6000. Run. Expected: FAIL.
-- [ ] **Step 3:** Implement the runner and scenes. The brief, plan and result screens use the hideout map, which shows heat, patrol routes, the watched features and the crossing timer. Run. Expected: both PASS.
-- [ ] **Step 4:** Commit `feat(getaway): the Dock Office job end to end`.
+- [x] **Step 3:** Implement the runner and scenes. The brief, plan and result screens use the hideout map, which shows heat, patrol routes, the watched features and the crossing timer. Run. Expected: both PASS.
+- [x] **Step 4:** Commit `feat(getaway): the Dock Office job end to end`.
 
 ### Task 24: Sound
 

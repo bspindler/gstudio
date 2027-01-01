@@ -11,11 +11,14 @@ const START_PARTS := 2
 const PARTS_KEY := "parts"
 ## The save's key that is true once the starting cash and parts have been given. See Hideout.start_new_game.
 const STARTED_KEY := "started"
+const OWED_KEY := "owed"
 
 var cash := 0
 ## Opens up the dealer's stock. It is earned on jobs and never spent.
 var reputation := 0
 var parts := 0
+## Cash owed for a car got back from the pound on credit. It comes out of the next job's pay.
+var owed := 0
 
 
 ## Takes n cash if the wallet holds that much. False, with nothing taken, when it doesn't or n is negative.
@@ -41,12 +44,20 @@ func earn(cash_amount: int = 0, reputation_amount: int = 0, part_count: int = 0)
 	parts += maxi(part_count, 0)
 
 
+## Pays what is owed, as far as the cash goes.
+func settle() -> void:
+	var paid := mini(owed, cash)
+	cash -= paid
+	owed -= paid
+
+
 ## The wallet a save holds. A value that is missing or isn't a whole number of 0 or more counts as none.
 static func from_save(save: SaveGame) -> Wallet:
 	var wallet := Wallet.new()
 	wallet.cash = whole(save.data.get("cash"))
 	wallet.reputation = whole(save.data.get("reputation"))
 	wallet.parts = whole(save.data.get(PARTS_KEY))
+	wallet.owed = whole(save.data.get(OWED_KEY))
 	return wallet
 
 
@@ -55,6 +66,7 @@ func write_to(save: SaveGame) -> void:
 	save.data["cash"] = cash
 	save.data["reputation"] = reputation
 	save.data[PARTS_KEY] = parts
+	save.data[OWED_KEY] = owed
 
 
 ## A count read from a save, where every nested number is a float and anything may have been edited: the whole

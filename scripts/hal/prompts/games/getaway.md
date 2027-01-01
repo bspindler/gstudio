@@ -5,11 +5,11 @@ Getaway is not a web game. It is a Godot 4.7 project in GDScript in `games/getaw
 **What to improve.** Polish what the first slice has, one small change at a time, in these layers:
 - Look: cars, buildings, props, lighting, wet roads, rain, signs. The windows and walls still read as plain boxes.
 - Feel: handling, camera, gun feedback, sound mix.
-- Hunt: police and guard tactics, and how a player loses them. The design wants a clean tunnel escape from level 1 police to work within 45 seconds of breaking sight; the bots say it rarely does.
+- Hunt: police and guard tactics, and how a player loses them. The design wants a clean tunnel escape from level 1 police to work within 45 seconds of breaking sight; level 2 police are still too hard to lose.
 - Content: small additions to what exists (props, street detail, gun and car tuning data).
 - Performance: steady 60 frames a second on the High preset.
 
-Not for the nightly loop, because each needs a working session with Brian: the Dock Office job and other jobs, new districts, saves and the hideout's economy, project settings and input bindings, new downloaded art.
+Not for the nightly loop, because each needs a working session with Brian: the story (`docs/getaway/storyboard.md`, read-only), new jobs, the rules of the Dock Office job, new districts, saves and the hideout's economy, project settings and input bindings, new downloaded art.
 
 **Anti-goals.** No scripted chases, no rubber-banding, no police that cheat (they drive with the player's physics and know only what they saw or heard). No real brands, no gore for its own sake, no real money, no random rewards. Never make a test or a bot escape pass by special-casing it.
 

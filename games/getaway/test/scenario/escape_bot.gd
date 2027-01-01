@@ -12,6 +12,11 @@ var hide_at: Variant = null
 const HIDE_WITHIN_M := 6.0
 const ALLEY_SPEED := 5.0
 const TIGHT_TURN_SPEED := 2.5
+## Through a junction it looks this share as far ahead as traffic does. At its speed, traffic's look ahead would
+## cut a left turn across the lane coming the other way, into the cars waiting at the lights there.
+const JUNCTION_LOOK := 0.55
+## Blocked this long, it backs out. A getaway driver does not sit there.
+const BACKS_OUT_AFTER := 0.8
 
 
 ## True once the bot has stopped at its hiding place.
@@ -28,6 +33,33 @@ func _physics_process(delta: float) -> void:
 		set_input(0.0, 1.0, 0.0, true)
 		return
 	_follow_route(delta)
+
+
+func _point_ahead(distance: float) -> Vector3:
+	return super(distance if _stretch_is_lane[_stretch] else distance * JUNCTION_LOOK)
+
+
+func _is_backing_up(wanted: float, speed: float, delta: float) -> bool:
+	if hurry and _blocked_for > BACKS_OUT_AFTER:
+		_blocked_for = 0.0
+		# Whatever is behind: it shoves a car in the way sooner than wait for the police.
+		_backing_left = BACKING_SECONDS
+	return super(wanted, speed, delta)
+
+
+# Backing out, it tries the wheel one way, then straight, then the other, as anyone wedged against a car does.
+func _drive_at(target: Vector3, wanted: float, eager: float, speed: float, delta: float) -> void:
+	super(target, wanted, eager, speed, delta)
+	if hurry and _backing_left > 0.0:
+		var way := signf(_steer_for(target, speed))
+		set_input(-1.0, 0.0, way * [-1.0, 0.0, 1.0][int(_stuck_for / BACKING_SECONDS) % 3], false)
+
+
+# It only passes on the straight: pulled out of its line in a junction it would end against the far corner.
+func _pull_out(delta: float) -> Vector3:
+	var out := super(delta)
+	var turning := not _stretch_is_lane[_stretch] and _legs[_stretch_leg[_stretch]].turns_after
+	return Vector3.ZERO if turning else out
 
 
 func _speed_for_the_road(speed: float) -> float:

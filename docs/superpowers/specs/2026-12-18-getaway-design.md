@@ -41,7 +41,7 @@ This document covers the **first playable slice**: one district and one complete
 - Breaching walls. Walls you can blow open come in the Content loop, as pre-broken pieces (see "Tool choices"). Small breakables are in the slice: glass, crates, barriers and car panels.
 - Realistic people up close. Characters wear masks, balaclavas and helmets. See "Art and assets".
 - Phone, web and console builds.
-- Story, cutscenes, voice acting, multiplayer.
+- Cutscenes, voice acting, multiplayer. (Story was on this list until 2027-01-01, when the operator asked for one: see `docs/getaway/storyboard.md`.)
 - Telemetry through the studio SDK. The SDK is a browser module, so a native bridge comes later.
 - Store release, achievements, money of any kind.
 

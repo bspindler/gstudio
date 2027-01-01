@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="JobDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/job/job_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "dock_office"
+title = "The Dock Office"
+district = "harbor"
+place = "dock_office"
+cash_reward = 6000
+rep_reward = 12
+rep_decay = 0.5
+parts_reward = 3
+earned_weapon = &"harbor_marksman"
+layouts = 3
+guard_count = 4
+guards_most = 6
+found_out_after_s = 90.0

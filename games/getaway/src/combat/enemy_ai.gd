@@ -47,14 +47,30 @@ signal lost_player(at: Vector3)
 
 ## The node group every EnemyAI is in.
 const GROUP := &"enemies"
+## The node group of everyone who has been put down and is lying there to be found.
+const FALLEN_GROUP := &"fallen_enemies"
 const KIND_GUARD := &"guard"
 const KIND_POLICE := &"police"
 
 ## Suspicion gained each second the player is in sight, and lost each second they are not.
 const SUSPICION_RATE := 1.0
 const SUSPICION_FADE := 0.5
+## A guard walking a beat is thinking of something else. Someone up to BEAT_SURE_M away is noticed at the full
+## rate, someone further off more slowly, and someone BEAT_SIGHT_M away not at all.
+const BEAT_SURE_M := 6.0
+const BEAT_SIGHT_M := 26.0
 ## Suspicion at which it becomes alert.
 const ALERT_AT := 2.0
+## On its beat it stands at each end for this long, looking about.
+const BEAT_PAUSE_S := 3.5
+## Someone running is heard this near, walls or not, and it turns to look. Walking is not heard.
+const HEARS_RUNNING_M := 8.0
+const RUNNING_SPEED := 5.0
+## Someone this near behind it can put it down with their hands, as long as it has not noticed them.
+const TAKEDOWN_M := 1.7
+## Someone lying on the floor is made out from this far, and looked for this often.
+const FINDS_FALLEN_M := 14.0
+const LOOK_FOR_FALLEN_EVERY_S := 0.5
 ## Seconds from becoming alert to raising the alarm.
 const ALARM_DELAY_S := 3.0
 ## Enemies this close to one that raises the alarm join the fight.
@@ -131,6 +147,8 @@ const SEPARATION_SPEED := 2.0
 ## How many times wider than the gun's own spread its shots scatter. 1 is as accurate as the gun.
 @export var aim_error := 3.0
 
+## The places it walks between while nothing is wrong, in the world. With none it stands where it was put.
+var beat: Array[Vector3] = []
 var health := Health.new()
 var cover := Cover.new()
 ## Its gun: fires in bursts, reloads, and says whether it has a shot.
@@ -195,6 +213,9 @@ var _hunt_nearest := INF
 var _hunt_stalled := 0.0
 var _holding := false
 var _look_round := 0.0
+var _beat_at := 0
+var _beat_pause := 0.0
+var _look_for_fallen := 0.0
 ## What it wants this tick: a level velocity, and a way to face (zero: the way it is going).
 var _wish := Vector3.ZERO
 var _face := Vector3.ZERO
@@ -275,7 +296,7 @@ func sees_target() -> bool:
 		global_position + Vector3.UP * EYE_HEIGHT,
 		-global_basis.z,
 		COMBAT_FOV_DEG if fighting else FOV_DEG,
-		COMBAT_SIGHT_RANGE_M if fighting else SIGHT_RANGE_M,
+		COMBAT_SIGHT_RANGE_M if fighting else (SIGHT_RANGE_M if beat.is_empty() else BEAT_SIGHT_M),
 		_target_feet() + Vector3.UP * CHEST_HEIGHT
 	)
 
@@ -378,17 +399,88 @@ func _notice(seen: bool, delta: float) -> void:
 	if not seen:
 		suspicion = maxf(suspicion - SUSPICION_FADE * delta, 0.0)
 		_awareness = &"suspicious" if suspicion > 0.0 else &"idle"
+		if _finds_someone_fallen(delta):
+			return
+		if _hears_running():
+			_face = _level(target.global_position - global_position)
+		elif suspicion > 0.0:
+			# Stands and looks at where it thought it saw something.
+			_face = _to_threat()
+		else:
+			_walk_beat(delta)
 		return
 	_face = _to_threat()
 	if _police_response_is_out():
 		_become_alert()
 		_raise_alarm()
 		return
-	suspicion = minf(suspicion + SUSPICION_RATE * delta, ALERT_AT)
+	suspicion = minf(suspicion + _suspicion_rate() * delta, ALERT_AT)
 	if suspicion >= ALERT_AT:
 		_become_alert()
 	else:
 		_awareness = &"suspicious"
+
+
+func _suspicion_rate() -> float:
+	if beat.is_empty():
+		return SUSPICION_RATE
+	var apart := _level(_target_feet() - global_position).length()
+	return SUSPICION_RATE * clampf(remap(apart, BEAT_SURE_M, BEAT_SIGHT_M, 1.0, 0.15), 0.15, 1.0)
+
+
+func _walk_beat(delta: float) -> void:
+	if beat.size() < 2:
+		return
+	if _beat_pause > 0.0:
+		_beat_pause -= delta
+		# A look to one side, then to the other.
+		_face = (-global_basis.z).rotated(Vector3.UP, 0.12 if _beat_pause > BEAT_PAUSE_S * 0.5 else -0.12)
+		return
+	if _follow(beat[_beat_at], WALK_SPEED):
+		_beat_at = (_beat_at + 1) % beat.size()
+		_beat_pause = BEAT_PAUSE_S
+
+
+func _hears_running() -> bool:
+	if not _has_target() or _target_is_driving() or global_position.distance_to(target.global_position) > HEARS_RUNNING_M:
+		return false
+	var speed: Variant = target.get(&"velocity")
+	return speed is Vector3 and _level(speed).length() > RUNNING_SPEED
+
+
+# One of its own lying on the floor in view is as good as seeing who did it.
+func _finds_someone_fallen(delta: float) -> bool:
+	_look_for_fallen -= delta
+	if kind != KIND_GUARD or _look_for_fallen > 0.0:
+		return false
+	_look_for_fallen = LOOK_FOR_FALLEN_EVERY_S
+	var eye := global_position + Vector3.UP * EYE_HEIGHT
+	for node in get_tree().get_nodes_in_group(FALLEN_GROUP):
+		var fallen := node as Node3D
+		if fallen != null and not fallen.is_queued_for_deletion() and _sight.can_see(eye, -global_basis.z, FOV_DEG, FINDS_FALLEN_M, fallen.global_position + Vector3.UP * 0.4):
+			_told_where(fallen.global_position)
+			_become_alert()
+			return true
+	return false
+
+
+## Whether someone standing at `from` can put it down quietly: close behind it, and not noticed.
+func can_be_taken(from: Vector3) -> bool:
+	if health.is_down() or (_awareness != &"idle" and _awareness != &"suspicious"):
+		return false
+	var apart := _level(from - global_position)
+	if apart.length() > TAKEDOWN_M or absf(from.y - global_position.y) > 1.0 or apart.length() < 0.01:
+		return false
+	return apart.normalized().dot(global_basis.z) > 0.25
+
+
+## Puts it down with no noise. True when that was possible from where `who` stands.
+func take_down(who: Node3D) -> bool:
+	if not can_be_taken(who.global_position):
+		return false
+	health.armor = 0.0
+	health.damage(health.hp, who)
+	return true
 
 
 # A police officer does not wait to be sure of someone the dispatcher already has units after.
@@ -858,6 +950,7 @@ func _on_down(source: Variant) -> void:
 	# Bullets and blasts no longer find the body.
 	collision_layer = 0
 	remove_from_group(GROUP)
+	add_to_group(FALLEN_GROUP)
 	role = &""
 	_assign_roles()
 	if _figure != null:

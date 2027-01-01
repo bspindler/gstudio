@@ -26,7 +26,7 @@ const LOST_SIGHT_TIME := 2.0
 ## Seconds with no sighting before the police give up, at level 1 and from level 2 up. Counted from the last
 ## sighting, so the LOST_SIGHT_TIME spent in pursuit is part of it.
 const LOSE_TIME_L1 := 45.0
-const LOSE_TIME_L2 := 75.0
+const LOSE_TIME_L2 := 60.0
 ## Seconds between fresh orders for the searching units, so they keep up with the growing area. The roadblocks
 ## are moved out to the area's new edge on the same beat.
 const SEARCH_RETASK_TIME := 15.0
@@ -166,6 +166,12 @@ func tick(dt: float) -> void:
 		_since_retask = 0.0
 		_send_searchers()
 		_place_roadblocks()
+
+
+## Calls the response off: everyone is stood down, as when the search runs out. Nothing outside a response.
+func stand_down() -> void:
+	if _state == &"pursuit" or _state == &"search":
+		_stand_down()
 
 
 ## One of &"idle", &"pursuit", &"search", &"gave_up".

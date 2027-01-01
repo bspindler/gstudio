@@ -115,6 +115,24 @@ with no shadows).
 A pose is one whole-body animation. Aiming while walking shows the walk, not the raised gun: the two are not
 yet blended.
 
+### Jobs and the story
+
+The story is in `docs/getaway/storyboard.md`. It is told by phone calls, notes on the planning map and what changes in
+the city: there are no cutscenes. The Dock Office is chapter one.
+
+- `JobDef` (`data/jobs/*.tres`) is a job's numbers, and `JobRunner` (`src/job/job_runner.gd`) its rules, with no scene:
+  `brief`, `approach`, `hit`, `escape`, `home`, then `done` or `failed`.
+- `JobDirector` (`src/job/job_director.gd`) puts the job in the world and tells the runner what happens there.
+- `PlanningPanel` is the desk in the hideout: guns to take, and where to leave a second car.
+- `DockOffice` (`src/city/dock_office.gd`) is the building: its doors, and three layouts of safe, locked door and beats.
+- `Story` holds the words of the calls and which have been heard, `Phone` shows them, and `PayoutSlip` is the end of a job.
+
+**Use (E)** answers the phone, puts a guard down from behind, and, held for 6 s, opens the safe.
+
+**Losing the police.** In a search, a car standing still under a roof is not seen from more than 30 m, and one going no
+faster than 48 km/h is known only within 45 m. After a break-in nobody saw, a car at that pace is not known at all.
+At most three units chase at once. Standing still with a unit within 12 m for 6 s is being caught.
+
 ### Guards and police on foot
 
 `EnemyAI` (`src/combat/enemy_ai.gd`) is a guard (`scenes/guard.tscn`) or a police officer on foot
@@ -132,6 +150,9 @@ controller.arms.gunfire.connect(enemy.hear_gunfire)    # it hears the player's s
   for a player on foot) and every enemy within 40 m joins the fight. Only downing it in those 3 s stops the
   alarm. Being shot, hearing a shot, a flash and a concussion blast all make it alert at once. A police
   officer who sees a player the dispatcher already has a response out for fights and reports at once.
+- **On a beat.** A guard given a `beat` walks it, standing 3.5 s at each end. It is slower to notice: at the full
+  rate within 6 m, more slowly further off, and nobody beyond 26 m. It hears running within 8 m but not walking, can
+  be put down by hand from behind (`take_down`), and raises the alarm if it finds another guard on the floor.
 - **Fighting.** The first into the fight suppresses: it gets behind cover that hides it and still gives it a
   shot (`CoverFinder`, with the same `Cover` rules the player uses), and fires in bursts from there. The
   second flanks: it runs round to the player's side along the navigation mesh without firing, then fights

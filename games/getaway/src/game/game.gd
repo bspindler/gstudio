@@ -28,6 +28,8 @@ const TRAFFIC_LIGHT_FADE_M := 15.0
 const SCREEN_SIZE := Vector2i(1280, 720)
 const ENGINE_DIED := "The engine has died.\nPress F beside the car to get it going again."
 const ENGINE_WORK := "Getting the engine going. Stay by the car."
+const HELD := "They have you boxed in. Move!"
+const WAKE_AFTER_S := 4.0
 const ENGINE_LEFT := "The engine is still dead."
 
 ## The save file. With none, the game starts new each run and nothing is written. scenes/main.tscn sets it;
@@ -60,10 +62,20 @@ var audio: Audio
 var police: PoliceForce
 var street_hud: StreetHud
 var pause_menu: PauseMenu
+## The player's phone, and the job that is on offer or under way.
+var phone: Phone
+var job: JobDirector
+var slip: PayoutSlip
+## What people on foot and the corner map see by.
+var sight: Sight
 
 # What the police can tell about the player. One dictionary for the car and the body on foot, so that being
 # wanted carries over from one to the other.
 var _police_desc := {}
+# Seconds until the player, down or caught, wakes at home. Negative while they are neither.
+var _wake_in := -1.0
+var _was_caught := false
+var _dark: ColorRect
 # The engine sound of each car the player has driven, by the car's instance id.
 var _engines := {}
 # The guns whose shots the Audio already plays: a weak reference to each, by instance id.
@@ -89,6 +101,8 @@ func _ready() -> void:
 	hideout.panel_opened.connect(_on_panel_opened)
 	hideout.panel_closed.connect(_on_panel_closed)
 	hideout.garage.car_repaired.connect(_on_car_repaired)
+	hideout.garage.car_impounded.connect(func(_id: String) -> void: player.take_car_away())
+	hideout.garage.car_recovered.connect(func(_id: String) -> void: player.bring_car_home())
 	heat = hideout.heat
 
 	# The road is as wet as the night makes it, under every car in the world: those here already (the
@@ -124,6 +138,7 @@ func _ready() -> void:
 	_on_player_mode_changed(player.state.mode)
 
 	rng = Rng.new(harbor.district_seed)
+	sight = Sight.new(clock, get_world_3d())
 	player.arms.setup(clock, rng, hideout.dealer)
 	player.arms.fx = fx
 	player.arms.heat = heat
@@ -143,13 +158,18 @@ func _ready() -> void:
 		police.name = "Police"
 		add_child(police)
 		police.setup(
-			harbor.district, clock, rng, heat, HabitMemory.new(), Sight.new(clock, get_world_3d()), night.preset,
+			harbor.district, clock, rng, heat, hideout.habits, sight, night.preset,
 			DISTRICT, traffic.crossing if traffic != null else null
 		)
 		police.set_target(_who_the_traffic_is_round(), _police_desc)
 		player.foot.dispatcher = police.dispatcher
+		police.caught.connect(_on_caught)
 		audio.watch_dispatcher(police.dispatcher)
 	_build_screens()
+	if hideout.garage.is_impounded(Garage.START_CARS[0]):
+		# Saved with the car in the pound: they start where they woke.
+		player.take_car_away()
+		player.stand_at(hideout.station_position(&"bed"))
 
 
 # The 3D picture is still drawn at the window's own size: only what is over it is scaled.
@@ -167,18 +187,41 @@ func _build_screens() -> void:
 	$HUD.add_child(street_hud)
 	pause_menu = PauseMenu.new()
 	pause_menu.name = "PauseMenu"
-	pause_menu.allowed = func() -> bool: return hideout.open_station() == &""
+	pause_menu.allowed = func() -> bool: return hideout.open_station() == &"" and not slip.visible
 	pause_menu.fill_map = street_hud.tell
 	add_child(pause_menu)
 	pause_menu.restart_requested.connect(_restart)
 	pause_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	if harbor.district != null:
-		street_hud.setup(harbor.district, player, police, Sight.new(clock, get_world_3d()))
+		street_hud.setup(harbor.district, player, police, sight)
 		pause_menu.map.show_district(harbor.district)
 	player.state.ejected.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_DIED))
 	player.engine_work_started.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_WORK))
 	player.car_too_far.connect(func(metres: float) -> void: street_hud.notify("Your car is %d m away. It is the square on the map." % ceili(metres)))
 	player.engine_work_stopped.connect(func() -> void: street_hud.notify(ENGINE_LEFT))
+	phone = Phone.new()
+	phone.name = "Phone"
+	$HUD.add_child(phone)
+	phone.rang.connect(audio.ring_phone)
+	var over := CanvasLayer.new()
+	over.name = "Over"
+	over.layer = 2
+	add_child(over)
+	_dark = ColorRect.new()
+	_dark.color = Color(0.0, 0.0, 0.0, 0.0)
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over.add_child(_dark)
+	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slip = PayoutSlip.new()
+	slip.name = "Slip"
+	over.add_child(slip)
+	slip.put_away.connect(_on_panel_closed)
+	if harbor.district != null:
+		job = JobDirector.new()
+		job.name = "Job"
+		add_child(job)
+		job.setup(self, phone)
+		job.finished.connect(_on_job_finished)
 
 
 # Starts the game again from its save: at the hideout, with what the player owns.
@@ -197,21 +240,126 @@ func _physics_process(delta: float) -> void:
 			police.set_target(quarry, _police_desc)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_wake_when_due(delta)
+	_show_held()
 	if _brief.visible:
 		_brief.follow(player.state.location(), player.state.mode)
 	var station := _station_in_reach()
-	_prompt.visible = station != &""
-	if _prompt.visible:
-		_prompt.text = "E   %s" % hideout.station_title(station)
+	var words := "E   %s" % hideout.station_title(station) if station != &"" else (job.prompt() if job != null else "")
+	_prompt.visible = words != ""
+	_prompt.text = words
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed(&"interact"):
+	if not event.is_action_pressed(&"interact") or event.is_echo():
+		return
+	if slip.visible:
+		slip.close()
+		get_viewport().set_input_as_handled()
 		return
 	var station := _station_in_reach()
-	if station != &"" and hideout.use_station(station):
+	if (station != &"" and hideout.use_station(station)) or (job != null and job.interact()) or _use_phone():
 		get_viewport().set_input_as_handled()
+
+
+func _use_phone() -> bool:
+	if phone.is_ringing():
+		phone.answer()
+	elif phone.is_talking():
+		phone.next()
+	else:
+		return false
+	return true
+
+
+## Whether a phone call would be heard now: nothing else is being read, and the player is on their feet or driving.
+func is_free_to_talk() -> bool:
+	return not _brief.visible and hideout.open_station() == &"" and not slip.visible and player.state.mode != PlayerState.Mode.DOWN
+
+
+## How fast the player is going, in m/s, on foot or in a car.
+func player_speed() -> float:
+	if player.state.mode == PlayerState.Mode.DRIVING and is_instance_valid(player.state.car):
+		return player.state.car.linear_velocity.length()
+	return player.foot.velocity.length()
+
+
+## What an observer can tell about the player: PoliceForce.set_target(). The one dictionary, to be changed in place.
+func police_description() -> Dictionary:
+	return _police_desc
+
+
+## The player carries only these of their guns, until take_every_gun().
+func take_guns(ids: Array[StringName]) -> void:
+	player.arms.weapons = hideout.dealer.weapons.filter(func(gun: Weapon) -> bool: return ids.has(gun.spec.id))
+
+
+func take_every_gun() -> void:
+	player.arms.weapons = hideout.dealer.weapons
+
+
+# ---- going down, and coming home ----
+
+
+func _on_caught() -> void:
+	if player.state.mode == PlayerState.Mode.DOWN:
+		return
+	_was_caught = true
+	player.state.go_down()
+
+
+func _wake_when_due(delta: float) -> void:
+	if _wake_in < 0.0:
+		return
+	_wake_in -= delta
+	_dark.color.a = clampf(1.0 - _wake_in / (WAKE_AFTER_S * 0.5), 0.0, 1.0)
+	if _wake_in < 0.0:
+		_wake_at_home()
+
+
+# The next day, in the hideout: what they carried is gone and the police have the car.
+func _wake_at_home() -> void:
+	_wake_in = -1.0
+	_dark.color.a = 0.0
+	var carried := player.arms.weapons.map(func(gun: Weapon) -> StringName: return gun.spec.id)
+	var result := job.end_in_defeat(carried, Garage.START_CARS[0])
+	take_every_gun()
+	_hear_the_players_guns()
+	if police != null:
+		police.dispatcher.stand_down()
+	_police_desc.clear()
+	player.foot.health.restore()
+	player.stand_at(hideout.station_position(&"bed"))
+	hideout.commit()
+	_show_slip(result)
+
+
+func _on_job_finished(result: Dictionary) -> void:
+	if not result.won:
+		return
+	var own := player.car
+	# Their own car, left where they changed out of it, has been fetched.
+	if is_instance_valid(own) and player.state.car != own and own.global_position.distance_to(hideout.global_position) > JobDirector.HOME_M:
+		player.bring_car_home()
+	_show_slip(result)
+
+
+func _show_slip(result: Dictionary) -> void:
+	var damage := hideout.garage.damage_of(Garage.START_CARS[0])
+	slip.show_result(job.runner.def.title, result, heat.get_heat(DISTRICT), damage.repair_cost() if damage != null else 0)
+	_on_panel_opened(&"")
+
+
+# The bar that fills as a stopped player is boxed in, or as the safe opens.
+func _show_held() -> void:
+	var held := police.held_share() if police != null and player.state.mode != PlayerState.Mode.DOWN else 0.0
+	if held > 0.15:
+		street_hud.show_bar(held, Color(0.93, 0.3, 0.24))
+		if street_hud.notice() != HELD:
+			street_hud.notify(HELD)
+	else:
+		street_hud.show_bar(job.safe_share if job != null else 0.0)
 
 
 ## Switches the game to a quality preset: the look, the effects made from now on, and how much traffic
@@ -361,6 +509,10 @@ func _hear_the_players_guns() -> void:
 
 # The engine of the car the player is driving runs; the one they have left stops.
 func _on_player_mode_changed(mode: PlayerState.Mode) -> void:
+	if mode == PlayerState.Mode.DOWN and _wake_in < 0.0 and street_hud != null:
+		_wake_in = WAKE_AFTER_S
+		street_hud.notify("The police have you." if _was_caught else "You are down.")
+		_was_caught = false
 	var driven: Car = player.state.car if mode == PlayerState.Mode.DRIVING else null
 	# Whatever car the player takes, its crashes are heard.
 	if is_instance_valid(driven):
