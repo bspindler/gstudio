@@ -3,13 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** `implementer-fix` is appended to the implementer prompt for a fix round after failed checks (candidate.ts). */
-export type PromptRole = 'planner' | 'implementer' | 'implementer-fix' | 'director';
+export type PromptRole = 'planner' | 'implementer' | 'implementer-fix' | 'reviewer' | 'director';
 
 /** The inputs each template takes. Callers must supply every one. */
 export const ROLE_PLACEHOLDERS: Record<PromptRole, readonly string[]> = {
   planner: ['games', 'gameBriefs', 'scores', 'ledger', 'screens', 'controls', 'consoleErrors', 'changelogs', 'notes', 'feedback', 'approvals', 'stagnation', 'lessons', 'held', 'budget'],
   implementer: ['game', 'gameBrief', 'scorers', 'ticket'],
   'implementer-fix': ['round', 'rounds', 'failure'],
+  reviewer: ['game', 'gameBrief', 'change', 'pictures'],
   director: ['results', 'notes', 'stagnation', 'feedback', 'lessons'],
 };
 

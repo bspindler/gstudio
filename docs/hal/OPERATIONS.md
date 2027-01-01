@@ -84,6 +84,21 @@ Hal's scorer code (`scripts/hal/**`, `packages/core/src/hal/**`, `package.json`)
 scores the final tree again on its own. (A "Hal asks" patch is not applied during the build, so these mid-build scores
 use main's judge; the final scores run on game change + patch together.)
 
+### The look review (added 2027-01-01)
+
+Scores can't see, so the last check before Hal keeps a change is a look at it. Hal takes the same pictures of the game
+with and without the change, and a separate Claude (the `reviewer`, on the planner's model, allowed only to read those
+pictures) compares them. It applies to every game.
+
+- **Looks worse**, a fault it can point to: the change is thrown out, and the report says what it saw. A change that waits
+  for you anyway is not thrown out; its card carries the note.
+- **Looks better**, or **no real difference**: kept, with the note on its card.
+- If no picture changed, no Claude call is made. If the review can't run (a usage limit, a reply it can't read), the
+  change is still kept on its tests and scores, and the report warns that no one looked.
+
+It sees still pictures of fixed places, not motion, so animation and feel are still yours to judge. The prompt is
+`scripts/hal/prompts/reviewer.md`.
+
 ### Lanternkeep (added 2026-11-13)
 
 `lanternkeep` is scored by bot plays, not a browser: every night is played by a greedy bot in four styles (spread
@@ -123,8 +138,9 @@ throwaway copy with its own home folder, so your save is never touched, and in t
 - **What must be on the Mac**: the pinned Godot and the downloaded art, in the main checkout. After a fresh clone or a
   change to `assets.lock.json`, run `games/getaway/tools/fetch_assets.sh`, then `games/getaway/tools/import.sh`. Without
   the art Hal still works, but judges the plain stand-ins.
-- A small game window opens for some seconds while Hal takes pictures and frame times: that needs you logged in to the
-  Mac (a locked screen has not been tried).
+- **No window opens** while Hal takes pictures and frame times: the game is drawn in full by the Mac's graphics chip, but
+  off screen, so a run never takes your screen or mouse. It uses a Godot mode that is not documented (`WINDOWLESS` in
+  `scripts/hal/getaway.ts`), so take a picture again after any change to `games/getaway/GODOT_VERSION`.
 
 ### Paused games
 

@@ -1,5 +1,5 @@
-// Getaway in Hal's checks: the native Godot game's tests, score, pictures and key presses, run headless or in a small
-// window by the pinned Godot (games/getaway/tools/godot.sh). check-entry.ts calls these inside Hal's sandbox, so:
+// Getaway in Hal's checks: the native Godot game's tests, score, pictures and key presses, run by the pinned Godot
+// (games/getaway/tools/godot.sh) without opening a window. check-entry.ts calls these inside Hal's sandbox, so:
 //   - nothing is written to the tree being checked. Each check works in a throwaway copy of games/getaway in its own
 //     private temp dir, with a throwaway home folder, so the player's save and settings are never read or written;
 //   - there is no network. Godot and the downloaded art must already be on this Mac: the art and its imported form are
@@ -167,9 +167,23 @@ export function readJudge<T>(text: string, token: string): T {
 /** Script errors the game printed while the judge ran. */
 export const scriptErrors = (text: string): string[] => [...new Set(text.split('\n').filter((l) => /^(?:SCRIPT ERROR|USER ERROR):/.test(l)).map((l) => l.trim().slice(0, 240)))];
 
-async function judge<T>(p: Project, op: string, o: { out?: string; fixed?: boolean; headless?: boolean } = {}): Promise<{ answer: T; errors: string[] }> {
+type JudgeOptions = { out?: string; fixed?: boolean; headless?: boolean };
+/**
+ * Draws with the real renderer but opens no window, so a run never takes the screen, the keyboard or the mouse (the game
+ * holds the pointer on foot). `--headless` would draw nothing. This is the mode the Godot editor shows a running game in,
+ * and macOS only. It crashes without a debugger, so `-d` gives it the built-in one, and `--ignore-error-breaks` keeps that
+ * one from stopping at a script error, which is still printed. Godot does not document `--embedded`: try it again
+ * whenever GODOT_VERSION changes.
+ */
+const WINDOWLESS = ['--embedded', '-d', '--ignore-error-breaks'];
+export const judgeArgs = (op: string, o: JudgeOptions, token: string, platform: NodeJS.Platform = process.platform): string[] => [
+  ...(o.headless ? ['--headless'] : platform === 'darwin' ? WINDOWLESS : []), ...(o.fixed === false ? [] : ['--fixed-fps', '60']),
+  '-s', 'hal_judge.gd', '--', `op=${op}`, `out=${o.out ?? ''}`, `token=${token}`,
+];
+
+async function judge<T>(p: Project, op: string, o: JudgeOptions = {}): Promise<{ answer: T; errors: string[] }> {
   const token = randomBytes(12).toString('hex');
-  const r = await p.godot([...(o.headless ? ['--headless'] : []), ...(o.fixed === false ? [] : ['--fixed-fps', '60']), '-s', 'hal_judge.gd', '--', `op=${op}`, `out=${o.out ?? ''}`, `token=${token}`]);
+  const r = await p.godot(judgeArgs(op, o, token));
   return { answer: readJudge<T>(r.text, token), errors: scriptErrors(r.text) };
 }
 

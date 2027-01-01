@@ -189,6 +189,13 @@ function passScores(c: CandidateResult): { before: number | null; after: number 
   return { before: minOf(Object.values(c.scoresBefore).map((s) => s.fitness)), after: minOf(Object.values(c.scoresAfter).map((s) => s.fitness)) };
 }
 
+/** What the look review saw in the pictures. A `worse` only gets here on a change that waits for Brian. */
+const lookLine = (c: CandidateResult): string => {
+  if (!c.look) return '';
+  const word = { better: 'looks better', same: 'no real difference', worse: 'looks worse' }[c.look.verdict];
+  return `<p class="small look${c.look.verdict === 'worse' ? ' delta warn' : ' muted'}">Hal compared the pictures: ${word}. ${esc(clip(c.look.note, 400))}</p>`;
+};
+
 function scoreLine(c: CandidateResult): string {
   const { before, after } = passScores(c);
   if (before === null || after === null) return '';
@@ -217,6 +224,7 @@ function changeCard(v: ReportView, c: CandidateResult): string {
 ${lead ? `<p class="lead">${esc(clip(lead, 700))}</p>` : ''}
 ${more ? `<details class="how"><summary class="small">How Hal did it</summary><p class="small muted">${esc(clip(more, 1500))}</p></details>` : ''}
 ${c.shots ? `<div class="grid2 shots">${shot('before')}${shot('after')}</div>${c.shotsOf ? `<p class="shots-of small muted">Showing ${esc(clip(c.shotsOf, 80))}, the part this change touched</p>` : ''}` : ''}
+${lookLine(c)}
 ${scoreLine(c)}
 ${c.scoreNotes?.length ? `<p class="small delta warn score-notes">Also moved: ${esc(c.scoreNotes.map((n) => clip(n, 160)).join('; '))}.</p>` : ''}
 ${withState(changeState(c.pass, v.feedback), forms)}
@@ -272,6 +280,7 @@ ${isNativeGame(t.game)
     ? `<p class="small try-native">To try it, on the Mac: <code>./hal.sh play ${esc(c.pass)}</code></p>`
     : `<a class="btn tonal try" href="/preview/${esc(encodeURIComponent(c.pass))}/${esc(encodeURIComponent(t.game))}/index.html" target="_blank" rel="noopener">▶ Try it</a>`}
 ${c.shots ? `<div class="grid2 shots">${shot('before')}${shot('after')}</div>${c.shotsOf ? `<p class="shots-of small muted">Showing ${esc(clip(c.shotsOf, 80))}, the part this change touched</p>` : ''}` : ''}
+${lookLine(c)}
 ${scoreLine(c)}
 ${c.scoreNotes?.length ? `<p class="small delta warn score-notes">Scores to know before you decide: ${esc(c.scoreNotes.map((n) => clip(n, 160)).join('; '))}. Hal kept it anyway: new content is your call.</p>` : ''}
 ${withState(heldState(c.pass, v.feedback), forms)}

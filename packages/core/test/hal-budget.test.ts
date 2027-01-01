@@ -8,7 +8,7 @@ describe('hal budget', () => {
   it('has the spec constants', () => {
     expect(DAILY_CAP_USD).toBe(20);
     expect(CAP_MARGIN_USD).toBe(0.5);
-    expect(SLICES).toEqual({ planner: 1.5, implementer: 3, director: 1 });
+    expect(SLICES).toEqual({ planner: 1.5, implementer: 3, reviewer: 0.5, director: 1 });
   });
   it('apiSpent sums api calls only', () => {
     let d = empty();

@@ -1,4 +1,4 @@
-// Adapter around headless Claude Code (`claude -p --output-format json`) for Hal's three roles.
+// Adapter around headless Claude Code (`claude -p --output-format json`) for Hal's four roles.
 // It controls billing (API key vs subscription), the per-call spend cap, tool permissions and result parsing.
 // It never records spend: the caller does (see @studio/core/hal), using `costUsd`.
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
@@ -8,7 +8,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { childEnv } from './env.js';
 import { SCORE_DIR_ENV } from './score-broker.js';
 
-export type ClaudeRole = 'planner' | 'implementer' | 'director';
+export type ClaudeRole = 'planner' | 'implementer' | 'reviewer' | 'director';
 export type ClaudeCall = {
   role: ClaudeRole;
   prompt: string;
@@ -95,6 +95,7 @@ export function roleTools(role: ClaudeRole): string {
   switch (role) {
     case 'planner': return 'Read,Glob,Grep';
     case 'implementer': return 'Read,Edit,Write,Glob,Grep,Bash';
+    case 'reviewer': return 'Read'; // the pictures in its cwd (look.ts)
     case 'director': return ''; // no tools at all
   }
 }
@@ -112,6 +113,7 @@ export function roleAllowedTools(role: ClaudeRole): string[] {
       // `hal -- git` is read-only history and `hal -- asks check` a dry run of a "Hal asks" patch (git-read.ts); the
       // sandbox keeps the shared .git (outside the worktree) read-only whatever they run.
       return ['Bash(npm test:*)', 'Bash(npm run typecheck)', 'Bash(npm run hal -- score:*)', 'Bash(npm run hal -- git:*)', 'Bash(npm run hal -- asks check:*)'];
+    case 'reviewer': return [];
     case 'director': return [];
   }
 }

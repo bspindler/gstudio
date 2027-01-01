@@ -14,7 +14,7 @@ export const DAILY_CAP_USD = 20;
  * turn, so a call can overshoot its slice a little. The cap itself (what the report shows) stays DAILY_CAP_USD.
  */
 export const CAP_MARGIN_USD = 0.5;
-export const SLICES: Record<string, number> = { planner: 1.5, implementer: 3, director: 1 };
+export const SLICES: Record<string, number> = { planner: 1.5, implementer: 3, reviewer: 0.5, director: 1 };
 
 /** Local calendar date (YYYY-MM-DD) of an injected clock reading. */
 export function dayOf(date: Date): string {

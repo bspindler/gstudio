@@ -18,7 +18,7 @@
 // and verified ("tampered between checks" otherwise); the checks cannot write node_modules, and the tools that run them
 // (vitest, tsc, tsx) are resolved by Hal under <repo>/node_modules, never from the worktree.
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -39,6 +39,7 @@ import {
 } from './git.js';
 import { gameBrief, loadPrompt, parseImplementerOutput, renderPrompt, type ImplementerOutput } from './prompts.js';
 import { runIsolated, sandboxAvailable, sandboxEnv, type IsolatedResult, type SandboxPolicy } from './sandbox.js';
+import { LOOK_TIMEOUT_MS, pairPictures, parseLook, type Look, type PicturePair } from './look.js';
 import type { ScreensResult } from './screens.js';
 import { startScoreBroker } from './score-broker.js';
 
@@ -60,9 +61,9 @@ export const SCORER_PATHS = ['scripts/hal', 'scripts/hal.ts', 'package.json', 'p
 
 /** The run's budget, owned by Task 7 under the run lock. `slice` is dollars this role may spend now (0 = stop). */
 export type CandidateBudget = {
-  slice(role: 'implementer'): number;
+  slice(role: 'implementer' | 'reviewer'): number;
   /** Every Claude call is recorded, a fallback retry included. `usd` null = unknown (booked as the full slice). */
-  record(role: 'implementer', billing: Billing, usd: number | null): void;
+  record(role: 'implementer' | 'reviewer', billing: Billing, usd: number | null): void;
 };
 
 /**
@@ -76,7 +77,8 @@ export type CheckCommands = {
   test: (dir: string, game?: string) => string[][];
   typecheck: (dir: string) => string[][];
   score: (dir: string, scorer: string) => string[];
-  screens: (dir: string, game: string) => string[];
+  /** `outDir`: where the pictures go; omitted, they are dropped with the check's temp dir. */
+  screens: (dir: string, game: string, outDir?: string) => string[];
   controls: (dir: string, game: string) => string[];
   /** `focus`: the 0-based level or sector to show (focus.ts); omitted, gameplay at the start. */
   shoot: (dir: string, game: string, outPath: string, focus?: number) => string[];
@@ -119,7 +121,7 @@ export function defaultCommands(tools: HalTools, scripts: Record<string, string>
     test: (dir, game) => [...script('test'), ...(game !== undefined && isNativeGame(game) ? [[...entry(dir), 'tests', game]] : [])],
     typecheck: () => script('typecheck'),
     score: (dir, scorer) => [...entry(dir), 'score', scorer],
-    screens: (dir, game) => [...entry(dir), 'screens', game],
+    screens: (dir, game, outDir) => [...entry(dir), 'screens', game, ...(outDir ? [outDir] : [])],
     controls: (dir, game) => [...entry(dir), 'controls', game],
     shoot: (dir, game, out, focus) => [...entry(dir), 'shoot', game, out, ...(focus === undefined ? [] : [String(focus)])],
     fingerprint: (dir, game) => [...entry(dir), 'fingerprint', game],
@@ -137,6 +139,8 @@ export type CandidateCtx = {
   /** Minutes east of UTC for nightOf; default -now().getTimezoneOffset(). */
   tzOffsetMinutes?: number;
   model: string;
+  /** The look reviewer's model; default `model`. Hal gives it the planner's, a better eye than the builder's. */
+  reviewerModel?: string;
   billing: Billing;
   /** Default IMPLEMENTER_TIMEOUT_MS (20 min). */
   implementerTimeoutMs?: number;
@@ -188,6 +192,8 @@ export type CandidateResult = {
   shots?: { before: string; after: string };
   /** What the shots show when it is not gameplay at the start: the level or sector the change touched (focus.ts). */
   shotsOf?: string;
+  /** What the look review saw (look.ts). Absent: no picture changed, or it could not run (see `warnings`). */
+  look?: Look;
   /** The game's version after this pass (set once the release step ran). */
   version?: string;
   /** The changelog bullet the implementer wrote. */
@@ -283,6 +289,7 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     res.reasons = reasons.map(redact);
     if (res.changelog !== undefined) res.changelog = redact(res.changelog);
     if (res.summary !== undefined) res.summary = redact(res.summary);
+    if (res.look) res.look = { ...res.look, note: redact(res.look.note) };
     if (res.asks) res.asks = { ...res.asks, why: redact(res.asks.why), diff: redact(res.asks.diff) };
     return res;
   };
@@ -403,8 +410,8 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
         return parseResult(r.stdout, nonce);
       } finally { await rm(snapDir, { recursive: true, force: true }); }
     };
-    const book = (billing: Billing, usd: number | null, slice: number) => {
-      ctx.budget.record('implementer', billing, usd);
+    const book = (billing: Billing, usd: number | null, slice: number, role: 'implementer' | 'reviewer' = 'implementer') => {
+      ctx.budget.record(role, billing, usd);
       res.costUsd = Math.round((res.costUsd + (usd ?? (billing === 'api' ? slice : 0))) * 1e6) / 1e6;
     };
     // The worktree's .git is a gitdir pointer: an implementer that rewrote it would aim Hal's next git call in this
@@ -583,10 +590,10 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     }
 
     // 6. Scores and gate, then screens and controls, isolated, each guarded, each result nonce-checked.
-    const check = async <T>(label: string, argv: string[]): Promise<T> => {
+    const check = async <T>(label: string, argv: string[], alsoWritable: string[] = []): Promise<T> => {
       await guard(t2);
       const nonce = newNonce();
-      const r = await inTree(wt.dir, argv, [wt.dir], nonce);
+      const r = await inTree(wt.dir, argv, [wt.dir, ...alsoWritable], nonce);
       if (r.code !== 0) throw new Error(`${r.timedOut ? 'timed out' : r.error ?? `exit ${r.code}`}: ${tail(r.stderr || r.stdout)}`);
       try { return parseResult<T>(r.stdout, nonce); } catch (e) { throw new Error(`${label}: ${msg(e)}`); }
     };
@@ -610,8 +617,12 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
       for (const n of g.notes ?? []) (res.scoreNotes ??= []).push(`${s}: ${n}`); // soft measures (tension): noted, not discarded
     }
     if (reasons.length) discard(...reasons);
+    // The look review's pictures: the reviewer's cwd, outside the worktree.
+    const lookDir = join(privDir, 'look'), lookBefore = join(lookDir, 'before'), lookAfter = join(lookDir, 'after');
+    await rm(lookDir, { recursive: true, force: true });
+    for (const d of [lookBefore, lookAfter]) await mkdir(d, { recursive: true });
     let sc: ScreensResult;
-    try { sc = await check<ScreensResult>('screens', (await cmd('screens'))(wt.dir, game)); } catch (e) { if (e instanceof Discard) throw e; return discard(`screens ${game} failed: ${msg(e)}`); }
+    try { sc = await check<ScreensResult>('screens', (await cmd('screens'))(wt.dir, game, lookAfter), [lookAfter]); } catch (e) { if (e instanceof Discard) throw e; return discard(`screens ${game} failed: ${msg(e)}`); }
     if (!sc.reached) reasons.push(`screens ${game}: did not reach gameplay`);
     reasons.push(...(sc.errors ?? []).map((e) => `screens ${game}: ${e}`), ...(sc.blockedRequests ?? []).map((u) => `screens ${game}: blocked request ${u}`));
     if (reasons.length) discard(...reasons);
@@ -660,6 +671,51 @@ export async function runCandidate(ticket: Ticket, ctx: CandidateCtx): Promise<C
     const t3 = await addFileToTree(wt.dir, afterTree, shots.before, beforeTmp, tree);
     if ((await changedPaths(wt.dir, t2, t3, tree)).join('\n') !== [shots.after, shots.before].sort().join('\n')) discard('history images did not land as the only new paths');
     for (const [label, p] of [['before', shots.before], ['after', shots.after]] as const) checkJpeg(await blobBytes(wt.dir, t3, p).catch(() => null), label);
+
+    // 7b. The look review (look.ts): last, because it costs a Claude call. `worse` discards, except a change that waits
+    // for Brian anyway: he gets the note on its card. A review that cannot run never blocks a change that passed
+    // everything else; the report says it was not looked at.
+    const look = await reviewLook();
+    if (look) res.look = look;
+    if (look?.verdict === 'worse' && !ctx.hold && !res.asks) discard(`looks worse: ${look.note}`);
+
+    /** Main's and the change's pictures compared by a Claude that only reads. Undefined: nothing to see, or no review. */
+    async function reviewLook(): Promise<Look | undefined> {
+      const unseen = (why: string) => { (res.warnings ??= []).push(`no one looked at this change's pictures: ${redact(why)}`); return undefined; };
+      let pairs: PicturePair[];
+      try {
+        if (pairPictures(lookBefore, lookAfter).length) {
+          // Main's own pictures, now that there is something to compare. Without them the history pair still shows something.
+          const nonce = newNonce();
+          const r = await inTree(ctx.mainDir, (await cmd('screens'))(ctx.mainDir, game, lookBefore), [lookBefore], nonce);
+          if (r.code !== 0) { await rm(lookAfter, { recursive: true, force: true }); await mkdir(lookAfter); } else parseResult(r.stdout, nonce);
+        }
+        // The pair Brian sees on the report, from the bytes that will be committed. It may show a level no screen does. Named to come first.
+        await copyFile(beforeTmp, join(lookBefore, '0-report.jpg'));
+        await writeFile(join(lookAfter, '0-report.jpg'), await blobBytes(wt.dir, t3, shots.after));
+        pairs = pairPictures(lookBefore, lookAfter);
+      } catch (e) { return unseen(msg(e)); }
+      if (!pairs.length) return undefined;
+      const usd = ctx.budget.slice('reviewer');
+      if (!(usd > 0)) return unseen('no budget left');
+      const change = { kind: ticket.kind, title: ticket.title, why: ticket.why, changelog: parsed.changelog, summary: parsed.summary, ...(res.shotsOf ? { reportShows: res.shotsOf } : {}) };
+      const call: ClaudeCall = {
+        role: 'reviewer', cwd: lookDir, billing: ctx.billing, maxBudgetUsd: usd, model: ctx.reviewerModel ?? ctx.model,
+        prompt: redact(renderPrompt(loadPrompt('reviewer'), {
+          game, gameBrief: gameBrief(game), change: JSON.stringify(change, null, 2),
+          pictures: pairs.map((p) => `- ${p.name}: ${p.before ? `before \`${p.before}\`` : 'new, no before'}, after \`${p.after}\``).join('\n'),
+        })),
+        allowedTools: roleAllowedTools('reviewer'), disallowedTools: [], timeoutMs: LOOK_TIMEOUT_MS, denyReadPaths: denyRead,
+        ...(ctx.appendSystemPromptFile ? { appendSystemPromptFile: ctx.appendSystemPromptFile } : {}),
+      };
+      let out: Awaited<ReturnType<CandidateCtx['claude']>>;
+      try { out = await ctx.claude(call, usd); } catch (e) { book(call.billing, null, usd, 'reviewer'); return unseen(msg(e)); }
+      book(call.billing, out.first.costUsd, usd, 'reviewer');
+      if (out.retry) book('api', out.retry.costUsd, usd, 'reviewer');
+      const final = out.retry ?? out.first;
+      if (!final.ok) return unseen(final.timedOut ? 'the reviewer timed out' : `the reviewer failed (${failureText(final)})`);
+      return parseLook(final.text) ?? unseen('the reviewer\'s reply did not match its contract');
+    }
 
     // 8. Commit exactly T3 on the base, then squash onto refs/hal/main.
     const primary = scorers.find(hasTarget) ?? scorers[0]!;

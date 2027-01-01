@@ -241,7 +241,7 @@ describe('runClaude', () => {
       expect(arg(args, '--append-system-prompt-file')).toBe('/repo/CLAUDE.md');
       expect(args.join(' ')).not.toContain(KEY);
     });
-    for (const role of ['planner', 'implementer', 'director'] as const) {
+    for (const role of ['planner', 'implementer', 'reviewer', 'director'] as const) {
       for (const billing of ['api', 'subscription'] as const) {
         it(`R24: ${role} + ${billing} gets --append-system-prompt-file <repo>/CLAUDE.md, once`, async () => {
           const f = ok();
@@ -273,7 +273,7 @@ describe('runClaude', () => {
     });
     it('every role is denied Edit/Write/NotebookEdit through any node_modules path (the trust root)', async () => {
       for (const t of ['Edit', 'Write', 'NotebookEdit']) for (const p of ['./node_modules/**', '**/node_modules/**', 'node_modules/**']) expect(NODE_MODULES_WRITE_DENY).toContain(`${t}(${p})`);
-      for (const role of ['planner', 'implementer', 'director'] as const) {
+      for (const role of ['planner', 'implementer', 'reviewer', 'director'] as const) {
         const f = ok();
         await runClaude({ ...base, role, billing: 'api', allowedTools: roleAllowedTools(role), denyReadPaths: ['/main/.hal.env'] }, deps(f.spawn));
         const denied = arg(f.calls[0]!.args, '--disallowedTools')!.split(',');
@@ -281,13 +281,13 @@ describe('runClaude', () => {
         expect(denied.filter((d) => /^(?:Read|Grep|Glob)\(.*node_modules/.test(d)), role).toEqual([]); // reading stays allowed
       }
     });
-    for (const role of ['planner', 'implementer', 'director'] as const) {
+    for (const role of ['planner', 'implementer', 'reviewer', 'director'] as const) {
       for (const billing of ['api', 'subscription'] as const) {
         it(`argv for ${role} + ${billing}`, async () => {
           const f = ok();
           await runClaude({ ...base, role, billing, allowedTools: roleAllowedTools(role) }, deps(f.spawn));
           const { args } = f.calls[0]!;
-          expect(arg(args, '--tools')).toBe({ planner: 'Read,Glob,Grep', implementer: 'Read,Edit,Write,Glob,Grep,Bash', director: '' }[role]);
+          expect(arg(args, '--tools')).toBe({ planner: 'Read,Glob,Grep', implementer: 'Read,Edit,Write,Glob,Grep,Bash', reviewer: 'Read', director: '' }[role]);
           expect(roleTools(role)).toBe(arg(args, '--tools'));
           if (role === 'implementer') expect(arg(args, '--permission-mode')).toBe('acceptEdits');
           else expect(args).not.toContain('--permission-mode');
@@ -299,7 +299,7 @@ describe('runClaude', () => {
         });
       }
     }
-    for (const role of ['planner', 'implementer', 'director'] as const) {
+    for (const role of ['planner', 'implementer', 'reviewer', 'director'] as const) {
       for (const billing of ['api', 'subscription'] as const) {
         it(`sandbox settings only for the implementer (${role} + ${billing}); HAL_TOKEN never reaches the child`, async () => {
           const f = ok();
@@ -335,7 +335,7 @@ describe('runClaude', () => {
     it('the score broker dir is writable in the implementer sandbox and named in $HAL_SCORE_DIR (implementer only)', async () => {
       const s = implementerSandboxSettings({ cwd: '/wt', denyReadPaths: ['/main/.hal.env'], tmpDir: '/priv/t', scoreDir: '/priv/hal-ask-x' }) as { sandbox: { filesystem: { allowWrite: string[] } } };
       expect(s.sandbox.filesystem.allowWrite).toEqual(['/wt', '/priv/t', '/priv/hal-ask-x']);
-      for (const role of ['planner', 'implementer', 'director'] as const) {
+      for (const role of ['planner', 'implementer', 'reviewer', 'director'] as const) {
         const f = ok();
         await runClaude({ ...base, role, allowedTools: roleAllowedTools(role), denyReadPaths: ['/main/.hal.env'], scoreDir: '/priv/hal-ask-x' }, deps(f.spawn, { env: { ...baseEnv, HAL_SCORE_DIR: '/stale' } }));
         expect(f.calls[0]!.opts.env.HAL_SCORE_DIR).toBe(role === 'implementer' ? '/priv/hal-ask-x' : undefined);
@@ -376,6 +376,7 @@ describe('runClaude', () => {
 
   describe('role tools (ruling R2)', () => {
     it('planner pre-approves nothing (a bare Read would approve paths outside the repo)', () => expect(roleAllowedTools('planner')).toEqual([]));
+    it('the reviewer may only read', () => { expect(roleTools('reviewer')).toBe('Read'); expect(roleAllowedTools('reviewer')).toEqual([]); });
     it('director has none', () => expect(roleAllowedTools('director')).toEqual([]));
     it('implementer has npm test, no vitest/npx', () => {
       const t = roleAllowedTools('implementer');
@@ -418,7 +419,7 @@ describe('runClaude', () => {
 describe('buildArgs per role: absolute deny rules and --add-dir (fix round 1)', () => {
   const deny = ['/repo/.hal.env'];
   const rules = ['Read', 'Grep', 'Edit', 'Write'].flatMap((t) => [`${t}(//repo/.hal.env)`, `${t}(//repo/.hal.env/**)`]); // /** covers a denied folder
-  for (const role of ['planner', 'implementer', 'director'] as const) {
+  for (const role of ['planner', 'implementer', 'reviewer', 'director'] as const) {
     it(`${role}: denyReadPaths become // absolute rules in --disallowedTools`, () => {
       const a = buildArgs({ ...base, role, allowedTools: roleAllowedTools(role), denyReadPaths: deny });
       const d = arg(a, '--disallowedTools')!.split(',');
@@ -449,7 +450,7 @@ describe('buildArgs per role: absolute deny rules and --add-dir (fix round 1)', 
 describe('.git is never editable (fix round 2)', () => {
   it('ALWAYS_DISALLOWED denies Edit/Write/NotebookEdit on .git at the cwd, any depth, and under it; every role gets it', () => {
     for (const t of ['Edit', 'Write', 'NotebookEdit']) for (const p of ['.git', './.git', '**/.git', '**/.git/**']) expect(ALWAYS_DISALLOWED).toContain(`${t}(${p})`);
-    for (const role of ['planner', 'implementer', 'director'] as const) {
+    for (const role of ['planner', 'implementer', 'reviewer', 'director'] as const) {
       const d = arg(buildArgs({ ...base, role, allowedTools: roleAllowedTools(role) }), '--disallowedTools')!.split(',');
       expect(d).toContain('Write(**/.git/**)');
       expect(d).toContain('Edit(.git)');

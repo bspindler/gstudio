@@ -178,6 +178,70 @@ describe('runCandidate (temp git repo)', () => {
     worktreesGone();
   });
 
+  describe('look review', () => {
+    const LOOK = (verdict: string, note = 'The car is black in 1-street.png.') => J({ verdict, note });
+    /** Every picture differs: main's before shot is the first `shoot`, and each screens run writes its own bytes. */
+    function looking(reply: ClaudeResult | (() => never), over: Parameters<typeof ctx>[0] = {}) {
+      let n = 0;
+      const dirs: string[] = [];
+      const pic = (out: string) => writeJpeg(out, Buffer.concat([fakeJpeg(390, 844), Buffer.from([n++])]));
+      const c = ctx({
+        cmds: {
+          shoot: (_d, _g, out) => result({ ok: true }, pic(out)),
+          screens: (d, game, out) => { dirs.push(d); return result({ game, shots: [], errors: [], reached: true, notes: [], blockedRequests: [] }, pic(join(out!, game, '1-street.png'))); },
+        },
+        ...over,
+      });
+      const build = c.claude;
+      c.claude = async (call, usd) => {
+        if (call.role !== 'reviewer') return build(call, usd);
+        calls.push(call);
+        for (const f of ['before/0-report.jpg', 'after/0-report.jpg', 'before/hyperline/1-street.png', 'after/hyperline/1-street.png']) expect(existsSync(join(call.cwd, f)), f).toBe(true);
+        return { first: typeof reply === 'function' ? reply() : reply };
+      };
+      return { c, dirs };
+    }
+
+    it('shows a reviewer main and the change side by side, and keeps one that looks fine with its note', async () => {
+      const { c, dirs } = looking(ok(LOOK('better', 'The sky reads clearer.'), 0.05), { reviewerModel: 'eye' });
+      const r = await runCandidate(ticket(), c);
+      expect(r).toMatchObject({ verdict: 'merged', reasons: [], look: { verdict: 'better', note: 'The sky reads clearer.' }, costUsd: 0.47 });
+      expect(dirs).toEqual([join(repo, '.data/hal/wt/HAL-1'), mainDir]);
+      const call = calls.find((x) => x.role === 'reviewer')!;
+      expect(call).toMatchObject({ model: 'eye', cwd: join(repo, '.data/hal/tmp/HAL-1/look'), allowedTools: [], denyReadPaths: secretReadPaths(repo) });
+      expect(call.prompt).toContain('hyperline/1-street.png');
+      expect(call.prompt).toContain('Smoother jumps');
+      expect(call.prompt).not.toMatch(/\{\{\w+\}\}/);
+      expect(c.budget.record).toHaveBeenCalledWith('reviewer', 'api', 0.05);
+      expect(existsSync(call.cwd)).toBe(false);
+    });
+    it('throws out a change that looks worse, saying what was seen', async () => {
+      const old = halHead();
+      const r = await runCandidate(ticket(), looking(ok(LOOK('worse'))).c);
+      expectDiscarded(r, old, /^looks worse: The car is black in 1-street\.png\.$/);
+      expect(isHalFault(r.reasons)).toBe(false);
+    });
+    it('only notes it on a change that waits for Brian', async () => {
+      const r = await runCandidate(ticket({ kind: 'feature' }), looking(ok(LOOK('worse')), { hold: true }).c);
+      expect(r).toMatchObject({ verdict: 'held', look: { verdict: 'worse' } });
+    });
+    it('never blocks a good change when the review cannot run, and says so', async () => {
+      const r = await runCandidate(ticket(), looking(ok('I like it')).c);
+      expect(r).toMatchObject({ verdict: 'merged', warnings: [expect.stringMatching(/no one looked.*did not match/)] });
+      expect(r.look).toBeUndefined();
+      await ensureMainWorktree(repo);
+      const t = looking(() => { throw new Error('spawn died'); }, { pass: 'HAL-2' });
+      const r2 = await runCandidate(ticket({ id: 't2' }), { ...t.c, claude: async (call, usd) => { if (call.role !== 'reviewer') put(call.cwd, 'games/hyperline/game.js', 'export const speed = 1.3;\n'); return call.role === 'reviewer' ? t.c.claude(call, usd) : { first: ok(OUT) }; } });
+      expect(r2).toMatchObject({ verdict: 'merged', warnings: [expect.stringMatching(/spawn died/)] });
+      expect(t.c.budget.record).toHaveBeenCalledWith('reviewer', 'api', null);
+    });
+    it('costs nothing when no picture changed', async () => {
+      const r = await runCandidate(ticket(), ctx());
+      expect(r.verdict).toBe('merged');
+      expect(calls.map((x) => x.role)).toEqual(['implementer']);
+    });
+  });
+
   it('a second change the same night gets its own version (baseline re-scored at the new head)', async () => {
     expect((await runCandidate(ticket(), ctx())).verdict).toBe('merged');
     await ensureMainWorktree(repo);

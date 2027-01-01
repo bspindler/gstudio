@@ -2,7 +2,7 @@
 // themselves run the real game: `npm run hal -- score --game getaway`.
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkoutOf, isBusyWarning, pool, readEscapes, readGut, readJudge, scriptErrors, testScripts } from './getaway.js';
+import { checkoutOf, isBusyWarning, judgeArgs, pool, readEscapes, readGut, readJudge, scriptErrors, testScripts } from './getaway.js';
 import { gamesDir } from '../local-env.js';
 
 const PASS = '* test_a\n* test_b\n\nTotals\n------\nScripts               1\nTests                 2\nPassing Tests         2\n';
@@ -32,6 +32,15 @@ describe('getaway checks', () => {
     expect(readJudge('x\nGETAWAY-JUDGE abc {"ok":true}\n', 'abc')).toEqual({ ok: true });
     expect(() => readJudge('GETAWAY-JUDGE zzz {"ok":true}\n', 'abc')).toThrow(/0 answers/);
     expect(scriptErrors('SCRIPT ERROR: a\nERROR: engine leak\nSCRIPT ERROR: a\n')).toEqual(['SCRIPT ERROR: a']);
+  });
+  it('draws pictures with the real renderer but no window on a Mac, so a run never takes the screen or the mouse', () => {
+    const mac = judgeArgs('screens', { out: '/o' }, 'abc', 'darwin');
+    expect(mac.slice(0, 3)).toEqual(['--embedded', '-d', '--ignore-error-breaks']);
+    expect(mac).not.toContain('--headless'); // headless draws nothing
+    expect(mac.slice(3)).toEqual(['--fixed-fps', '60', '-s', 'hal_judge.gd', '--', 'op=screens', 'out=/o', 'token=abc']);
+    expect(judgeArgs('frames', { fixed: false }, 'abc', 'darwin')).not.toContain('--fixed-fps');
+    expect(judgeArgs('controls', { headless: true }, 'abc', 'darwin').slice(0, 2)).toEqual(['--headless', '--fixed-fps']);
+    expect(judgeArgs('screens', {}, 'abc', 'linux')).not.toContain('--embedded'); // macOS only
   });
   it('finds the checkout that holds a Hal tree, and every test script, slow ones first', () => {
     expect(checkoutOf('/r/games/.data/hal/wt/HAL-1')).toBe('/r/games');

@@ -807,8 +807,8 @@ async function execute(o: RunOptions, d: RunDeps, c: Common, lock: HeldLock, run
           const pass = nextPassId(ledger, gitPass);
           setPhase(`build ${pass} (${i + 1}/${ordered.length})`);
           const ctx: CandidateCtx = {
-            repo, pass, run: runId, now: d.now, tzOffsetMinutes: tz, model: d.implementerModel ?? d.model, billing: st.billing, secrets: [...d.secrets],
-            budget: { slice: () => budget.slice('implementer'), record: (_r, b, u) => budget.record('implementer', b, u) },
+            repo, pass, run: runId, now: d.now, tzOffsetMinutes: tz, model: d.implementerModel ?? d.model, reviewerModel: d.model, billing: st.billing, secrets: [...d.secrets],
+            budget,
             claude, mainDir, baseline, ...(d.git ? { git: d.git } : {}), ...(t.kind === 'feature' && !preApproved ? { hold: true } : {}),
             ...(d.appendSystemPromptFile ? { appendSystemPromptFile: d.appendSystemPromptFile } : {}), ...(d.candidateCtx ?? {}),
           };
@@ -1126,7 +1126,7 @@ function stagnationText(games: string[], l: Ledger | null): string {
   return games.map((g) => `- ${g}: ${l && stagnated(l, g) ? `STAGNATED (${l.streak[g]} attempts in a row kept nothing)` : 'not stagnated'}`).join('\n');
 }
 const brief = (r: CandidateResult) => ({
-  pass: r.pass, game: r.ticket.game, kind: r.ticket.kind, title: r.ticket.title, why: r.ticket.why, verdict: r.verdict, reasons: r.reasons,
+  pass: r.pass, game: r.ticket.game, kind: r.ticket.kind, title: r.ticket.title, why: r.ticket.why, verdict: r.verdict, reasons: r.reasons, ...(r.look ? { look: r.look } : {}),
   version: r.version, changelog: r.changelog, summary: r.summary, ...(r.asks ? { asks: { why: r.asks.why, files: r.asks.paths } } : {}),
   fitness: Object.fromEntries(Object.keys({ ...r.scoresBefore, ...r.scoresAfter }).map((s) => [s, { before: r.scoresBefore[s]?.fitness ?? null, after: r.scoresAfter[s]?.fitness ?? null }])),
 });

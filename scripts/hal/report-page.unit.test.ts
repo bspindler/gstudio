@@ -504,6 +504,13 @@ describe('renderReport', () => {
     expect(html).toMatch(/>3 need you</);
   });
 
+  it('says what Hal saw in the pictures, on a kept change and on one that waits', () => {
+    const kept = change('HAL-140', ticket('T1', 'gearhold', 'polish', 'Warmer lamps'), 'merged', { version: '0.3.0', look: { verdict: 'better', note: 'The <hall> reads clearer.' } });
+    const held = change('HAL-141', ticket('T2', 'gearhold', 'feature', 'A checkpoint'), 'held', { version: '0.3.1', look: { verdict: 'worse', note: 'The sign covers the timer.' } });
+    expect(renderReport(view({ report: { ...view().report!, changes: [kept] } }))).toContain('Hal compared the pictures: looks better. The &lt;hall&gt; reads clearer.');
+    expect(section(renderReport(view({ waiting: [{ run: RUN, change: held }] })), 'Needs you')).toMatch(/class="small look delta warn">Hal compared the pictures: looks worse\. The sign covers the timer\./);
+  });
+
   it('"Hal asks to change its judge": the why, the full protected diff (escaped, monospace), the game change and the checks; Ship and Drop as a feature', () => {
     const diff = 'diff --git a/packages/core/test/hal-block-barn-score.test.ts b/packages/core/test/hal-block-barn-score.test.ts\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-expect(zones).toEqual(["cow"]);\n+expect(zones).toEqual(["cow", "<vane>"]);\n';
     const asks = change('HAL-131', ticket('T1', 'block-barn', 'feature', 'A weathervane on the barn'), 'held', {
