@@ -10,4 +10,4 @@ export function placeOf(home: number, managed: boolean): number;
 export function grime(weeksToVisit: number | null): number;
 export function route(from: Point, to: Point): Point[];
 export function lengthOf(points: Point[]): number;
-export function rounds(places: Place[], trucks: number): Array<Array<{ place: Place; job: number }>>;
+export function rounds(places: Place[], trucks: number, planned?: boolean): Array<Array<{ place: Place; job: number }>>;

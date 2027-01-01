@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RULES, blocked, customers, forecast, fresh, hasWon, invest, owed, runWeek, type State } from '../../../games/krakentycoon/sim.js';
+import { CHANNELS, HANGERS, MANAGERS, RULES, blocked, customers, forecast, fresh, hasWon, invest, owed, runWeek, yours, type State } from '../../../games/krakentycoon/sim.js';
 import { PLACES, LINES, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from '../../../games/krakentycoon/town.js';
 
 const always = () => 0;
@@ -13,7 +13,7 @@ describe('kraken tycoon: a week', () => {
     expect(week.won).toBe(f.sources.reduce((n, x) => n + x.leads, 0) - week.lost);
     expect(week.jobs.length).toBeLessThanOrEqual(f.slots);
     expect(s.due.every((d) => d.week === 1 + RULES.returnWeeks)).toBe(true);
-    expect(s.cash).toBe(3500 + week.profit);
+    expect(s.cash).toBe(3500 + week.profit + week.taxed);
   });
 
   it('loses a customer who does not come back, and says which house', () => {
@@ -30,7 +30,7 @@ describe('kraken tycoon: a week', () => {
   it('keeps a returning customer in the same house and never gives one house to two', () => {
     const s = fresh(1);
     for (let i = 0; i < 9; i++) runWeek(s, always);
-    const homes = s.due.map((d) => d.home);
+    const homes = s.due.map((d) => placeOf(d.home, d.from === MANAGERS));
     expect(new Set(homes).size).toBe(homes.length);
   });
 
@@ -42,7 +42,7 @@ describe('kraken tycoon: a week', () => {
       expect(week.credit).toBeGreaterThan(0);
       expect(s.owed).toEqual([{ week: 1 + weeks, amount: week.credit }]);
       expect(owed(s)).toBe(week.credit);
-      expect(week.change).toBe(week.profit - week.credit);
+      expect(week.change).toBe(week.profit + week.taxed - week.credit);
     }
   });
 
@@ -53,7 +53,7 @@ describe('kraken tycoon: a week', () => {
     const random = () => ((n = (n * 16807) % 2147483647) / 2147483647);
     invest(s, 'crew');
     while (!s.over) runWeek(s, random);
-    expect(s.cash).toBe(8500 + s.log.reduce((a, w) => a + w.profit, 0) - s.invested - owed(s));
+    expect(s.cash).toBe(8500 + s.log.reduce((a, w) => a + w.profit, 0) - s.invested - owed(s) + s.tax);
   });
 
   it('ends at the deadline or when the money runs out', () => {
@@ -70,6 +70,106 @@ describe('kraken tycoon: a week', () => {
     expect(invest(s, 'crew')).toBe(true);
     expect(s).toMatchObject({ cash: 0, trucks: 2, invested: 3500 });
     expect(invest(s, 'crew')).toBe(false);
+  });
+});
+
+describe('kraken tycoon: the books', () => {
+  const season = (s: State, each: (week: ReturnType<typeof runWeek>) => void, seed = 5) => {
+    const random = dice(seed);
+    while (!s.over) each(runWeek(s, random));
+  };
+
+  it('puts crew pay, soap and fuel in the cost of the work, and adds up top to bottom', () => {
+    season(Object.assign(fresh(2), { price: 340, qa: true, routes: true }), (w) => {
+      expect(w.cogs).toBe(w.pay + w.soap + w.fuel);
+      expect(w.pay).toBeGreaterThanOrEqual(600);
+      expect(w.gross).toBe(w.sales - w.cogs);
+      expect(w.overhead).toBe(w.ads + w.services + w.insurance + w.office + w.repair);
+      expect(w.profit).toBe(w.gross - w.overhead);
+    });
+  });
+
+  it('pays the crew on a week with no work', () => {
+    const s = Object.assign(fresh(1), { ads: [0, 0, 0] });
+    expect(runWeek(s, never)).toMatchObject({ sales: 0, pay: 430, soap: 0, fuel: 0, gross: -430 });
+  });
+
+  it('holds sales tax for the state, pays it every four weeks, and never counts it as yours', () => {
+    const s = fresh(1);
+    let held = 0;
+    season(s, (w) => {
+      held += w.taxed;
+      expect(w.taxPaid).toBe(w.week % 4 === 0 ? held : 0);
+      held -= w.taxPaid;
+      expect(s.tax).toBe(held);
+      expect(yours(s)).toBe(s.cash - held);
+    });
+    expect(hasWon(Object.assign(fresh(1), { cash: 15100, tax: 200 }))).toBe(false);
+  });
+
+  it('explains all of the change in profit from one week to the next', () => {
+    let last: number | null = null;
+    const s = fresh(2);
+    season(s, (w) => {
+      if (last === null) expect(w.why).toBe(null);
+      else expect(w.why!.reduce((a, part) => a + part.amount, 0)).toBeCloseTo(w.profit - last, 6);
+      last = w.profit;
+      s.price = w.week % 2 ? 340 : 225;
+      s.ads = [w.week % 3, 1, 1];
+      s.care = w.week % 4 > 1;
+      s.routes = w.week % 5 > 2;
+    });
+  });
+
+  it('names the thing that changed, and calls nothing else a cause', () => {
+    const s = fresh(1);
+    s.ads = [0, 0, 0];
+    runWeek(s, never);
+    s.ads = [2, 0, 0];
+    const why = runWeek(s, never).why!;
+    expect(why.filter((part) => Math.abs(part.amount) > 1).map((part) => part.id).sort()).toEqual(['ads', 'luck']);
+  });
+
+  it('makes a planned round shorter, worth paying for on a busy week and not on a quiet one', () => {
+    const miles = (routes: boolean) => {
+      let sum = 0;
+      for (let i = 0; i < 20; i++) season(Object.assign(fresh(1), { routes, ads: [1, 1, 1] }), (w) => { sum += w.miles / w.jobs.length; }, i);
+      return sum;
+    };
+    expect(miles(true)).toBeLessThan(miles(false) * 0.75);
+    const gain = (ads: number[]) => {
+      const s = Object.assign(fresh(1), { ads });
+      return forecast(Object.assign(s, { routes: true })).profit - forecast(Object.assign(s, { routes: false })).profit;
+    };
+    expect(gain([3, 2, 1])).toBeGreaterThan(0);
+    expect(gain([0, 1, 0])).toBeLessThan(0);
+  });
+
+  it('forecasts the fuel a week really takes', () => {
+    for (const routes of [false, true]) {
+      let likely = 0;
+      let real = 0;
+      for (let i = 0; i < 20; i++) {
+        const s = Object.assign(fresh(2), { routes });
+        const random = dice(i);
+        while (!s.over) {
+          likely += forecast(s).fuel;
+          real += runWeek(s, random).fuel;
+        }
+      }
+      expect(Math.abs(likely / real - 1), `planned ${routes}`).toBeLessThan(0.15);
+    }
+  });
+
+  it('sends door hangers to the streets you already work', () => {
+    const near = (from: number) => {
+      const s = Object.assign(fresh(1), { ads: [0, 0, 0] });
+      s.ads[from] = 2;
+      const homes = runWeek(s, always).jobs.filter((job) => job.from === from).map((job) => PLACES[placeOf(job.home, false)]!.door);
+      return homes.reduce((a, door) => a + lengthOf(route(YARD.door, door)), 0) / homes.length;
+    };
+    expect(CHANNELS[HANGERS]!.id).toBe('hangers');
+    expect(near(HANGERS)).toBeLessThan(near(0));
   });
 });
 
@@ -129,16 +229,16 @@ function careful(o: { prices?: State['price'][]; care?: boolean[]; early?: boole
     const weeksLeft = (two ? 26 : 16) - s.week;
     let best = -Infinity;
     let pick: Partial<State> = {};
-    for (const price of o.prices ?? [225, 275, 340]) for (const care of o.care ?? [false, true]) for (const qa of [false, true])
+    for (const price of o.prices ?? [225, 275, 340]) for (const care of o.care ?? [false, true]) for (const qa of [false, true]) for (const routes of [false, true])
       for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) for (const c of [0, 1, 2]) {
-        const plan = { price, care, qa, collect: two && (s.owed.length > 0 || c > 0), ads: [a, b, c] };
+        const plan = { price, care, qa, routes, collect: two && (s.owed.length > 0 || c > 0), ads: [a, b, c] };
         Object.assign(s, plan);
         const f = forecast(s);
-        let value = f.profit - Math.max(0, f.back + f.won - f.slots) * 60 - Math.max(0, 400 - f.cash) * 3;
+        let value = f.profit - Math.max(0, f.back + f.won - f.slots) * 60 - Math.max(0, 400 + s.tax - f.cash) * 3;
         for (const x of f.sources) {
           let later = 0;
           for (let i = 1; i <= Math.floor(weeksLeft / 3); i++) later += x.renew ** i;
-          value += (x.back + x.won) * Math.min(1, f.slots / (f.back + f.won || 1)) * later * (x.price - x.direct) * 0.75;
+          value += (x.back + x.won) * Math.min(1, f.slots / (f.back + f.won || 1)) * later * (x.price - x.pay - x.soap - 20) * 0.75;
         }
         if (qa && s.stars < 4.7) value += 150;
         if (!qa && price === 340 && s.stars < 4.6) value -= 200;
@@ -147,11 +247,12 @@ function careful(o: { prices?: State['price'][]; care?: boolean[]; early?: boole
     Object.assign(s, pick);
     if (!o.early && s.week <= 3) s.care = false; // nobody is due back yet
     const f = forecast(s);
+    const mine = s.cash - s.tax; // the state's money is not for trucks
     const busy = f.back + f.won > f.slots * (two ? 1.05 : 0.9);
     const needed = two && s.trucks < 2 && weeksLeft < 6;
-    if ((needed || (busy && weeksLeft >= 7)) && s.trucks < (two && s.cash > 12000 ? 3 : 2) && s.cash >= 3500 + (two ? 3500 : 600)) invest(s, 'crew');
-    if (two && weeksLeft > 10 && s.cash > 5300) invest(s, 'auto');
-    if (two && weeksLeft > 10 && s.cash > 4700 && s.trucks > 1) invest(s, 'training');
+    if ((needed || (busy && weeksLeft >= 7)) && s.trucks < (two && mine > 12000 ? 3 : 2) && mine >= 3500 + (two ? 3500 : 600)) invest(s, 'crew');
+    if (two && weeksLeft > 10 && mine > 5300) invest(s, 'auto');
+    if (two && weeksLeft > 10 && mine > 4700 && s.trucks > 1) invest(s, 'training');
   };
 }
 

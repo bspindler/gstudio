@@ -70,15 +70,17 @@ export function route(from, to) {
 
 export const lengthOf = (points) => points.slice(1).reduce((sum, p, i) => sum + Math.abs(p.x - points[i].x) + Math.abs(p.z - points[i].z), 0);
 
-/** Shares the week's jobs between the trucks, and puts each truck's in an order that does not zigzag. */
-export function rounds(places, trucks) {
+/** Shares the week's jobs between the trucks. Planned, each truck has its own side of town and does not zigzag;
+ *  otherwise they drive in the order the phone rang. */
+export function rounds(places, trucks, planned = true) {
   const out = Array.from({ length: trucks }, () => []);
   // By compass direction from the yard, so each truck has its own side of town.
   const turn = (p) => Math.atan2(p.door.z - YARD.door.z, p.door.x - YARD.door.x);
-  const sorted = places.map((place, job) => ({ place, job })).sort((a, b) => turn(a.place) - turn(b.place) || a.job - b.job);
+  const sorted = places.map((place, job) => ({ place, job }));
+  if (planned) sorted.sort((a, b) => turn(a.place) - turn(b.place) || a.job - b.job);
   const each = Math.ceil(sorted.length / trucks);
   sorted.forEach((stop, i) => out[Math.floor(i / each)].push(stop));
-  for (const stops of out) {
+  if (planned) for (const stops of out) {
     let at = YARD.door;
     for (let i = 0; i < stops.length; i++) {
       let best = i;

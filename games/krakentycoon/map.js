@@ -390,7 +390,7 @@ export function createMap(canvas, labels, { calm = false } = {}) {
   /** Drives the week. Tells of each job as it is done; resolves when the trucks are home. */
   function playWeek(result, tell = {}) {
     return new Promise((done) => {
-      const shares = rounds(result.jobs.map((job) => PLACES[whereIs(job)]), fleet.length);
+      const shares = rounds(result.jobs.map((job) => PLACES[whereIs(job)]), fleet.length, result.planned);
       const runs = shares.map((stops) => {
         const legs = [];
         let at = YARD.door;

@@ -65,6 +65,9 @@
   .row > div:first-child { min-width: 0; }
   .row strong { display: block; }
   .row b { white-space: nowrap; }
+ .sum { border-bottom: 2px solid var(--soft); }
+  .sum div { font-weight: 800; }
+  .line { padding: 5px 0 5px 14px; color: var(--soft); border-bottom: 0; }
   .roof { display: inline-block; width: 15px; height: 10px; margin-right: 8px; clip-path: polygon(50% 0, 100% 100%, 0 100%); background: var(--c); }
   .step { display: flex; align-items: center; gap: 4px; }
   .step button { width: 44px; padding: 0; font-size: 20px; }
@@ -116,7 +119,7 @@
     <canvas id="view"></canvas>
     <div id="labels" aria-hidden="true"></div>
     <div id="top">
-      <div class="purse"><small>Cash</small><b id="cash" class="num"></b><div class="goal"><i id="goal"></i></div><small id="goalText" class="num"></small><small id="owed" class="num"></small></div>
+      <div class="purse"><small>Cash</small><b id="cash" class="num"></b><div class="goal"><i id="goal"></i></div><small id="goalText" class="num"></small><small id="owed" class="num"></small><small id="tax" class="num"></small></div>
       <div class="week"><button id="menu">Menu</button><span id="weekText"></span><span id="stars" class="stars"></span></div>
     </div>
     <div id="news"></div>
@@ -132,12 +135,12 @@
 <script type="module">
 import { createStudio, resolveEndpoint } from '../sdk/studio-sdk.js';
 import {
-  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, blocked, customers, forecast, fresh, hasWon, invest, owed, rules, runWeek, total,
+  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, blocked, conditions, crewCost, customers, forecast, fresh, hasWon, invest, owed, rules, runWeek, total, yours,
 } from './sim.js';
 import { COLOURS, createMap } from './map.js';
 import { createSound } from './sound.js';
 
-const studio = createStudio({ game: 'krakentycoon', version: '0.3.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'krakentycoon', version: '0.4.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
 const $ = (id) => document.getElementById(id);
 const money = (x) => (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
 const signed = (x) => (x >= 0 ? '+' : '') + money(x);
@@ -148,6 +151,7 @@ const row = (a, b, c = '') => `<div class="row"><div>${a}</div><b class="num ${c
 const SAVE = 'kraken-tycoon';
 let s = read() ?? fresh(1);
 let tab = 'plan';
+let showBooks = false; // the plan's money, folded out or not
 let report = null; // last week's result, until the player goes on
 let driving = false;
 let saved = true;
@@ -155,7 +159,7 @@ let saved = true;
 function read() {
   try {
     const kept = JSON.parse(localStorage.getItem(SAVE));
-    return kept?.v === 2 ? kept : null;
+    return kept?.v === 3 ? kept : null;
   } catch { return null; }
 }
 function save() {
@@ -197,17 +201,20 @@ function drawTop(cash = s.cash) {
   const { goal, weeks } = rules(s);
   $('cash').textContent = money(cash);
   $('cash').classList.toggle('low', cash < 600);
-  $('goal').style.width = Math.max(0, Math.min(100, (cash / goal) * 100)) + '%';
+  $('goal').style.width = Math.max(0, Math.min(100, ((cash - s.tax) / goal) * 100)) + '%';
   $('goalText').textContent = `Goal ${money(goal)}`;
   $('owed').hidden = s.season === 1;
   $('owed').textContent = `${money(owed(s))} owed to you`;
+  $('tax').hidden = !s.tax;
+  $('tax').textContent = `${money(s.tax)} of it is sales tax`;
   $('weekText').textContent = s.over ? 'Season over' : `Week ${Math.min(s.week, weeks)} of ${weeks}`;
   $('stars').textContent = `★ ${s.stars.toFixed(2)}`;
   $('stars').classList.toggle('short', s.stars < STAR_GOAL);
   $('stars').title = `Finish with ${STAR_GOAL} or better`;
 }
-function drawNews(now) {
+function drawNews({ now, taxDue }) {
   const news = [];
+  if (taxDue) news.push([`Sales tax is due: about ${money(taxDue)}`, 1]);
   if (now.rival) news.push(['A rival is undercutting you', 1]);
   if (now.winter) news.push(['Winter: half the home leads', 1]);
   if (now.rain) news.push(['Rain: 2 fewer jobs a truck', 1]);
@@ -218,6 +225,48 @@ function drawNews(now) {
 }
 
 // ---- the desk ----
+const miles = (x) => Math.round(x).toLocaleString('en-US') + ' miles';
+/** The income statement, for a forecast or for a week that is done: what the work cost first, then the rest. */
+function statement(b, driven) {
+  const line = (name, x) => (Math.round(x) ? `<div class="row line"><div>${name}</div><b class="num">−${money(x)}</b></div>` : '');
+  const total = (name, x, tone = '') => `<div class="row sum"><div>${name}</div><b class="num ${tone}">${x}</b></div>`;
+  const margin = b.sales > 0 ? ` <small>${pct(b.gross / b.sales)} of sales</small>` : '';
+  return total('Sales', money(b.sales))
+    + line('Crew pay', b.pay) + line('Soap and supplies', b.soap) + line(`Fuel and wear${driven ? `, ${miles(driven)}` : ''}`, b.fuel)
+    + total(`Gross profit${margin}`, signed(b.gross), b.gross < 0 ? 'down' : '')
+    + line('Ads', b.ads) + line('Services', b.services) + line('Insurance', b.insurance) + line('Office', b.office) + line('Repairs', b.repair)
+    + total('Profit', signed(b.profit), b.profit < 0 ? 'down' : 'up');
+}
+/** From profit to the change in the bank. */
+const toCash = (b, { credit, taxPaid, change }) => (s.season === 2 ? row('Billed, not paid yet', '−' + money(credit)) + row('Old invoices paid', signed(b.incoming)) : '')
+  + row('Sales tax collected for the state', signed(b.taxed)) + (taxPaid ? row('Sales tax paid to the state', '−' + money(taxPaid)) : '')
+  + row('Change in cash', signed(change), change < 0 ? 'down' : 'up');
+
+/** What each cause of a better or worse week was, in words. */
+function because(r, id, up) {
+  const { before } = r;
+  const was = conditions(s.season, r.week - 1);
+  const plenty = r.won + r.again + r.lost - r.likely;
+  return {
+    regulars: [up ? 'More regulars to serve' : 'Fewer regulars to serve', `${r.dueBack} were due back, ${before.dueBack} last week. Regulars also send referrals.`],
+    town: [up ? 'The town was kinder' : 'The town was harder', r.now.winter ? 'Winter halves the home leads.' : r.now.rival ? 'The rival is undercutting you.' : r.now.rain ? 'Rain cost each truck 2 jobs.' : r.now.repair ? `A pump broke: ${money(r.now.repair)}.` : r.now.rush ? 'Spring rush brought extra search leads.' : r.now.referral ? 'A neighborhood group recommended you.' : `${{ rain: 'The rain', repair: 'The pump repair', rush: 'The spring rush', referral: 'Last week\'s recommendation', rival: 'The rival\'s price war', winter: 'Winter' }[Object.keys(was).find((key) => was[key])] ?? 'Last week'} is over.`],
+    price: ['Your price', `${money(before.price)} to ${money(r.price)} a job. That changes what each job earns and who says yes.`],
+    ads: ['Your ads', `${money(before.ads)} to ${money(r.ads)}${up ? ', and it paid for itself' : r.ads > before.ads ? '. It costs now and pays back when those customers return' : '. You saved the money and won fewer customers'}.`],
+    services: ['Your services', up ? 'They brought in more than they cost this week.' : 'They cost more than they brought in this week.'],
+    growth: ['Your investments', up ? 'They brought in more than they cost this week.' : 'The new payroll is here before the work to fill it.'],
+    stars: ['Your reviews', up ? 'Better stars, so more people say yes.' : 'Fewer stars, so fewer people say yes.'],
+    luck: [up ? 'Better luck' : 'Worse luck', (up ? plenty < 0.5 : plenty > -0.5) ? (up ? 'Last week fell short of the odds. This week did not.' : 'Last week beat the odds by more than this week did.') : `${count(r.won + r.again + r.lost, 'person', 'people')} said yes. This plan gets about ${Math.round(r.likely)} in an ordinary week.`],
+  }[id];
+}
+function whyPage(r) {
+  if (!r.why) return '';
+  const by = r.profit - r.before.profit;
+  const big = r.why.filter((part) => Math.abs(part.amount) >= 20).slice(0, 4);
+  const rest = by - big.reduce((a, part) => a + part.amount, 0);
+  return `<h2>Why it was ${Math.abs(by) < 20 ? 'much the same as' : `${money(Math.abs(by))} ${by > 0 ? 'better' : 'worse'} than`} last week</h2>
+    ${big.map((part) => { const [name, what] = because(r, part.id, part.amount > 0); return row(`<strong>${name}</strong><small>${what}</small>`, signed(part.amount), part.amount < 0 ? 'down' : 'up'); }).join('')}
+    ${Math.abs(rest) >= 1 ? row('<small>Everything else</small>', signed(rest)) : ''}`;
+}
 const TABS = { plan: 'Plan', books: 'Books', grow: 'Grow', medals: 'Medals' };
 const PRICE_NAMES = { 225: ['Basic wash', 'Fills empty trucks'], 275: ['Standard', 'Fair all round'], 340: ['Premium', 'Best when busy'] };
 
@@ -248,16 +297,19 @@ function planPage(f) {
     <h2>Keep customers</h2>
     ${service('care', 'Follow-ups', RULES.care.cost, 'Call everyone due back: 24 points more of them return.')}
     ${service('qa', 'Quality checks', RULES.qa.cost, 'Better reviews, and premium customers expect it.')}
+    <h2>Run the trucks</h2>
+    ${service('routes', 'Route planning', RULES.routes.cost * s.trucks, `Each truck keeps to one side of town: less fuel, and time for one more job. Likely fuel this week: ${money(f.fuel)}.`)}
     ${two ? service('collect', 'Collections', RULES.collect.cost, 'New invoices are paid in 2 weeks, not 4.') : ''}
-    <details><summary>Where the money goes this week</summary>
-      ${row('Work done, less its direct cost', signed(f.profit + f.fixed + f.services + f.ads))}${row('Ads', '−' + money(f.ads))}${row('Payroll, rent and repairs', '−' + money(f.fixed))}${row('Follow-ups and other services', '−' + money(f.services))}
-      ${row('Likely profit', signed(f.profit), f.profit < 0 ? 'down' : 'up')}${two ? row('Billed, not paid yet', '−' + money(f.onCredit)) + row('Old invoices paid', signed(f.incoming)) : ''}</details>`;
+    <details${showBooks ? ' open' : ''} id="likely"><summary>Where the money goes this week</summary>
+      ${statement(f)}${toCash(f, { credit: f.onCredit, taxPaid: f.taxDue, change: f.cash - s.cash })}</details>`;
 }
 
 function reportPage(r) {
   const won = hasWon(s);
   const tip = r.profit > 0 && r.change < 0 ? `You made a profit and still ended with less cash: customers owe you ${money(owed(s))}. That gap is what sinks growing companies.`
     : r.lost ? `You turned away ${count(r.lost, 'booking')}, and your reviews felt it. When you are this busy, a higher price earns more from the same crews.`
+      : r.taxPaid > r.profit ? `The state took its ${money(r.taxPaid)}. Customers paid it on top of your price, and it was only ever passing through your bank.`
+      : r.jobs.length >= 7 && !r.planned ? `Your trucks drove ${miles(r.miles)} in the order the phone rang: ${money(r.fuel / r.jobs.length)} of fuel a job. Route planning would cut that.`
       : r.dueBack >= 3 ? `${r.again} of ${r.dueBack} came back. Each one is a job you did not have to advertise for.`
         : r.won ? `New customers cost you ${money(r.ads / r.won)} each in ads. They are due back in week ${r.week + RULES.returnWeeks}.` : 'Nobody new this week. Look at who says yes at this price.';
   return `
@@ -267,15 +319,15 @@ function reportPage(r) {
     <div class="four"><div><b class="num">${r.won}</b><small>new</small></div><div><b class="num">${r.again}</b><small>returned</small></div><div><b class="num">${r.left.length}</b><small>left you</small></div><div><b class="num">${r.lost}</b><small>no room</small></div></div>
     ${r.medals.map((id) => `<div class="tip gold"><strong>Medal: ${MEDALS.find((m) => m.id === id).name}</strong></div>`).join('')}
     <div class="tip">${tip}</div>
-    ${row('Sales', money(r.sales))}${row('Direct cost of the work', '−' + money(r.direct))}${row('Ads', '−' + money(r.ads))}${row('Payroll, rent, repairs and services', '−' + money(r.fixed + r.services))}
-    ${s.season === 2 ? row('Billed, not paid yet', '−' + money(r.credit)) + row('Old invoices paid', signed(r.incoming)) : ''}
-    ${row('Change in cash', signed(r.change), r.change < 0 ? 'down' : 'up')}`;
+    ${whyPage(r)}
+    <h2>The books</h2>
+    ${statement(r, r.miles)}${toCash(r, r)}`;
 }
 function ending(won) {
   const { goal, trucks } = rules(s);
   if (s.cash < 0) return `The bank account ran dry in week ${s.week - 1}. ${owed(s) > 0 ? `${money(owed(s))} was still owed to you.` : 'Costs go out every week, busy or not.'}`;
-  if (won) return `${money(s.cash)} in the bank, ${s.stars.toFixed(2)} stars and ${count(s.trucks, 'truck')}. ${s.season === 1 ? 'Season 2 has a payroll, a rival and a winter.' : 'That is a company.'}`;
-  const short = [s.cash < goal && `${money(goal - s.cash)} more in the bank`, s.stars < STAR_GOAL && `${STAR_GOAL} stars, not ${s.stars.toFixed(2)}`, s.trucks < trucks && `${trucks} trucks`].filter(Boolean);
+  if (won) return `${money(yours(s))} in the bank, ${s.stars.toFixed(2)} stars and ${count(s.trucks, 'truck')}. ${s.season === 1 ? 'Season 2 has a payroll, a rival and a winter.' : 'That is a company.'}`;
+  const short = [yours(s) < goal && `${money(goal - yours(s))} more in the bank`, s.stars < STAR_GOAL && `${STAR_GOAL} stars, not ${s.stars.toFixed(2)}`, s.trucks < trucks && `${trucks} trucks`].filter(Boolean);
   return `You needed ${short.join(', and ')}.`;
 }
 
@@ -286,29 +338,30 @@ function booksPage() {
   return `
     <h2>What a customer is worth</h2>
     ${row('Cost to win one<br><small>Ads divided by new customers</small>', dash(won, money(total(s, 'spent') / won)))}
-    ${row('Earned from each so far<br><small>Gross profit, repeat visits included</small>', dash(won, money(gross / won)))}
+    ${row('Earned from each so far<br><small>Gross profit after crew pay, soap and fuel, repeat visits included</small>', dash(won, money(gross / won)))}
     ${row('Came back when due', dash(total(s, 'due'), pct(total(s, 'back') / total(s, 'due'))))}
     ${row('Customers with you now', customers(s))}
     <div class="scroll"><table><tr><th>From</th><th>Ads</th><th>New</th><th>Repeat</th><th>Cost each</th><th>Earned each</th></tr>${s.channels.map((c, i) => `<tr>${[CHANNELS[i].name, money(c.spent), c.won, c.back, c.won ? money(c.spent / c.won) : '–', c.won ? money(c.gross / c.won) : '–'].map((v) => `<td class="num">${v}</td>`).join('')}</tr>`).join('')}</table></div>
     <h2>Try it: how often they come back</h2>
     <input type="range" id="lab" min="10" max="90" value="60" aria-label="Chance a customer comes back"><div id="labOut"></div>
     <h2>Where the cash went</h2>
-    ${row('Started with', money(rules(s).cash))}${row('Profit so far', signed(s.log.reduce((a, w) => a + w.profit, 0)))}${row('Invested', '−' + money(s.invested))}${s.season === 2 ? row('Owed to you', '−' + money(owed(s))) : ''}${row('In the bank', money(s.cash))}
+    ${row('Started with', money(rules(s).cash))}${row('Profit so far', signed(s.log.reduce((a, w) => a + w.profit, 0)))}${row('Invested', '−' + money(s.invested))}${s.season === 2 ? row('Owed to you', '−' + money(owed(s))) : ''}${s.tax ? row('Sales tax you are holding', signed(s.tax)) : ''}${row('In the bank', money(s.cash))}
     ${s.owed.map((bill) => row(`Due in week ${bill.week}`, money(bill.amount))).join('')}
-    <div class="scroll"><table><tr><th>Week</th><th>Sales</th><th>Profit</th><th>New</th><th>Repeat</th><th>No room</th><th>Cash</th></tr>${[...s.log].reverse().map((w) => `<tr>${[w.week, money(w.sales), money(w.profit), w.won, w.again, w.lost, money(w.cash)].map((v) => `<td class="num">${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    <div class="scroll"><table><tr><th>Week</th><th>Sales</th><th>Gross</th><th>Profit</th><th>New</th><th>Repeat</th><th>No room</th><th>Cash</th></tr>${[...s.log].reverse().map((w) => `<tr>${[w.week, money(w.sales), w.sales ? pct(w.gross / w.sales) : '–', money(w.profit), w.won, w.again, w.lost, money(w.cash)].map((v) => `<td class="num">${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
 }
 function drawLab() {
   const p = +$('lab').value / 100;
-  const job = s.price - RULES.direct[s.price];
-  $('labOut').innerHTML = row('Come back each time', pct(p)) + row('Visits from one customer', (1 / (1 - p)).toFixed(1)) + row(`Gross profit at $${s.price}`, money(job / (1 - p)));
+  // A full truck: each job carries a slot's share of the crew's weekly pay.
+  const job = s.price - RULES.job[s.price].pay - RULES.job[s.price].soap - rules(s).pay / RULES.slots;
+  $('labOut').innerHTML = row('Come back each time', pct(p)) + row('Visits from one customer', (1 / (1 - p)).toFixed(1)) + row(`Gross profit at $${s.price}, with full trucks`, money(job / (1 - p)));
 }
 
 const INVEST_TEXT = () => ({
-  crew: `12 more jobs a week, and ${money(rules(s).crew)} more payroll every week, busy or not.`,
-  training: 'Each crew fits in one more job, and every job costs $6 less. Can be done twice.',
+  crew: `12 more jobs a week, and ${money(crewCost(s.season))} more in pay and insurance every week, busy or not.`,
+  training: 'Each crew fits in one more job, and every job uses $6 less soap. Can be done twice.',
   auto: 'Quotes go out on their own: 6 points more people say yes.',
   branch: `3 more referral leads a week, for ${money(RULES.branch.cost)} a week.`,
-  rival: `Their crew (${money(rules(s).crew)} more payroll a week) and 12 of their commercial customers, due back over the next three weeks.`,
+  rival: `Their crew (${money(crewCost(s.season))} more in pay and insurance a week) and 12 of their commercial customers, due back over the next three weeks.`,
 });
 function growPage() {
   return `<h2>Invest</h2>${INVESTMENTS.map((x) => {
@@ -323,12 +376,13 @@ function draw() {
   const f = forecast(s);
   drawTop();
   if (report) $('news').innerHTML = '';
-  else drawNews(f.now);
+  else drawNews(f);
   $('tabs').innerHTML = Object.entries(TABS).map(([id, name]) => `<button data-act="tab" data-key="${id}" aria-pressed="${tab === id}">${name}</button>`).join('');
   const inWeek = tab === 'plan' && (report || s.over);
   const at = $('page').scrollTop;
   $('page').innerHTML = inWeek ? (report ? reportPage(report) : `<h2>Season over</h2><p>${ending(hasWon(s))}</p>`) : { plan: () => planPage(f), books: booksPage, grow: growPage, medals: medalsPage }[tab]();
   $('page').scrollTop = at;
+  if ($('likely')) $('likely').ontoggle = (e) => { showBooks = e.target.open; };
   if (tab === 'books') { $('lab').oninput = drawLab; drawLab(); }
   const gain = f.cash - s.cash;
   $('run').innerHTML = s.over
@@ -405,8 +459,10 @@ const guide = () => open(`<h2>How it works</h2>
   <p><strong>The roofs</strong> show your customers, coloured by how they found you. Their houses get dirtier until the next visit, and a white ring at the door means they are due back this week. If they say no, they are gone.</p>
   <p><strong>Price</strong> changes who says yes. Bargain hunters answer door hangers. People sent by a neighbor hardly ask.</p>
   <p><strong>Customers you keep</strong> cost no ads, and they send you new ones.</p>
+  <p><strong>The cost of the work</strong> is crew pay, soap and fuel. Crews are paid busy or not, so empty slots are what hurts.</p>
+  <p><strong>Sales tax</strong> is added to every bill. It sits in your bank, and every four weeks the state takes it. Do not spend it.</p>
   <p><strong>Cash</strong> is not profit. In season 2 property managers pay weeks after the job, and payroll is due now.</p>
-  <p><small>Drag the town to look around. Tap it to hurry the week along. The business is made up and sped up: no taxes, loans or resale.</small></p>
+  <p><small>Drag the town to look around. Tap it to hurry the week along. The business is made up and sped up: no income tax, loans or resale.</small></p>
   <div class="buttons"><button class="go" data-act="close">Got it</button></div>`);
 function start(season) {
   s = fresh(season);
@@ -427,7 +483,7 @@ const ACTS = {
   next: () => { report = null; $('page').scrollTop = 0; draw(); },
   invest: (d) => {
     const x = INVESTMENTS.find((one) => one.id === d.key);
-    open(`<h2>${x.name}?</h2><p>${INVEST_TEXT()[x.id]}</p>${row('Cash after', money(s.cash - x.cost))}<div class="buttons"><button data-act="close">Not now</button><button class="go" data-act="confirm" data-key="${x.id}">Invest ${money(x.cost)}</button></div>`);
+    open(`<h2>${x.name}?</h2><p>${INVEST_TEXT()[x.id]}</p>${row('Cash after', money(s.cash - x.cost))}${s.tax ? row('Of which is sales tax, not yours', money(s.tax)) : ''}<div class="buttons"><button data-act="close">Not now</button><button class="go" data-act="confirm" data-key="${x.id}">Invest ${money(x.cost)}</button></div>`);
   },
   confirm: (d) => { invest(s, d.key); $('box').close(); drawAll(); },
   start: (d) => start(+d.key),
