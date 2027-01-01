@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.23.0 (2026-12-31)
+- New level 40: a starfish pool with three netted pals, sandy legs, rock-pool leg tips and a tide that pulls left.
+
 ## 0.22.0 (2026-12-30)
 - New level 39, a whale-shaped pool: clean the litter off its belly and fill the kelp goal while the tide pulls up like a spout.
 

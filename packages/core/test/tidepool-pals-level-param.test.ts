@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module
 import { levelFromSearch } from '../../../games/tidepool-pals/levels.js';
 
-const COUNT = 39; // the highest hand-built level, the whale pool
+const COUNT = 40; // the highest hand-built level, the starfish pool
 describe('tidepool ?level=N', () => {
   it('accepts whole numbers from 1 to the level count', () => {
     expect(levelFromSearch('?level=24')).toBe(24);
