@@ -45,6 +45,9 @@ var controls_enabled := true:
 			state.car.set_input(0.0, 0.0, 0.0, true)
 		controls_enabled = value
 
+## How the car they drive answers them: the sliders on the pause screen (Settings.driving). Null for the
+## car on its spec alone.
+var tuning := DriveTuning.new()
 var state := PlayerState.new()
 var camera_rig: CameraRig
 ## The car the player started with. It is freed with this node.
@@ -227,7 +230,15 @@ static func _car_is_there(candidate: Variant) -> bool:
 	return is_instance_valid(candidate) and candidate.is_inside_tree()
 
 
+## Leaves the player's own tuning out of it, for a drive that has to go the same for everyone: a filmed demo.
+func drive_on_spec() -> void:
+	tuning = null
+	if _car_is_there(car):
+		car.tuning = null
+
+
 func _drive(driven: Car) -> void:
+	driven.tuning = tuning
 	DriveInput.command(
 		Input.get_action_strength(&"throttle"),
 		Input.get_action_strength(&"brake"),

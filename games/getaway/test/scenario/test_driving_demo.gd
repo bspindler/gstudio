@@ -34,6 +34,8 @@ func before_all():
 	game.traffic_enabled = false
 	game.police_enabled = false
 	add_child(game)
+	# As DemoDriver does.
+	game.player.drive_on_spec()
 	demo = DemoDriver.build("driving", game.harbor.district)
 	car = game.player.car
 	car.crashed.connect(func(impulse: float, other: Node) -> void:

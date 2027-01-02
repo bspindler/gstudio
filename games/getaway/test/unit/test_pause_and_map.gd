@@ -271,3 +271,32 @@ func test_a_player_whose_car_is_in_the_pound_is_told_where_to_get_it_back():
 	assert_null(game.street_hud.goal)
 	assert_true(is_instance_valid(game.player.car))
 	game.player.stand_at(at)
+
+
+# --- how the car handles ---
+
+
+func test_the_driving_page_changes_the_car_the_player_drives():
+	game.pause_menu.open_menu()
+	game.pause_menu.open_driving()
+	assert_true(game.pause_menu.is_driving_open())
+	assert_same(game.pause_menu.driving, game.player.tuning, "what the page changes is what the car answers to")
+	var bar: HSlider = game.pause_menu.find_child("handbrake", true, false)
+	bar.value = 0.6
+	assert_almost_eq(game.player.tuning.handbrake, 0.6, 0.001)
+	assert_eq(game.player.tuning.feel(), &"", "the player's own")
+	game.pause_menu._on_feel(&"Loose")
+	assert_almost_eq(bar.value, 1.4, 0.001, "the sliders follow the feel")
+	game.pause_menu._on_feel(&"Standard")
+	game.pause_menu.close()
+	assert_false(game.pause_menu.is_driving_open())
+
+
+func test_only_the_car_being_driven_is_tuned():
+	if game.player.state.mode != PlayerState.Mode.DRIVING:
+		game.player.car.teleport(Transform3D(game.player.car.global_basis, game.player.car.global_position))
+		game.player.state.enter_car(game.player.car)
+	await wait_physics_frames(3)
+	assert_same(game.player.car.tuning, game.player.tuning)
+	var other: Car = autofree(load("res://scenes/car_saloon.tscn").instantiate())
+	assert_null(other.tuning)

@@ -95,6 +95,8 @@ var _pedestrians: Array[Pedestrian] = []
 ## Cars and pedestrians put away for the next time one is wanted: hidden, out of the physics, not ticking.
 ## The cars are kept by the scene they were made from.
 var _spare_cars := {}
+# How many cars have been made with each body style: the models take turns.
+var _made := {}
 var _spare_pedestrians: Array[Pedestrian] = []
 ## For each city block with pavement all the way round it, the four corners of the line down the middle
 ## of that pavement.
@@ -119,6 +121,10 @@ func setup(district: DistrictGen.District, game_clock: Clock, game_rng: Rng, pre
 	_spawn_box = BoxShape3D.new()
 	_spawn_box.size = Vector3(2.4, 1.2, 5.6)
 	_find_beats()
+	# Made over now, while the game is loading, and not when the first of each drives up.
+	for style: StringName in StreetModel.KINDS:
+		for kind: StringName in StreetModel.kinds_for(style):
+			StreetModel.parts(kind)
 	signals = TrafficSignals.new()
 	signals.setup(_graph, game_clock, preset)
 	add_child(signals)
@@ -306,6 +312,7 @@ func _try_spawn_car(around: Vector3) -> bool:
 		car.rng = _rng
 		car.crossing = crossing
 		car.lane = lane
+		_choose_model(car)
 		_paint(car)
 		car.transform = place
 		add_child(car)
@@ -317,6 +324,19 @@ func _try_spawn_car(around: Vector3) -> bool:
 	_cars.append(car)
 	car_spawned.emit(car)
 	return true
+
+
+# Gives a new car the next of the detailed bodies there are for its kind. It keeps it when it is brought out again.
+func _choose_model(car: TrafficCar) -> void:
+	var look := car.get_node_or_null("Look") as CarLook
+	if look == null:
+		return
+	var models := StreetModel.kinds_for(look.style)
+	if models.is_empty():
+		return
+	var turn: int = _made.get(look.style, 0)
+	look.street_model = models[turn % models.size()]
+	_made[look.style] = turn + 1
 
 
 # Gives the car one of the traffic colours: a new car before it enters the tree, which is when its bodywork

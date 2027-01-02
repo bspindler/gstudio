@@ -364,7 +364,9 @@ opens the hideout on its lot in the Harbor, and the `interact` action uses the h
 
 Every car put in the world goes through `game.dress_car(car)`: its windows break into the shared debris and its
 tyres smoke. Calling it twice for one car changes nothing. The player's car is dressed when it spawns, with head
-lamps that take the preset's shadows. Traffic cars are dressed as the spawner makes them, with one unshadowed beam
+lamps that take the preset's shadows. A car's `Look` wears one of the
+street's detailed bodies when `street_model` names one (`StreetModel`); the spawner gives them out in turn, and the police
+cruiser wears its own. Traffic cars are dressed as the spawner makes them, with one unshadowed beam
 that only lights the road within 45 m of the camera.
 
 The scene saves to `user://getaway_save.json` (`save_path` on the `Main` node). A test or a demo that builds

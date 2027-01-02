@@ -269,6 +269,8 @@ func _ready() -> void:
 	process_physics_priority = -100
 	_warmup_frames = options.warmup_frames
 	_trace = options.trace
+	# A demo's lines are worked out for the car on its spec alone, and have to be the same whoever's settings are here.
+	_player.drive_on_spec()
 	_take_the_wheel(_demo.pilot)
 	if _demo.pilot != null:
 		# A pilot's demo takes nothing from the keyboard, mouse or pad. A recording at full size covers the

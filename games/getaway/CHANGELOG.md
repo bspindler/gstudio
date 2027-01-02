@@ -2,6 +2,13 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.9.0 (2027-01-02)
+- The car answers you faster: it turns in sooner, pulls harder and stops about a third shorter in the wet.
+- The handbrake comes on over a moment and slides the car; it no longer spins it round.
+- The pause screen (Esc) has a Driving page: three feels to start from (Steady, Standard, Loose) and sliders for steering, throttle, brakes, handbrake and slide help. What you choose is kept. Only your car changes.
+- The traffic and the police drive detailed cars: an old two-door, a saloon, a taxi, a coupe, a pickup, a delivery van, a rusty van and a black-and-white cruiser, with their own lamps, wheels and breaking windows.
+- New art to download: run `tools/fetch_assets.sh` once (about 15 MB more). Without it the cars are the plain ones.
+
 ## 0.8.0 (2027-01-02)
 - The faceless mannequins are gone. You, the guards, the police and the people in the street are realistic people, with faces, real clothes and hands that hold what they carry.
 - There are eight different people out in the rain, two guards and two police officers.

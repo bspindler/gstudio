@@ -97,6 +97,11 @@ const TRAIL_LOOK_SECONDS := 0.6
 const _SIREN_HZ := 22050
 const _SIREN_SECONDS := 1.4
 const _FLASH_SECONDS := 0.18
+# The detailed cruiser's lightbar: where it is, how far out the middle of each half is, and how much bigger than the plain
+# one's lamps it is.
+const _LIGHTBAR_AT := Vector3(0.0, 1.59, 0.32)
+const _LIGHTBAR_LAMP_X := 0.29
+const _LIGHTBAR_SCALE := Vector3(1.0, 1.25, 1.45)
 
 static var _siren: AudioStreamWAV
 
@@ -144,10 +149,14 @@ var _planned_for: Variant = null
 var _planned_at := -INF
 var _emergency := false
 var _flash_for := 0.0
+# The detailed cruiser, or null for the plain one.
+var _model: StreetModel
+var _braking_shown := false
 
 
 func _ready() -> void:
 	super()
+	_wear_model()
 	var siren := get_node_or_null("Siren") as AudioStreamPlayer3D
 	if siren != null and siren.stream == null:
 		siren.stream = _siren_sound()
@@ -240,6 +249,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _model != null and is_braking() != _braking_shown:
+		_show_model_lamps()
 	if not _emergency:
 		return
 	_flash_for += delta
@@ -660,6 +671,36 @@ func _set_emergency(on: bool) -> void:
 	_emergency = on
 	_flash_for = 0.0
 	_show_emergency()
+
+
+# The detailed cruiser over the plain one, which still casts the shadow, if it has been fetched. Its lightbar is where the
+# plain one's lamps are put, a little bigger than it, so that they light it up.
+func _wear_model() -> void:
+	if not StreetModel.available(&"police") or not has_node("Blockout"):
+		return
+	for plain in find_children("*", "MeshInstance3D", true, false):
+		if $Blockout.is_ancestor_of(plain):
+			(plain as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		elif $Wheels.is_ancestor_of(plain):
+			(plain as MeshInstance3D).visible = false
+	for wheel in $Wheels.get_children():
+		if not wheel.has_node("Spin"):
+			var spin := Node3D.new()
+			spin.name = "Spin"
+			wheel.add_child(spin)
+	_model = StreetModel.of(&"police", self)
+	add_child(_model)
+	_find_spins()
+	$Lightbar.position = _LIGHTBAR_AT
+	for lamp: Node3D in [$Lightbar/Red, $Lightbar/Blue]:
+		lamp.position.x = signf(lamp.position.x) * _LIGHTBAR_LAMP_X
+		lamp.scale = _LIGHTBAR_SCALE
+	_show_model_lamps()
+
+
+func _show_model_lamps() -> void:
+	_braking_shown = is_braking()
+	_model.show_lamps(CarLook.HEAD_EMISSION, CarLook.BRAKE_EMISSION if _braking_shown else CarLook.TAIL_EMISSION, is_reversing())
 
 
 # The lightbar's two lamps flash in turn while the unit is on a call, and the siren sounds.

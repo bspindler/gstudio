@@ -214,7 +214,8 @@ func test_the_tyres_smoke_while_the_handbrake_slides_the_car():
 		assert_false(emitters[i].emitting)
 		assert_almost_eq(emitters[i].global_position.y, 0.05, 0.1, "at the road, under the wheel")
 	Input.action_press(&"throttle")
-	await _ticks(150)
+	# Not for longer: the alley's end is 24 m off.
+	await _ticks(100)
 	assert_gt(car.speed_kmh(), 25.0)
 	for i in 4:
 		assert_false(smoke.is_smoking(i), "none while rolling straight")

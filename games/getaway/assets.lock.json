@@ -1342,5 +1342,69 @@
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/trashbag",
     "dest": "assets_cache/polyhaven/trashbag/trashbag.bin"
+  },
+  {
+    "id": "traffic_two_door",
+    "url": "https://cdn.mint.gg/owned-artifacts/7fa4986890ccaf5f164448ac1afae5b585a7e31aa9621e9e269c8258f0f99859",
+    "sha256": "7b887a0a23c6b2aa1753dd05d56bd9c1bfe20c8639d686060b57e18448783b74",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/two-door-sedan",
+    "dest": "assets_cache/mint/two-door-sedan.glb"
+  },
+  {
+    "id": "traffic_saloon",
+    "url": "https://cdn.mint.gg/owned-artifacts/57fd6c8184b092b1a7eebf1939194481e28ab1da39aa2f893d1a209e56f21778",
+    "sha256": "a4f1c96c0d45e655f5fe4e3570b738251bf6c48589b553c8a10c8eadc7375c81",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/navy-blue-sedan-car",
+    "dest": "assets_cache/mint/navy-blue-sedan-car.glb"
+  },
+  {
+    "id": "traffic_taxi",
+    "url": "https://cdn.mint.gg/owned-artifacts/9dcd51cfe5e885605faf5c3903454359aa2ab33c771b12c433a623e10eec1862",
+    "sha256": "8c7e0b97e3e23dfaea5767481f8bbcacbe512c8119f4ce17e169e105e4c7bfaa",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/white-taxi-sedan",
+    "dest": "assets_cache/mint/white-taxi-sedan.glb"
+  },
+  {
+    "id": "traffic_coupe",
+    "url": "https://cdn.mint.gg/owned-artifacts/8dc27bb8fbaba7427136ce738f47eb11ab85cf64df5716762564bb9b63eac914",
+    "sha256": "324f457adf4609c87895ec9446f818d816ac2f1660f05d91701f3f59f83d54e5",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/burgundy-coupe-car",
+    "dest": "assets_cache/mint/burgundy-coupe-car.glb"
+  },
+  {
+    "id": "traffic_pickup",
+    "url": "https://cdn.mint.gg/owned-artifacts/c170704263b5aee466d06ae24d89c3b368baa5d3402447932a01692a1e16c790",
+    "sha256": "d639c6d5331d950abc52217f54bf69f912b04dbd78cfe19a9e5ea381f44b9596",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/single-cab-pickup-truck",
+    "dest": "assets_cache/mint/single-cab-pickup-truck.glb"
+  },
+  {
+    "id": "traffic_step_van",
+    "url": "https://cdn.mint.gg/owned-artifacts/9ea1ad29c8bc5917fa069f604c773f9fe885fca33773a715b557c5f135b3bb3d",
+    "sha256": "ef40e855eb0880dff44df4a8b7665e271c474863af0bb45a1e1a78d906d9714c",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/white-step-van",
+    "dest": "assets_cache/mint/white-step-van.glb"
+  },
+  {
+    "id": "traffic_rusty_van",
+    "url": "https://cdn.mint.gg/owned-artifacts/c2468cac9e90268b1be8ed2f7562da8f8922586f362cea31449e873ee58df41d",
+    "sha256": "170dcb9c3221ce0a9348a827e9d4035ec58af60c566c016c9476bac055b4c674",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/rusty-old-van",
+    "dest": "assets_cache/mint/rusty-old-van.glb"
+  },
+  {
+    "id": "police_cruiser",
+    "url": "https://cdn.mint.gg/owned-artifacts/4ca9977517ee4cd3c8c1a12a44be9796942fc34b1e3f9334f9b6e0ca58af716c",
+    "sha256": "b9d921a9300f9b438a162316a1c68b251447e0993f55035fd258341b742dea99",
+    "license": "CC0-1.0",
+    "source": "https://mint.gg/free-3d-models/black-and-white-police-car",
+    "dest": "assets_cache/mint/black-and-white-police-car.glb"
   }
 ]

@@ -418,7 +418,9 @@ func _bake(into: Node3D, batch: BuildingKit.Batch) -> void:
 
 func _leave_second_car(spot: Dictionary) -> void:
 	second_car = load(SECOND_CAR).instantiate()
-	(second_car.get_node(^"Look") as CarLook).paint = SECOND_CAR_PAINT
+	var look := second_car.get_node(^"Look") as CarLook
+	look.paint = SECOND_CAR_PAINT
+	look.street_model = &"saloon"
 	second_car.transform = Transform3D(Basis(Vector3.UP, spot.get("heading", 0.0)), spot.position)
 	second_car.add_to_group(PlayerController.DRIVABLE_GROUP)
 	add_child(second_car)

@@ -54,6 +54,8 @@ func test_the_demo_car_stays_between_the_kerbs_through_both_turns():
 	game.traffic_enabled = false
 	game.police_enabled = false
 	add_child_autofree(game)
+	# As DemoDriver does.
+	game.player.drive_on_spec()
 	var harbor: Harbor = game.get_node("Harbor")
 	var demo := DemoDriver.build("fast_drive", harbor.district)
 	var car := game.player.car

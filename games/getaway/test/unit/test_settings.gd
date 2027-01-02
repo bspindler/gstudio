@@ -86,3 +86,15 @@ func test_a_file_whose_render_scale_is_not_a_number_gives_the_presets():
 	var loaded := Settings.load_from(_path)
 	assert_eq(loaded.render_scale, Settings.RENDER_SCALE_AUTO)
 	assert_eq(loaded.preset, "Low")
+
+
+func test_how_the_car_handles_is_kept():
+	var settings := Settings.new()
+	assert_eq(settings.driving.feel(), &"Standard")
+	settings.driving.handbrake = 0.6
+	settings.driving.brakes = 9.0
+	settings.save_to(_path)
+	var loaded := Settings.load_from(_path).driving
+	assert_almost_eq(loaded.handbrake, 0.6, 0.001)
+	assert_almost_eq(loaded.brakes, DriveTuning.MAX, 0.001, "kept within its limits")
+	assert_almost_eq(loaded.steering, 1.0, 0.001)

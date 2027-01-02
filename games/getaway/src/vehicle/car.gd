@@ -134,6 +134,8 @@ var surface_wet := false
 var reset_target_provider: Callable
 ## How battered the car is. Crashes add to it. Assign a saved CarDamage to load a car, a new one to repair it.
 var damage := CarDamage.new()
+## How the car answers the player driving it, or null for a car that drives on its spec alone.
+var tuning: DriveTuning
 ## Where the crash last reported by `crashed` came from: a vector in the car's own space, pointing from
 ## the middle of the car toward the hit (-Z is the front, +X the right). Set just before `crashed`.
 var last_crash_from := Vector3.ZERO
@@ -174,6 +176,8 @@ var _throttle := 0.0
 var _brake := 0.0
 var _steer := 0.0
 var _handbrake := false
+## How far the handbrake has come on, 0..1.
+var _handbrake_held := 0.0
 ## The steering input after the driver's hands have caught up with it, -1..1.
 var _steer_held := 0.0
 ## Angle of the front wheels, in radians, positive to the right.
@@ -278,7 +282,7 @@ func tyre_slide_speed() -> float:
 ## The angle, in radians, that full steering input turns the front wheels by at `speed` m/s. It shrinks as
 ## the car goes faster, so the same push of the stick is a lane change at 200 km/h and a U-turn at 20.
 func steer_lock(speed: float) -> float:
-	var pace := speed / STEER_HALF_LOCK_SPEED
+	var pace := speed / (STEER_HALF_LOCK_SPEED * (tuning.lock_at_speed() if tuning != null else 1.0))
 	return deg_to_rad(spec.max_steer_deg) / (1.0 + pace * pace)
 
 
@@ -333,10 +337,18 @@ func teleport(xform: Transform3D) -> void:
 
 
 func _tick(delta: float) -> void:
+	if not _handbrake:
+		_handbrake_held = 0.0
+	elif tuning == null:
+		_handbrake_held = 1.0
+	else:
+		_handbrake_held = move_toward(_handbrake_held, 1.0, delta / tuning.handbrake_seconds())
 	_update_steering(delta)
 	_read_suspension()
 	_apply_anti_roll()
 	var grip := (spec.grip_wet if surface_wet else spec.grip_dry) * damage.handling_mult()
+	if tuning != null:
+		grip *= tuning.grip()
 	for i in _wheels.size():
 		var wheel := _wheels[i]
 		if wheel.grounded:
@@ -434,9 +446,17 @@ func _build_wheels() -> void:
 		_wheels.append(wheel)
 
 
+## Looks again for each wheel's Spin, for a car whose wheels were put on after it was built.
+func _find_spins() -> void:
+	for wheel in _wheels:
+		if wheel.visual != null:
+			wheel.spin_visual = wheel.visual.get_node_or_null("Spin") as Node3D
+
+
 func _update_steering(delta: float) -> void:
 	# The driver's hands take a moment to move; the wheels' own castor does not.
-	_steer_held = move_toward(_steer_held, _steer, STEER_INPUT_SPEED * delta)
+	var rate := STEER_INPUT_SPEED * (tuning.steer_rate() if tuning != null else 1.0)
+	_steer_held = move_toward(_steer_held, _steer, rate * delta)
 	var max_lock := deg_to_rad(spec.max_steer_deg)
 	_steer_angle = clampf(_steer_held * steer_lock(linear_velocity.length()) + _self_aligning_angle(), -max_lock, max_lock)
 
@@ -455,9 +475,9 @@ func _self_aligning_angle() -> float:
 	# do. In a real slide, power and the handbrake take part of that away, so a slide under power does
 	# not straighten by itself: the driver has to steer it or lift.
 	var sliding := smoothstep(SELF_ALIGN_SLIDE_FROM, SELF_ALIGN_SLIDE_FULL, absf(travel_angle))
-	var share := 1.0 - SELF_ALIGN_POWER_CUT * maxf(_throttle, 0.0) * sliding
-	if _handbrake:
-		share *= 1.0 - SELF_ALIGN_HANDBRAKE_CUT
+	var cut := tuning.align_cut() if tuning != null else 1.0
+	var share := 1.0 - SELF_ALIGN_POWER_CUT * cut * maxf(_throttle, 0.0) * sliding
+	share *= 1.0 - SELF_ALIGN_HANDBRAKE_CUT * cut * _handbrake_held
 	# The driver decides the rest. Steering the way the nose is travelling (countersteer) brings the
 	# wheels all the way round to it; steering against it (holding the turn) holds them back further.
 	var countersteer := _steer_held * signf(travel_angle)
@@ -512,15 +532,19 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 	var stop_force := spec.mass * 0.25 / delta
 	var stretch := _tread_stretch(wheel, slide.length())
 
-	if _handbrake and not wheel.front:
+	var held := 0.0 if wheel.front else _handbrake_held
+	var locked := Vector3.ZERO
+	if held > 0.0:
+		locked = -slide * stop_force + stretch * _tread_stiffness()
+		var bite := tuning.handbrake_bite() if tuning != null else 1.0
+		var locked_limit := limit * (1.0 - (1.0 - spec.handbrake_rear_grip_mult) * bite)
+		if locked.length() > locked_limit:
+			wheel.gripping = false
+			locked = locked.limit_length(locked_limit)
+	if held >= 1.0:
 		wheel.sliding = slide.length() > SLIDE_MIN_SPEED
 		wheel.spin_rate = 0.0
 		wheel.slide = slide.length()
-		var locked := -slide * stop_force + stretch * _tread_stiffness()
-		var locked_limit := limit * spec.handbrake_rear_grip_mult
-		if locked.length() > locked_limit:
-			wheel.gripping = false
-			return locked.limit_length(locked_limit)
 		return locked
 
 	var heading := -global_basis.z
@@ -534,26 +558,33 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 
 	var slip_angle := atan(side_speed / maxf(absf(forward_speed), SLIP_ANGLE_MIN_SPEED))
 	wheel.sliding = absf(slip_angle) > SLIDE_SLIP_ANGLE and absf(side_speed) > SLIDE_MIN_SPEED
+	# A handbrake that is half on already drags the tyre.
+	wheel.sliding = wheel.sliding or (held >= 0.5 and slide.length() > SLIDE_MIN_SPEED)
 	wheel.spin_rate = forward_speed / spec.wheel_radius
 	var side_force := -limit * sin(TYRE_SHAPE_C * atan(TYRE_STIFFNESS_B * slip_angle))
 	side_force = clampf(side_force, -stop_force * absf(side_speed), stop_force * absf(side_speed))
 	side_force += stretch.dot(right) * _tread_stiffness()
 
 	var brake_share := BRAKE_FRONT_SHARE if wheel.front else 1.0 - BRAKE_FRONT_SHARE
-	var braking := _brake * spec.brake_force * brake_share * 0.5 + ROLLING_RESISTANCE * wheel.load
+	var stopping := tuning.stopping() if tuning != null else 1.0
+	var braking := _brake * spec.brake_force * stopping * brake_share * 0.5 + ROLLING_RESISTANCE * wheel.load
 	var forward_hold := -stop_force * forward_speed + stretch.dot(forward) * _tread_stiffness()
 	if absf(forward_hold) > braking:
 		# The brake cannot hold this wheel still, so it rolls: the tread keeps only its sideways stretch.
 		wheel.anchor -= forward * (wheel.anchor - wheel.contact).dot(forward)
 	var forward_force := clampf(forward_hold, -braking, braking)
 	if not wheel.front:
-		var drive_limit := limit * DRIVE_GRIP_SHARE
+		var drive_limit := limit * DRIVE_GRIP_SHARE * (tuning.push() if tuning != null else 1.0)
 		forward_force += clampf(_engine_force() * _drive_share(wheel), -drive_limit, drive_limit)
 
 	# Drive, brake and cornering share one grip budget.
-	forward_force = clampf(forward_force, -limit, limit)
 	var braking_now := forward_force * forward_speed < 0.0
-	var forward_cost := BRAKE_GRIP_COST if braking_now else 1.0
+	var extra := 1.0
+	if tuning != null:
+		# A tuned car brakes and pulls harder than its tyres would let it, and corners no better for it.
+		extra = maxf(1.0, stopping if braking_now else tuning.push())
+	forward_force = clampf(forward_force, -limit * extra, limit * extra)
+	var forward_cost := (BRAKE_GRIP_COST if braking_now else 1.0) / extra
 	var asked := Vector2(forward_force * forward_cost, side_force).length()
 	if asked > limit:
 		wheel.gripping = false
@@ -564,8 +595,9 @@ func _tyre_force(wheel: Wheel, grip: float, delta: float) -> Vector3:
 		else:
 			# A tyre spun by the engine keeps pushing and gives up cornering first.
 			forward_force *= lerpf(share, 1.0, POWER_GRIP_PRIORITY)
-			side_force = signf(side_force) * minf(absf(side_force), sqrt(maxf(limit * limit - forward_force * forward_force, 0.0)))
-	return forward * forward_force + right * side_force
+			var spent := forward_force * forward_cost
+			side_force = signf(side_force) * minf(absf(side_force), sqrt(maxf(limit * limit - spent * spent, 0.0)))
+	return (forward * forward_force + right * side_force).lerp(locked, held)
 
 
 ## How far the tread of a nearly still tyre is stretched from where it gripped the road, as a vector along
@@ -590,7 +622,7 @@ func _engine_force() -> float:
 		return 0.0
 	var forward_speed := linear_velocity.dot(-global_basis.z)
 	var top_speed := spec.top_speed_kmh / 3.6 * damage.top_speed_mult()
-	var push := spec.engine_force
+	var push := spec.engine_force * (tuning.push() if tuning != null else 1.0)
 	if _throttle < 0.0:
 		forward_speed = -forward_speed
 		top_speed *= REVERSE_SPEED_SHARE

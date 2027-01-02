@@ -12,6 +12,8 @@ extends Node3D
 ##
 ## With `wear_model` the car is the detailed one (CarModel) in place of the built one, if it has been fetched. Its
 ## lamps, wheels and door windows answer the car in the same way.
+##
+## With a `street_model` it wears one of the street's detailed cars (StreetModel), if that has been fetched.
 
 const WINDOW_SCENE := "res://scenes/breakables/car_window.tscn"
 
@@ -32,6 +34,7 @@ const HEADLIGHT_FOG_ENERGY := 0.2
 const HEADLIGHT_FADE_BEGIN_M := 120.0
 const HEADLIGHT_FADE_LENGTH_M := 40.0
 
+const HEAD_EMISSION := 8.0
 ## How brightly the tail lamps glow with the lights on, and with the brake on.
 const TAIL_EMISSION := 1.6
 const BRAKE_EMISSION := 9.0
@@ -59,6 +62,8 @@ const _MODEL_LAMPS := {
 ## Draw the detailed model, if it has been fetched. Set it before the car enters the tree. Only the player's car
 ## does: it has as many triangles as a street of built ones.
 @export var wear_model := false
+## Which StreetModel to wear, or "" for the built body. Set it before the car enters the tree.
+@export var street_model: StringName = &""
 ## Whether the head lamps and tail lamps are lit.
 @export var headlights_on := true:
 	set(value):
@@ -83,6 +88,8 @@ var _reversing := false
 var _one_beam := false
 # CarModel's parts when this car wears it, else empty.
 var _model := {}
+# The street's car when this one wears it, else null.
+var _street: StreetModel
 
 # Materials every car shares, by name.
 static var _shared := {}
@@ -105,7 +112,9 @@ func _ready() -> void:
 		style = &"saloon"
 	if wear_model and style == &"saloon" and CarModel.available():
 		_model = CarModel.parts()
-	if _model.is_empty():
+	if _model.is_empty() and StreetModel.available(street_model):
+		_build_street_model()
+	elif _model.is_empty():
 		_build_body()
 		_build_wheels()
 	else:
@@ -206,6 +215,9 @@ func _build_body() -> void:
 ## Gives a built car a new colour.
 func repaint(colour: Color) -> void:
 	paint = colour
+	if _street != null:
+		_street.repaint(colour)
+		return
 	var body := get_node_or_null("Body") as MeshInstance3D
 	if body == null:
 		return
@@ -215,6 +227,13 @@ func repaint(colour: Color) -> void:
 		_dress_model(body)
 
 
+func _build_street_model() -> void:
+	_street = StreetModel.of(street_model, _car)
+	add_child(_street)
+	_street.repaint(paint)
+	_add_shadow(StreetModel.parts(street_model).height)
+
+
 func _build_model_body() -> void:
 	_make_lenses()
 	var body := MeshInstance3D.new()
@@ -222,15 +241,19 @@ func _build_model_body() -> void:
 	body.mesh = _model.body
 	body.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	_dress_model(body)
-	# Every lamp near the car draws it again for its shadow, so the built body, which has a hundredth of the
-	# triangles, casts the shadow in its place. It is a taller car, and is pressed down to the model's height.
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(body)
+	_add_shadow(body.mesh.get_aabb().end.y)
+
+
+# Every lamp near a detailed car draws it again for its shadow, so the built body, which has a hundredth of the
+# triangles, casts the shadow in its place, pressed or stretched to the model's height.
+func _add_shadow(height: float) -> void:
 	var shadow := MeshInstance3D.new()
 	shadow.name = "Shadow"
 	shadow.mesh = _built_body_mesh()
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	shadow.scale.y = body.mesh.get_aabb().end.y / shadow.mesh.get_aabb().end.y
+	shadow.scale.y = height / shadow.mesh.get_aabb().end.y
 	add_child(shadow)
 
 
@@ -358,6 +381,8 @@ func _make_lenses() -> void:
 
 # Where a lamp is on this car: "head_lamp", "tail_lamp" or "reverse_lamp", on the left (-1) or the right (+1).
 func _lamp_at(lamp: String, side: float) -> Vector3:
+	if _street != null:
+		return _street.lamp_at("head" if lamp == "head_lamp" else "tail") * Vector3(side, 1.0, 1.0)
 	if _model.is_empty():
 		return CarBody.lamp_position(style, _car.spec, lamp, side)
 	return _MODEL_LAMPS[lamp] * Vector3(side, 1.0, 1.0)
@@ -369,8 +394,9 @@ func _build_lamps() -> void:
 	for side: float in [-1.0, 1.0]:
 		var corner := "L" if side < 0.0 else "R"
 		var head := _lamp_at("head_lamp", side)
-		# The model has head and tail lenses of its own.
-		if _model.is_empty():
+		# The models have head and tail lenses of their own.
+		var built := _model.is_empty() and _street == null
+		if built:
 			_add_lens("HeadLamp" + corner, head, CarBody.lamp_size(style, "head_lamp"), _head_lens)
 		var lamp := SpotLight3D.new()
 		lamp.name = "Headlight" + corner
@@ -392,9 +418,10 @@ func _build_lamps() -> void:
 		lamp.add_to_group(LookPresets.HEADLIGHT_GROUP)
 		add_child(lamp)
 		headlights.append(lamp)
-		if _model.is_empty():
+		if built:
 			_add_lens("TailLamp" + corner, _lamp_at("tail_lamp", side), CarBody.lamp_size(style, "tail_lamp"), _tail_lens)
-		_add_lens("ReverseLamp" + corner, _lamp_at("reverse_lamp", side), CarBody.lamp_size(style, "reverse_lamp"), _reverse_lens)
+		if _street == null:
+			_add_lens("ReverseLamp" + corner, _lamp_at("reverse_lamp", side), CarBody.lamp_size(style, "reverse_lamp"), _reverse_lens)
 	var behind := Vector3(0.0, 0.35, spec.length * 0.5 + 0.7)
 	tail_glow = _glow("TailGlow", behind, _TAIL_COLOR, 6.0)
 	reverse_glow = _glow("ReverseGlow", behind, Color.WHITE, 7.0)
@@ -407,6 +434,9 @@ func _build_windows() -> void:
 	add_child(holder)
 	if not _model.is_empty():
 		_build_model_windows(scene, holder)
+		return
+	if _street != null:
+		_build_street_windows(scene, holder)
 		return
 	for side: float in [-1.0, 1.0]:
 		for i in CarBody.window_count(style):
@@ -437,6 +467,33 @@ func _build_model_windows(scene: PackedScene, holder: Node3D) -> void:
 		holder.add_child(window)
 		_windows.append(window)
 		_window_sides.append(-1.0 if i == 0 else 1.0)
+
+
+# The glass is in the model's picture, so the breakable pane over it is not drawn, and the model shows a hole once it goes.
+func _build_street_windows(scene: PackedScene, holder: Node3D) -> void:
+	for side: float in [-1.0, 1.0]:
+		for i in _street.window_count():
+			var window: Breakable = scene.instantiate()
+			window.name = "Window%s%d" % ["L" if side < 0.0 else "R", i + 1]
+			window.position = _street.window_at(i, side)
+			window.rotation.y = PI * 0.5
+			(window.get_node("Whole/MeshInstance3D") as MeshInstance3D).visible = false
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(_street.window_size(i).x, _street.window_size(i).y, 0.02)
+			(window.get_node("Whole/CollisionShape3D") as CollisionShape3D).shape = shape
+			window.broken.connect(_show_broken_windows)
+			holder.add_child(window)
+			_windows.append(window)
+			_window_sides.append(side)
+
+
+func _show_broken_windows() -> void:
+	var gone := Vector4.ZERO
+	var each_side := _street.window_count()
+	for i in _windows.size():
+		if _windows[i].is_broken():
+			gone[(0 if _window_sides[i] < 0.0 else 2) + i % each_side] = 1.0
+	_street.show_broken(gone)
 
 
 func _add_lens(lens_name: String, at: Vector3, size: Vector2, material: Material) -> void:
@@ -528,7 +585,7 @@ static func _material(id: String) -> StandardMaterial3D:
 func _show_lights() -> void:
 	if _tail_lens == null:
 		return
-	_head_lens.emission_energy_multiplier = 8.0 if headlights_on else 0.0
+	_head_lens.emission_energy_multiplier = HEAD_EMISSION if headlights_on else 0.0
 	for i in headlights.size():
 		headlights[i].visible = headlights_on and (i == 0 or not _one_beam)
 	var braking := _braking
@@ -538,6 +595,8 @@ func _show_lights() -> void:
 	_reverse_lens.emission_energy_multiplier = REVERSE_EMISSION if _reversing else 0.0
 	reverse_glow.light_energy = REVERSE_GLOW_ENERGY
 	reverse_glow.visible = _reversing
+	if _street != null:
+		_street.show_lamps(_head_lens.emission_energy_multiplier, _tail_lens.emission_energy_multiplier, _reversing)
 
 
 # A hard crash breaks the windows on the side it came from, and a harder one breaks them all.

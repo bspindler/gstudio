@@ -193,6 +193,12 @@ func _build_screens() -> void:
 	add_child(pause_menu)
 	pause_menu.restart_requested.connect(_restart)
 	pause_menu.new_game_requested.connect(_start_new_game)
+	pause_menu.driving = settings.driving
+	player.tuning = settings.driving
+	# A game that keeps no save, as in a test, leaves the player's settings alone too.
+	pause_menu.driving_changed.connect(func() -> void:
+		if not save_path.is_empty():
+			settings.save_to())
 	pause_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	if harbor.district != null:
 		street_hud.setup(harbor.district, player, police, sight)

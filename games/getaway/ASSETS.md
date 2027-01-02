@@ -166,6 +166,24 @@ the badge on the wheel are hidden, and the tyres and every part that carried a l
 | --- | --- | --- | --- |
 | `player_car` | A mid-engined concept car with an interior (glTF binary) | CC-BY-4.0 | https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/44b6f9bdb08a5b16e92b91857ec3c87de9401dfa/Models/CarConcept/glTF-Binary/CarConcept.glb |
 
+### Traffic and police cars
+
+From [Mint](https://mint.gg/free-3d-models), which gives its free models away under
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). Mint makes its models with AI. These were picked
+because they carry no maker's badge and are not a copy of one real car. `src/vehicle/street_model.gd` resizes them, cuts
+out their wheels and adds the paint, the lamps and the breaking windows.
+
+| id | What it is | Model | License | Download |
+| --- | --- | --- | --- | --- |
+| `traffic_two_door` | Old two-door saloon | [two-door-sedan](https://mint.gg/free-3d-models/two-door-sedan) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/7fa4986890ccaf5f164448ac1afae5b585a7e31aa9621e9e269c8258f0f99859 |
+| `traffic_saloon` | Modern four-door saloon | [navy-blue-sedan-car](https://mint.gg/free-3d-models/navy-blue-sedan-car) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/57fd6c8184b092b1a7eebf1939194481e28ab1da39aa2f893d1a209e56f21778 |
+| `traffic_taxi` | Taxi | [white-taxi-sedan](https://mint.gg/free-3d-models/white-taxi-sedan) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/9dcd51cfe5e885605faf5c3903454359aa2ab33c771b12c433a623e10eec1862 |
+| `traffic_coupe` | Two-door coupe | [burgundy-coupe-car](https://mint.gg/free-3d-models/burgundy-coupe-car) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/8dc27bb8fbaba7427136ce738f47eb11ab85cf64df5716762564bb9b63eac914 |
+| `traffic_pickup` | Pickup truck | [single-cab-pickup-truck](https://mint.gg/free-3d-models/single-cab-pickup-truck) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/c170704263b5aee466d06ae24d89c3b368baa5d3402447932a01692a1e16c790 |
+| `traffic_step_van` | Delivery van | [white-step-van](https://mint.gg/free-3d-models/white-step-van) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/9ea1ad29c8bc5917fa069f604c773f9fe885fca33773a715b557c5f135b3bb3d |
+| `traffic_rusty_van` | Rusty old van | [rusty-old-van](https://mint.gg/free-3d-models/rusty-old-van) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/c2468cac9e90268b1be8ed2f7562da8f8922586f362cea31449e873ee58df41d |
+| `police_cruiser` | Black-and-white police car | [black-and-white-police-car](https://mint.gg/free-3d-models/black-and-white-police-car) | CC0-1.0 | https://cdn.mint.gg/owned-artifacts/4ca9977517ee4cd3c8c1a12a44be9796942fc34b1e3f9334f9b6e0ca58af716c |
+
 ### Streets
 
 Building fronts and street furniture from [Poly Haven](https://polyhaven.com), which publishes every asset under
