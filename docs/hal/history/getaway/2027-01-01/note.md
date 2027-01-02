@@ -65,3 +65,17 @@ These were planned but not built, in the order I would take them:
 6. **Stone ledge:** a line above the ground floor to break up flat walls. The metal dock sheds stay without one.
 
 All six suit the game's wet, lived-in night mood. They are still polish, though. The bigger gap is the job structure you asked for, which isn't built and wasn't in this plan. I would plan its first small piece alongside the lantern.
+
+## Run run-2027-01-02T06-00-05-922Z
+
+**What makes it itself:** a small-time criminal in a cold, rainy harbor city, with a hideout to get back to.
+
+- **Kept and strengthened:** the lanterns make the hideout the one warm spot in the alley (HAL-511), and the closed shops now look like real places after hours (HAL-513). Neither adds a live light.
+- **Not fixed:** the garage ceiling still looks wet and glossy (HAL-512). Screen reflections on the High setting are a possible cause, but that is unverified.
+- **Score:** 97.5 to 90 after the lanterns, then flat. Smoothness was 100 at the last check. I'd compare escape counts over more runs before reading anything into the drop.
+- **Next:** a first small job that gives the player a reason to leave the hideout and come back.
+
+Changes:
+- HAL-511 polish(getaway): Mount a large glowing lantern on each side of the hideout door: **merged** (0.6.5)
+- HAL-512 fix(getaway): Keep the parking garage ceiling dry instead of rain-soaked and glossy: **merged** (0.6.6)
+- HAL-513 polish(getaway): Give dark street-level display windows a visible interior behind the glass: **merged** (0.6.7)
