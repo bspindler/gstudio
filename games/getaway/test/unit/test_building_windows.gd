@@ -79,6 +79,51 @@ func test_each_upper_window_has_a_stone_sill_under_it():
 	assert_eq(batch.boxes.size(), 0, "sills are not solid")
 
 
+func test_display_panes_have_their_own_material_and_upper_floors_keep_theirs():
+	var shop := BuildingKit.Batch.new()
+	BuildingKit.shopfront(shop, _PLOT, _PLOT, Rng.new(1))
+	assert_false(shop._surfaces.has("windows"))
+	# 3 m bays on sides 18 m and 12 m long once the corners are left bare.
+	assert_eq(shop._surfaces["shop_windows"].vertices.size(), (6 + 4 + 6 + 4) * 4)
+	var upper := BuildingKit.Batch.new()
+	BuildingKit.window_band(upper, _PLOT, 4.9, 1.5, Rng.new(1))
+	assert_true(upper._surfaces.has("windows"))
+	assert_false(upper._surfaces.has("shop_windows"))
+	assert_ne(BuildingKit.material("shop_windows"), BuildingKit.material("windows"))
+
+
+func test_a_shopfront_still_draws_the_same_numbers():
+	var used := Rng.new(5)
+	BuildingKit.shopfront(BuildingKit.Batch.new(), _PLOT, _PLOT, used)
+	var expected := Rng.new(5)
+	expected.randi_range(0, 2)
+	for side in 4:
+		expected.randi_range(0, 31)
+		expected.randi_range(0, 15)
+	assert_eq(used.randf(), expected.randf())
+
+
+func test_a_display_pane_has_a_frame_mullions_and_a_glow_and_about_a_third_are_lit():
+	var images := BuildingKit._shop_images()
+	var glass: Image = images[0]
+	var light: Image = images[1]
+	var cell := BuildingKit._SHOP_CELL
+	var lit := 0
+	for row in BuildingKit._WINDOW_ROWS:
+		for col in BuildingKit._WINDOW_COLS:
+			var at := Vector2i(col, row) * cell
+			# The top of the first of the three lights, above anything on the shelves.
+			var glow := light.get_pixelv(at + Vector2i(8, 4)).get_luminance()
+			assert_gt(glow, 0.02, "even an unlit shop has a faint glow inside")
+			if glow > 0.2:
+				lit += 1
+			for x: int in BuildingKit._SHOP_MULLIONS:
+				var mullion := at + Vector2i(x, 4)
+				assert_lt(light.get_pixelv(mullion).get_luminance(), 0.01, "mullion gives no light")
+				assert_gt(glass.get_pixelv(mullion).get_luminance(), glass.get_pixelv(at + Vector2i(8, 4)).get_luminance(), "frame stands out from the glass")
+	assert_between(float(lit) / (BuildingKit._WINDOW_COLS * BuildingKit._WINDOW_ROWS), 0.25, 0.42)
+
+
 func test_a_shopfront_has_no_sills():
 	var batch := BuildingKit.Batch.new()
 	BuildingKit.shopfront(batch, _PLOT, _PLOT, Rng.new(1))

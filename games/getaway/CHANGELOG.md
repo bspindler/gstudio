@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.7 (2027-01-01)
+- Dark shop windows at street level now show a frame, a low sill, and dim shelves and boxes behind the glass, with a warm or cool light left on in about a third.
+
 ## 0.6.6 (2027-01-01)
 - The parking garage's ceiling and pillars are now dry, neutral grey concrete, so it feels more like shelter from the rain.
 

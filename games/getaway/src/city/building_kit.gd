@@ -72,6 +72,12 @@ const _WINDOW_ROWS := 16
 const _WINDOW_PX := 32
 const _WINDOW_M := 2.0
 const _WINDOW_SEED := 7
+# A shop's display panes have a grid of their own, cut from their texture the same way: the pixels to a pane,
+# where its two mullions stand, and where the low panel under the glass begins (rows count down from the top).
+const _SHOP_CELL := Vector2i(48, 40)
+const _SHOP_MULLIONS: Array[int] = [16, 31]
+const _SHOP_SILL_TOP := 31
+const _SHOP_SEED := 11
 # Bare wall between neighbouring windows: flats, then the slim piers of a shopfront.
 const _PIER_M := 0.8
 const _SHOP_PIER_M := 0.3
@@ -265,6 +271,8 @@ static func material(id: String) -> Material:
 	var made: Material
 	if id == "windows":
 		made = _window_material()
+	elif id == "shop_windows":
+		made = _shop_material()
 	elif _TINTED.has(id):
 		var tinted := AssetLib.material(_TINTED[id][0]).duplicate() as StandardMaterial3D
 		tinted.albedo_color = _TINTED[id][1]
@@ -388,7 +396,7 @@ static func shopfront(batch: Batch, plot: Rect2, lot: Rect2, rng: Rng) -> void:
 	for side in 4:
 		if not _on_lot_edge(plot, lot, side):
 			continue
-		_window_strip(batch, plot, side, 0.7, 2.3, rng, 3.0, _SHOP_PIER_M)
+		_window_strip(batch, plot, side, 0.7, 2.3, rng, 3.0, _SHOP_PIER_M, "shop_windows")
 		awning(batch, plot, side, colour)
 
 
@@ -543,7 +551,7 @@ static func _plinth(batch: Batch, middle: Vector3, basis: Basis, from: float, to
 
 
 ## One window to a bay about `window_m` wide, with `pier_m` of bare wall between neighbours.
-static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height: float, rng: Rng, window_m: float, pier_m: float = _PIER_M) -> void:
+static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height: float, rng: Rng, window_m: float, pier_m: float = _PIER_M, glass_material: String = "windows") -> void:
 	var length := _side_length(plot, side) - _CORNER_M * 2.0
 	if length < window_m:
 		return
@@ -561,7 +569,7 @@ static func _window_strip(batch: Batch, plot: Rect2, side: int, y: float, height
 	var bays := int(length / window_m)
 	var bay := length / bays
 	for i in bays:
-		batch.add_quad("windows", origin + along * (i * bay + pier_m * 0.5), along * (bay - pier_m), Vector3(0.0, height, 0.0), uv)
+		batch.add_quad(glass_material, origin + along * (i * bay + pier_m * 0.5), along * (bay - pier_m), Vector3(0.0, height, 0.0), uv)
 		uv.position.x += uv.size.x
 
 
@@ -642,6 +650,65 @@ static func _window_images() -> Array[Image]:
 			for bar: Rect2i in [Rect2i(middle.x - 1, pane.position.y, 2, pane.size.y), Rect2i(pane.position.x, middle.y - 1, pane.size.x, 2)]:
 				glass.fill_rect(bar, Color(0.04, 0.04, 0.05))
 				light.fill_rect(bar, Color.BLACK)
+	glass.generate_mipmaps()
+	light.generate_mipmaps()
+	return [glass, light]
+
+
+# A shop's display window at night: a frame, a low sill panel, and shelves and boxes dim behind the glass.
+static func _shop_material() -> StandardMaterial3D:
+	var images := _shop_images()
+	var made := StandardMaterial3D.new()
+	made.albedo_texture = ImageTexture.create_from_image(images[0])
+	made.roughness = 0.2
+	made.metallic = 0.2
+	made.emission_enabled = true
+	made.emission_texture = ImageTexture.create_from_image(images[1])
+	made.emission_energy_multiplier = 1.6
+	return made
+
+
+# The display panes and the light they give off, in that order. Every shop has a faint glow inside and about a
+# third have a lamp on, dimmer than upstairs because the panes are big and at eye level.
+static func _shop_images() -> Array[Image]:
+	var size := Vector2i(_WINDOW_COLS, _WINDOW_ROWS) * _SHOP_CELL
+	var glass := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
+	var light := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
+	var frame := Color(0.2, 0.18, 0.16)
+	glass.fill(frame)
+	light.fill(Color.BLACK)
+	var rng := Rng.new(_SHOP_SEED)
+	var lamps: Array[Color] = [Color(1.0, 0.78, 0.45), Color(1.0, 0.86, 0.6), Color(0.75, 0.85, 1.0)]
+	for row in _WINDOW_ROWS:
+		for col in _WINDOW_COLS:
+			var at := Vector2i(col, row) * _SHOP_CELL
+			var pane := Rect2i(at + Vector2i(2, 2), Vector2i(_SHOP_CELL.x - 4, _SHOP_SILL_TOP - 2))
+			var glow := Color(0.17, 0.14, 0.11)
+			if rng.randf() < 0.33:
+				var lamp: Color = rng.pick(lamps)
+				glow = lamp * lerpf(0.35, 0.6, rng.randf())
+			glass.fill_rect(pane, Color(0.09, 0.11, 0.14))
+			light.fill_rect(pane, glow)
+			# Two shelves, each with a few boxes standing on it, and a few more on the floor.
+			for shelf: int in [13, 22, _SHOP_SILL_TOP]:
+				var things: Array[Rect2i] = []
+				if shelf < _SHOP_SILL_TOP:
+					things.append(Rect2i(pane.position.x, at.y + shelf, pane.size.x, 1))
+				var x := rng.randi_range(1, 5)
+				while x < pane.size.x - 4:
+					var box := Vector2i(mini(rng.randi_range(3, 9), pane.size.x - x), rng.randi_range(3, 7))
+					things.append(Rect2i(Vector2i(pane.position.x + x, at.y + shelf - box.y), box))
+					x += box.x + rng.randi_range(1, 6)
+				for thing in things:
+					glass.fill_rect(thing, Color(0.04, 0.04, 0.045))
+					light.fill_rect(thing, glow * 0.3)
+			for x: int in _SHOP_MULLIONS:
+				var mullion := Rect2i(at.x + x, pane.position.y, 2, pane.size.y)
+				glass.fill_rect(mullion, frame)
+				light.fill_rect(mullion, Color.BLACK)
+			# The sill panel, set in from the frame.
+			var panel := Rect2i(at.x + 3, at.y + _SHOP_SILL_TOP + 2, _SHOP_CELL.x - 6, _SHOP_CELL.y - _SHOP_SILL_TOP - 4)
+			glass.fill_rect(panel, Color(0.11, 0.1, 0.09))
 	glass.generate_mipmaps()
 	light.generate_mipmaps()
 	return [glass, light]
