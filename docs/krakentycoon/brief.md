@@ -59,7 +59,11 @@ the exact numbers. Before 0.2.0, $340 was always right, $225 never won, follow-u
 
 ## Ideas
 
-- Season 1 is forgiving: a careful owner always wins it. Fine for a first season; a higher goal would be the first thing to try.
+- Season 1 only looks forgiving. The careful owner compares hundreds of plans a week; a person does not, and the operator was
+  stuck under $12,000. Owners who play by rules of thumb (300 seasons): never touching price or fleet wins about 0%, $340 with
+  quality checks when overbooked 69%, a second truck by week 10 as well 89%. Judge season 1 by them. The goal stays $15,000.
+- 0.8.0, operator: it was not clear why a week is overbooked. Expected bookings are never random (only who says yes on the day
+  is), so the plan page now explains them with `whyBusy()`, and says what cuts the slots.
 
 ---
 

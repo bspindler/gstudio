@@ -2,6 +2,12 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.8.0 (2027-01-01)
+- The plan now says why you have more or fewer bookings than last week: who is due back, referrals, your ads, your price, your reviews, or something in town. It changes as you change the plan.
+- It also says what is leaving you less room than usual, like rain, someone out sick, or time you gave away in a dilemma.
+- Ruth has a new lesson for the first time you are overbooked: would a higher price make more?
+- Fixed: in season 2, settling your only open invoice early for a discount could freeze the page.
+
 ## 0.7.0 (2027-01-01)
 - Ruth, a coach, can take you through a season: one idea a week, a guess before the trucks go out, and what your own numbers said after.
 - Ruth also speaks up before an expensive mistake, like spending the sales tax or asking worn-out people for overtime. You can always run the week anyway.

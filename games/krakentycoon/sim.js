@@ -339,8 +339,10 @@ function lend(s, d) {
     forget() { s.rivals = s.rivals.filter((visit) => !same(visit)); },
   };
 }
-/** What the page shows for a dilemma: its words, and the answers with what each costs. */
+/** What the page shows for a dilemma: its words, and the answers with what each costs. Once it is answered the words
+ *  are kept, because the answer may have changed what they were about. */
 export function ask(s, d) {
+  if (d.asked) return d.asked;
   const one = dilemma(d.id);
   const lent = lend(s, d);
   return { title: one.title, text: one.text(s, d, lent), answers: one.answers(s, d, lent).map(({ label, what }) => ({ label, what })) };
@@ -348,6 +350,7 @@ export function ask(s, d) {
 export function answer(s, d, k) {
   if (d.said) return d.said;
   const lent = lend(s, d);
+  d.asked = ask(s, d);
   return (d.said = dilemma(d.id).answers(s, d, lent)[k].go(s, d, lent));
 }
 export const unanswered = (s) => s.dilemmas.filter((d) => !d.said);
@@ -374,30 +377,53 @@ const takenPlaces = (s) => new Set([...s.due, ...s.rivals].map((d) => placeOf(d.
 const PLAN = ['season', 'week', 'due', 'price', 'ads', 'care', 'qa', 'collect', 'routes', 'trucks', 'training', 'auto', 'branch', 'crew', 'hours', 'extra', 'premium', 'serviced', 'stars'];
 const planOf = (s) => ({ ...Object.fromEntries(PLAN.map((key) => [key, s[key]])), ads: [...s.ads], extra: { ...s.extra }, crew: s.crew.map((p) => ({ ...p })), due: s.due.map((d) => ({ ...d })) });
 
-/** Why this week's profit was not last week's: starts from last week, changes one thing at a time to this week's, and
- *  says what each was worth. What the forecast cannot explain is luck. The parts add up to the whole difference. */
-function explain(last, plan, profit, expected) {
-  const parts = [];
-  const mix = { ...last.plan, owed: [], cash: 0, tax: 0 };
-  let at = last.expected;
-  const change = (id, next) => {
-    Object.assign(mix, next);
-    const then = forecast(mix).profit;
-    parts.push({ id, amount: then - at });
-    at = then;
-  };
+const bare = (plan) => ({ ...plan, owed: [], cash: 0, tax: 0 });
+/** Goes from one week's plan to the next a step at a time, and forecasts after each step. */
+function steps(before, plan) {
+  const mix = bare(before);
   const only = (...keys) => Object.fromEntries(keys.map((key) => [key, plan[key]]));
-  change('regulars', { due: plan.due.map((d) => ({ ...d, week: d.week - plan.week + last.plan.week })) });
-  change('town', only('week', 'due'));
-  change('price', only('price'));
-  change('ads', only('ads'));
-  change('services', only('care', 'qa', 'collect', 'routes'));
-  change('growth', only('trucks', 'training', 'auto', 'branch'));
-  change('crew', only('crew', 'hours'));
-  change('choices', only('extra', 'premium', 'serviced'));
-  change('stars', only('stars'));
+  return Object.entries({
+    regulars: { due: plan.due.map((d) => ({ ...d, week: d.week - plan.week + before.week })) },
+    town: only('week', 'due'),
+    price: only('price'),
+    ads: only('ads'),
+    services: only('care', 'qa', 'collect', 'routes'),
+    growth: only('trucks', 'training', 'auto', 'branch'),
+    crew: only('crew', 'hours'),
+    choices: only('extra', 'premium', 'serviced'),
+    stars: only('stars'),
+  }).map(([id, next]) => ({ id, f: forecast(Object.assign(mix, next)) }));
+}
+const biggestFirst = (parts) => parts.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+
+/** Why this week's profit was not last week's: what each step was worth. What the forecast cannot explain is luck.
+ *  The parts add up to the whole difference. */
+function explain(last, plan, profit, expected) {
+  let at = last.expected;
+  const parts = steps(last.plan, plan).map(({ id, f }) => {
+    const amount = f.profit - at;
+    at = f.profit;
+    return { id, amount };
+  });
   parts.push({ id: 'luck', amount: (profit - expected) - (last.profit - last.expected) });
-  return parts.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  return biggestFirst(parts);
+}
+
+/** Why the plan expects more or fewer bookings than last week's did; null in the first week. Regulars count twice: as
+ *  the ones due back (`due`), and as the referrals they send (`word`). Nothing here is luck: that comes on the day. */
+export function whyBusy(s) {
+  if (!s.last) return null;
+  const first = forecast(bare(s.last.plan));
+  let at = first;
+  const parts = [];
+  for (const { id, f } of steps(s.last.plan, s)) {
+    const back = f.back - at.back;
+    const won = f.won - at.won;
+    if (id === 'regulars') parts.push({ id: 'due', amount: back }, { id: 'word', amount: won });
+    else parts.push({ id, amount: back + won });
+    at = f;
+  }
+  return { before: first.back + first.won, now: at.back + at.won, dueBefore: first.due.length, parts: biggestFirst(parts) };
 }
 
 /** A free home for a new customer. Door hangers go to the streets you already work; anyone else can live anywhere. */

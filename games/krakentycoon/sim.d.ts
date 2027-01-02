@@ -7,7 +7,8 @@ export type Person = {
   id: number; name: string; skill: number; wage: number; floor: number; mood: number; weeks: number; bonus: boolean; out: boolean; offer: number; long: number;
   last: { jobs: number; room: number; pay: number; work: number; bonus: number } | null;
 };
-export type Dilemma = { id: string; home?: number; from?: number; who?: number; other?: number; said?: string };
+export type Asked = { title: string; text: string; answers: Array<{ label: string; what: string }> };
+export type Dilemma = { id: string; home?: number; from?: number; who?: number; other?: number; said?: string; asked?: Asked };
 export type State = {
   v: number; seed: number; extra: { cost: number; sales: number; slots: number }; premium: number; serviced: boolean;
   dilemmas: Dilemma[]; met: Record<string, number>; rivals: Visit[]; quits: number; coach: Coach; crew: Person[]; hired: number[]; hours: Hours; season: 1 | 2; week: number; cash: number; stars: number; trucks: number; ads: number[]; price: Price;
@@ -48,7 +49,7 @@ export const MAX_TRUCKS: number;
 export const INVESTMENTS: Array<{ id: string; name: string; cost: number }>;
 export const MEDALS: Array<{ id: string; name: string; how: string }>;
 export function fresh(season: 1 | 2, seed?: number): State;
-export function ask(s: State, d: Dilemma): { title: string; text: string; answers: Array<{ label: string; what: string }> };
+export function ask(s: State, d: Dilemma): Asked;
 export function answer(s: State, d: Dilemma, k: number): string;
 export function unanswered(s: State): Dilemma[];
 export function goingRate(s: State, skill: number): number;
@@ -64,6 +65,8 @@ export function yours(s: State): number;
 export function hasWon(s: State): boolean;
 export function conditions(season: 1 | 2, week: number): Conditions;
 export function forecast(s: State): Forecast;
+export type Busy = { before: number; now: number; dueBefore: number; parts: Array<{ id: 'due' | 'word' | Exclude<Cause['id'], 'regulars' | 'luck'>; amount: number }> };
+export function whyBusy(s: State): Busy | null;
 export function runWeek(s: State, random: () => number): Week;
 export function blocked(s: State, id: string): string;
 export function invest(s: State, id: string): boolean;

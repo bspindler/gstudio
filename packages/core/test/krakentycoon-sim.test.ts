@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNELS, HANGERS, MANAGERS, RULES, answer, applicants, ask, blocked, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, setWage, owed, runWeek, unanswered, yours, type State } from '../../../games/krakentycoon/sim.js';
+import { CHANNELS, HANGERS, MANAGERS, RULES, answer, applicants, ask, blocked, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, setWage, owed, runWeek, unanswered, whyBusy, yours, type State } from '../../../games/krakentycoon/sim.js';
 import { LESSONS, farewell, lesson, listen, onInvesting, warning } from '../../../games/krakentycoon/coach.js';
 import { DILEMMAS } from '../../../games/krakentycoon/dilemmas.js';
 import { PLACES, LINES, TOWN, YARD, grime, lengthOf, placeOf, rounds, route } from '../../../games/krakentycoon/town.js';
@@ -130,6 +130,38 @@ describe('kraken tycoon: the books', () => {
     s.dilemmas = [];
     const why = runWeek(s, never).why!;
     expect(why.filter((part) => Math.abs(part.amount) > 1).map((part) => part.id).sort()).toEqual(['ads', 'luck']);
+  });
+
+  it('says why there are more or fewer bookings than last week, in parts that add up, before the week is run', () => {
+    for (const season of [1, 2] as const) for (let seed = 0; seed < 8; seed++) {
+      const s = Object.assign(fresh(season, seed), { cash: 50_000 });
+      const random = dice(seed);
+      expect(whyBusy(s)).toBe(null);
+      while (!s.over) {
+        Object.assign(s, { price: ([225, 275, 340] as const)[Math.floor(random() * 3)], care: random() < 0.5, ads: [0, 0, 0].map(() => Math.floor(random() * 3)) });
+        const why = whyBusy(s);
+        const f = forecast(s);
+        if (why) {
+          expect(why.now).toBeCloseTo(f.back + f.won, 6);
+          expect(why.parts.reduce((a, part) => a + part.amount, 0)).toBeCloseTo(why.now - why.before, 6);
+        }
+        const { likely } = runWeek(s, random);
+        if (!s.over) expect(whyBusy(s)!.before).toBeCloseTo(likely, 6);
+      }
+    }
+  });
+
+  it('puts a busy week down to what caused it', () => {
+    const s = fresh(1);
+    for (let i = 0; i < 3; i++) runWeek(s, always);
+    // Week 4: the customers of week 1 are due, and nothing else about the plan has changed.
+    expect(whyBusy(s)!.parts[0]!.id).toBe('due');
+    const ads = (n: number) => whyBusy({ ...s, ads: [n, 1, 0] })!.parts.find((part) => part.id === 'ads')?.amount ?? 0;
+    expect(ads(1)).toBe(0);
+    expect(ads(3)).toBeGreaterThan(1);
+    expect(whyBusy({ ...s, price: 340 })!.parts.find((part) => part.id === 'price')!.amount).toBeLessThan(-1);
+    runWeek(s, never);
+    expect(whyBusy(s)!.parts.find((part) => part.id === 'town')!.amount).toBeGreaterThan(0.5); // the spring rush
   });
 
   it('makes a planned round shorter, worth paying for on a busy week and not on a quiet one', () => {
@@ -336,6 +368,25 @@ describe('kraken tycoon: dilemmas', () => {
     }
   });
 
+  it('still reads the same after the answer, whatever the answer changed', () => {
+    const met = new Set<string>();
+    for (const season of [1, 2] as const) for (let seed = 0; seed < 60; seed++) {
+      const s = fresh(season, seed);
+      const random = dice(seed);
+      while (!s.over) {
+        for (const d of s.dilemmas) {
+          const before = ask(s, d);
+          answer(s, d, seed % before.answers.length);
+          expect(ask(s, d), d.id).toEqual(before);
+          met.add(d.id);
+        }
+        runWeek(s, random);
+      }
+    }
+    expect(met).toContain('discount'); // its answer pays the very invoice it was about
+    expect(met.size).toBeGreaterThan(10);
+  });
+
   it('has no answer that is free of every cost except the one that gives something up', () => {
     // The first answer always costs money or time.
     for (const { id } of DILEMMAS) {
@@ -497,6 +548,20 @@ describe('kraken tycoon: the coach', () => {
     expect(say({ ads: [5, 5, 3], price: 225 })).toMatch(/more jobs than you have room for/);
   });
 
+  it('asks about the top price the first time the truck is overbooked, and keeps asking while you try the prices', () => {
+    const s = fresh(1);
+    Object.assign(s.coach, { on: true, met: ['slots', 'price'] });
+    Object.assign(s, { week: 4, ads: [1, 1, 0] });
+    expect(lesson(s)?.id).not.toBe('full');
+    s.ads = [3, 3, 2];
+    for (const price of [225, 275, 340] as const) expect(lesson({ ...s, price })?.id).toBe('full');
+    expect(warning(s)).toBe(null); // one voice at a time
+    const one = lesson(s)!;
+    const [right] = one.judge!(s, runWeek(structuredClone(s), dice(1)), s);
+    const better = forecast({ ...s, price: 340, qa: true }).profit > forecast({ ...s, price: 275 }).profit;
+    expect(one.options![right]).toBe(better ? 'More' : 'Less');
+  });
+
   it('rarely interrupts an owner who is careful', () => {
     let weeks = 0;
     let warned = 0;
@@ -648,6 +713,28 @@ describe('kraken tycoon: what it teaches', () => {
         expect(free.weeksAt[price] / free.weeks, `season ${season}, weeks at $${price}`).toBeGreaterThan(0.1);
       }
     }
+  }, 30_000);
+
+  it('lets a person with a few good habits win season 1, and not one who never touches the price or the fleet', () => {
+    // Plays by rules of thumb, not by weighing every plan: this is what the first season should be judged by.
+    const person = (o: { top?: boolean; truck?: boolean }): Owner => (s) => {
+      for (const d of unanswered(s)) answer(s, d, 0);
+      if (s.crew.length < s.trucks) hire(s, applicants(s).at(-1)?.id ?? -1);
+      for (const p of s.crew) if (p.mood < 55) setWage(s, p.id, Math.max(p.wage, goingRate(s, p.skill) + RULES.raise));
+      Object.assign(s, { price: 275, ads: [1, 1, 1], care: s.due.filter((d) => d.week === s.week).length >= 3 });
+      let f = forecast(s);
+      s.routes = f.back + f.won >= 9;
+      f = forecast(s);
+      const full = f.back + f.won > f.slots;
+      if (o.top && full) s.price = 340;
+      s.qa = s.price === 340 || (!!o.top && s.stars < 4.55);
+      f = forecast(s);
+      if (o.truck && s.week <= 10 && s.trucks < 2 && f.back + f.won > f.slots && yours(s) >= 5000) invest(s, 'truck');
+    };
+    expect(play(1, person({}), 150).won).toBeLessThan(0.1);
+    const top = play(1, person({ top: true }), 150).won;
+    expect(top).toBeGreaterThan(0.5);
+    expect(play(1, person({ top: true, truck: true }), 150).won).toBeGreaterThan(top);
   }, 30_000);
 
   it('makes retention pay, once there is somebody to keep', () => {

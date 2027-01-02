@@ -160,13 +160,13 @@
 <script type="module">
 import { createStudio, resolveEndpoint } from '../sdk/studio-sdk.js';
 import {
-  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, answer, applicants, ask, blocked, conditions, crewCost, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, owed, rules, runWeek, setWage, total, unanswered, yours,
+  CHANNELS, INVESTMENTS, MEDALS, PRICES, RULES, STAR_GOAL, answer, applicants, ask, blocked, conditions, crewCost, customers, forecast, fresh, goingRate, hasWon, hire, invest, matchOffer, owed, rules, runWeek, setWage, total, unanswered, whyBusy, yours,
 } from './sim.js';
 import { COACH, farewell, lesson, listen, onInvesting, warning } from './coach.js';
 import { CABS, COLOURS, createMap } from './map.js';
 import { createSound } from './sound.js';
 
-const studio = createStudio({ game: 'krakentycoon', version: '0.7.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
+const studio = createStudio({ game: 'krakentycoon', version: '0.8.0', endpoint: resolveEndpoint(location, window.STUDIO_CONFIG) });
 const $ = (id) => document.getElementById(id);
 const money = (x) => (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
 const signed = (x) => (x >= 0 ? '+' : '') + money(x);
@@ -300,6 +300,43 @@ const TABS = { plan: 'Plan', crew: 'Crew', grow: 'Grow', books: 'Books', medals:
 const HOURS = { easy: ['Easy week', '3 fewer jobs each, people rest'], normal: ['Normal', 'A full week is tiring'], over: ['Overtime', '3 more jobs each, at a price'] };
 const PRICE_NAMES = { 225: ['Basic wash', 'Fills empty trucks'], 275: ['Standard', 'Fair all round'], 340: ['Premium', 'Best when busy'] };
 
+/** What moved the bookings since last week, in words. */
+function whyMoved(id, up, f, why) {
+  const { plan } = s.last;
+  const was = conditions(s.season, s.week - 1);
+  const news = { rush: ['The spring rush is on', 'The spring rush is over'], referral: ['A neighborhood group recommends you', 'Last week\'s recommendation has passed'], rival: ['The rival is in town', 'The rival has left town'], winter: ['Winter halves the home leads', 'Winter is over'] };
+  const spent = (ads) => money(ads.reduce((a, n, i) => a + n * CHANNELS[i].cost, 0));
+  return {
+    due: `${count(f.due.length, 'customer is', 'customers are')} due back, ${why.dueBefore} last week`,
+    word: `${up ? 'More' : 'Fewer'} referrals: you have ${count(customers(s), 'customer')}, ${plan.due.length} a week ago`,
+    town: Object.keys(news).filter((key) => f.now[key] !== was[key]).map((key) => news[key][+!f.now[key]]).join('. '),
+    price: `Your price, ${money(plan.price)} to ${money(s.price)}`,
+    ads: spent(plan.ads) === spent(s.ads) ? 'Your ads, spent in other places' : `Your ads, ${spent(plan.ads)} to ${spent(s.ads)}`,
+    services: 'Your follow-ups and quality checks',
+    growth: 'What you invested in',
+    stars: `Your reviews, ${plan.stars.toFixed(2)} to ${s.stars.toFixed(2)} stars`,
+  }[id];
+}
+function busyWhy(f) {
+  const why = whyBusy(s);
+  if (!why) return `<small>All of it is new work: customers come due ${RULES.returnWeeks} weeks after each visit.</small>`;
+  const by = why.now - why.before;
+  const tenths = (x) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(1);
+  const big = why.parts.filter((part) => Math.abs(part.amount) >= 0.4).slice(0, 4);
+  const rest = by - big.reduce((a, part) => a + part.amount, 0);
+  return `<p><strong>${Math.abs(by) < 0.5 ? 'About as many bookings as last week\'s plan' : `Why about ${Math.max(1, Math.round(Math.abs(by)))} ${by > 0 ? 'more' : 'fewer'} than last week's plan`}</strong></p>
+    ${big.map((part) => row(`<small>${whyMoved(part.id, part.amount > 0, f, why)}</small>`, tenths(part.amount), part.amount < 0 ? 'down' : 'up')).join('')}
+    ${big.length && Math.abs(rest) >= 0.1 ? row('<small>Everything else</small>', tenths(rest)) : ''}
+    <small>This is the average for your plan. On the day a few more or fewer say yes, and that part is luck.</small>`;
+}
+/** What leaves less room than usual this week. */
+function lessRoom(f) {
+  const out = s.crew.filter((p) => p.out).map((p) => `${p.name} is out sick for part of it (−${RULES.mood.sickSlots})`);
+  const slow = s.crew.filter((p) => p.weeks < RULES.hire.slowWeeks).map((p) => `${p.name} is still learning (−${RULES.hire.slow})`);
+  const why = [...out, ...slow, f.now.rain && 'rain (−2 a truck)', s.hours === 'easy' && 'an easy week (−3 each)', s.extra.slots > 0 && `your answer to this week's dilemma (−${s.extra.slots})`].filter(Boolean);
+  return why.length && s.crew.length ? `<div class="tip"><strong>Less room than usual:</strong> ${why.join(', ')}.</div>` : '';
+}
+
 function planPage(f) {
   const two = s.season === 2;
   const now = f.back + f.won;
@@ -320,6 +357,8 @@ function planPage(f) {
     <div class="row"><div><strong>About ${Math.round(now)} bookings for ${f.slots} slots</strong>
       <div class="room" role="img" aria-label="${f.back.toFixed(0)} returning and ${f.won.toFixed(0)} new, for ${f.slots} slots"><i style="width:${share(f.back)}%"></i><i style="width:${share(f.won)}%"></i></div>
       <small><span class="up">${f.back.toFixed(1)} returning</span> of ${f.due.length} due back, <span class="gold">${f.won.toFixed(1)} new</span></small></div></div>
+    ${lessRoom(f)}
+    ${busyWhy(f)}
     ${s.coach.on && warning(s) ? '' : `<div class="tip">${advice}</div>`}
     <h2>Price per job</h2>
     <div class="prices">${PRICES.map((p) => `<button data-act="price" data-key="${p}" aria-pressed="${s.price === p}">${PRICE_NAMES[p][0]}<b class="num">$${p}</b><small>${PRICE_NAMES[p][1]}</small></button>`).join('')}</div>

@@ -30,6 +30,24 @@ export const LESSONS = [
     },
   },
   {
+    // Asked of the standard price, so that the question stays put while the player tries the others.
+    id: 'full', season: 1, when: (s) => { const f = withPlan(s, { price: 275 }); return s.week >= 3 && s.crew.length > 0 && f.back + f.won > f.normal + 1; },
+    say: (s) => {
+      const f = withPlan(s, { price: 275 });
+      return `You are full. At $275 about ${Math.round(f.back + f.won)} people want you this week, and you have room for ${f.normal}. That is not luck: it is your ads, your regulars and their neighbors. When you cannot serve everybody, the price decides who you serve.`;
+    },
+    ask: () => 'Would $340 with quality checks make more profit this week than $275, or less?', options: ['More', 'Less'],
+    judge: (s) => {
+      const top = withPlan(s, { price: 340, qa: true });
+      const usual = withPlan(s, { price: 275 });
+      const gain = top.profit - usual.profit;
+      const about = (f) => `about ${Math.round(f.back + f.won)} bookings for ${f.slots} slots and ${money(f.profit)} profit`;
+      return [gain > 0 ? 0 : 1, `$275 was set for ${about(usual)}. $340 with quality checks was set for ${about(top)}. ${gain > 0
+        ? 'Fewer people say yes, and most of those were people you had no room for. Go back to $275 when the truck has room.'
+        : 'Too many people say no, and the truck goes out with gaps. $340 needs a longer line than this one, so try it again when you are busier.'}`];
+    },
+  },
+  {
     id: 'ads', season: 1, when: (s) => s.week >= 3 && s.ads.some((n) => n > 0),
     say: () => 'Every new customer has a price too: what you spent on ads, divided by how many said yes. The second campaign on one channel always reaches fewer people than the first.',
     ask: () => 'What will each new customer cost you in ads this week?', options: ['Less than $30', '$30 to $60', 'More than $60'],
@@ -145,7 +163,8 @@ export function warning(s) {
   if (!s.crew.length) return { id: 'nobody', text: 'Nobody is driving the truck. Every customer who calls this week gets a no. Hire someone first.' };
   if (going) return { id: 'leaving', text: `${going.name} is about to leave, and this plan does nothing about it. Replacing them costs ${money(RULES.hire.cost)}, and three slow weeks.` };
   if (s.hours === 'over' && tired) return { id: 'tired', text: `You are asking ${tired.name} for overtime, and they have nothing left to give. One long week is a favor. This is a habit.` };
-  if (extra >= 4 && s.ads.some((n) => n > 0)) return { id: 'room', text: `You are paying for ads to win about ${extra} more jobs than you have room for. They will remember being turned away. Spend less, or charge more.` };
+  // The lesson about a full truck makes the same point, and better.
+  if (extra >= 4 && s.ads.some((n) => n > 0) && lesson(s)?.id !== 'full') return { id: 'room', text: `You are paying for ads to win about ${extra} more jobs than you have room for. They will remember being turned away. Spend less, or charge more.` };
   return null;
 }
 /** What Ruth thinks of putting `cost` into the business now. */
