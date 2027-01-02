@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number.
 
+## 0.15.0 (2027-01-01)
+- New night 25, Crossed Roads: two roads cross once in mid-garden, so choose between the crossing and the long outer arms.
+
 ## 0.14.2 (2026-12-31)
 - Planting squares now have a faint moonlit edge, so it is easier to see where your plants can go.
 
