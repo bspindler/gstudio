@@ -35,6 +35,17 @@ outside the repo, so every checkout and git worktree shares one download. Set `G
 
 To change the Godot version, edit every value in `GODOT_VERSION` and run the tests.
 
+## Publishing
+
+Getaway is a download, not a web page. The GStudio home page shows it as coming soon until it has one.
+
+1. `tools/export.sh`, then `tools/package.sh`: makes `build/Getaway-mac.zip` and `build/Getaway-windows.zip`, each with the
+   licenses its art and engine ask to travel with every copy.
+2. Put both on a GitHub release tagged `getaway-v<version>`.
+3. Add the two links, their sizes and the version to `scripts/site/downloads.json`, and push.
+
+Neither build is signed by a known developer, so a Mac and Windows both warn before opening it. The home page says how to go on.
+
 ## Controls
 
 | Action | Keyboard and mouse | Gamepad |

@@ -2,11 +2,11 @@
 import { relative } from 'node:path';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { mountSiteFonts } from '../site-routes.js';
+import { mountSiteFiles } from '../site-routes.js';
 import { repo } from './browser.js';
 
 const site = new Hono();
-mountSiteFonts(site, `${relative(process.cwd(), repo) || '.'}/scripts`);
+mountSiteFiles(site, `${relative(process.cwd(), repo) || '.'}/scripts`);
 
 describe('/_site/fonts', () => {
   it('serves a bundled woff2', async () => {
@@ -14,6 +14,9 @@ describe('/_site/fonts', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('font/woff2');
     expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+  });
+  it('serves a game picture', async () => {
+    expect((await site.request('/_site/shots/getaway-1.webp')).status).toBe(200);
   });
   it('404s a missing font and refuses traversal', async () => {
     expect((await site.request('/_site/fonts/nope.woff2')).status).toBe(404);

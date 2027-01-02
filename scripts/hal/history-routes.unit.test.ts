@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { pagesIndexHtml } from '@studio/core';
+import { shelfHtml } from '../site/shelf.js';
 import { formatTrailers, type HalTrailers } from '@studio/core/hal';
 import { mountHistory } from './history-routes.js';
 
@@ -206,16 +206,9 @@ describe('final fixes 2 and 10: note-only nights, and whose commit is "Yours"', 
 });
 
 describe('not part of the Pages build or a flagless shelf', () => {
-  it('pagesIndexHtml output has no "_history"', () => {
-    const html = pagesIndexHtml([{ slug: 'hyperline', title: 'Hyperline' } as never]);
-    expect(html).not.toContain('_history');
-    expect(html).not.toContain('History');
-  });
-  it('shelf html served without the flag has no History link', () => {
-    const src = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-    expect(src).toContain('/*__HISTORY__*/false');
-    const html = src.replace('/*__GAMES__*/[]', '[]');
-    expect(html).toMatch(/const HISTORY = \/\*__HISTORY__\*\/false;/);
-    expect(html).toContain('HISTORY ?');
+  it('only the dev server\'s home page links to History', () => {
+    const games = [{ slug: 'hyperline', title: 'Hyperline', genre: 'runner', targetSegment: 'arcade 13+', version: '1.0.0', ageRating: null }];
+    expect(shelfHtml({ games })).not.toMatch(/_history|History/);
+    expect(shelfHtml({ games, dev: true })).toContain('href="./_history/hyperline"');
   });
 });

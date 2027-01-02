@@ -6,10 +6,10 @@
 <meta name="robots" content="noindex">
 <title>GStudio</title>
 <style>/* Fonts are bundled in scripts/site/fonts (SIL OFL 1.1, see SOURCES.md): no outside requests. */
-@font-face{font-family:'Bungee';font-style:normal;font-weight:400;font-display:swap;src:url(/_site/fonts/bungee-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
-@font-face{font-family:'Bungee';font-style:normal;font-weight:400;font-display:swap;src:url(/_site/fonts/bungee-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
-@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 800;font-display:swap;src:url(/_site/fonts/bricolage-grotesque-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
-@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 800;font-display:swap;src:url(/_site/fonts/bricolage-grotesque-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Bungee';font-style:normal;font-weight:400;font-display:swap;src:url(./_site/fonts/bungee-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Bungee';font-style:normal;font-weight:400;font-display:swap;src:url(./_site/fonts/bungee-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
+@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 800;font-display:swap;src:url(./_site/fonts/bricolage-grotesque-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}
+@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 800;font-display:swap;src:url(./_site/fonts/bricolage-grotesque-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}
 </style>
 <style>
   :root {
@@ -83,24 +83,56 @@
     box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 24px 50px -24px rgba(0,0,0,.7);
     transition: transform .25s cubic-bezier(.2,.9,.3,1.2), border-color .25s, box-shadow .25s;
   }
-  .card.live { transform: translateY(-6px); border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent), 0 26px 60px -20px color-mix(in srgb, var(--accent) 55%, transparent); }
-  .cover { position: relative; aspect-ratio: 16 / 10; background: #000; overflow: hidden; }
-  .cover canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .cover::after { /* CRT glass */
-    content: ''; position: absolute; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px),
-      radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.55));
+  .cover { position: relative; display: block; aspect-ratio: 16 / 10; background: #000; overflow: hidden; }
+  .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .45s, transform 1.6s cubic-bezier(.2,.7,.3,1); }
+  .cover img + img { opacity: 0; }
+  .blank { position: absolute; inset: 0; display: grid; place-items: center; font: 400 110px/1 var(--display); color: #fff;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, #140d26), #140d26); }
+  @media (hover: hover) {
+    .card:hover, .card:focus-within { transform: translateY(-6px); border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 26px 60px -20px color-mix(in srgb, var(--accent) 55%, transparent); }
+    .card:hover .cover img { transform: scale(1.05); }
+    .card:hover .cover img + img { opacity: 1; }
   }
-  .ver {
-    position: absolute; top: 12px; right: 12px; z-index: 2; font-weight: 800; font-size: 13px;
+  .age {
+    position: absolute; top: 12px; left: 12px; z-index: 2; font-weight: 800; font-size: 13px;
     padding: 4px 10px; border-radius: var(--radius-chip); background: rgba(15,10,30,.7); color: var(--paper);
     border: 1px solid rgba(243,238,255,.2); backdrop-filter: blur(4px);
   }
   .body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .body h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 28px; line-height: 1.05; color: var(--accent); }
   .genre { margin: 0; font-weight: 600; text-transform: capitalize; }
-  .who { margin: 0; color: var(--muted); font-size: 15px; }
+  .line { margin: 4px 0 0; }
+  .ver { margin: 0; color: var(--muted); font-size: 14px; }
+  .fav { display: inline-grid; place-items: center; width: 50px; min-height: 48px; border-radius: 14px; cursor: pointer;
+    background: none; color: var(--paper); border: 1px solid rgba(243,238,255,.2); }
+  .fav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .fav[aria-pressed=true] { color: var(--hot); border-color: var(--hot); }
+  .fav[aria-pressed=true] svg { fill: currentColor; }
+
+  /* ---------- the big one ---------- */
+  .feature { --accent: #ff7a4d; position: relative; margin: 20px 0 56px; border-radius: var(--radius-card); overflow: hidden;
+    background: #0c0a10; border: 1px solid rgba(243,238,255,.1); display: grid; }
+  .scene { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
+  .scene img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; animation: scenes 18s infinite; }
+  .scene img:nth-child(1) { opacity: 1; animation-name: first; }
+  .scene img:nth-child(2) { animation-delay: 6s; }
+  .scene img:nth-child(3) { animation-delay: 12s; }
+  @keyframes scenes { 0% { opacity: 0; transform: scale(1); } 5%, 33% { opacity: 1; } 39%, 100% { opacity: 0; transform: scale(1.06); } }
+  @keyframes first { 0%, 33% { opacity: 1; } 39%, 94% { opacity: 0; } 100% { opacity: 1; } }
+  .pitch { padding: 24px 22px 28px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .pitch h2 { margin: 0; font: 400 clamp(40px, 7vw, 76px)/.95 var(--display); color: #fff; }
+  .pitch p { margin: 0; max-width: 46ch; }
+  .pitch .age { position: static; }
+  .pitch .actions { padding-top: 8px; margin: 0; }
+  .soon { font-weight: 800; color: var(--accent); }
+  .pitch details { color: var(--muted); font-size: 15px; }
+  .pitch summary { cursor: pointer; padding: 8px 0; }
+  @media (min-width: 900px) {
+    .scene { aspect-ratio: 21 / 10; }
+    .pitch { position: absolute; inset: 0 auto 0 0; width: 58%; justify-content: flex-end; padding: 34px; background: linear-gradient(90deg, rgba(8,6,12,.92), rgba(8,6,12,.7) 50%, transparent); }
+    .pitch p { max-width: 34ch; }
+  }
   .actions { display: flex; gap: 10px; margin-top: auto; padding-top: 16px; flex-wrap: wrap; }
   .play {
     flex: 1 1 auto; display: inline-flex; justify-content: center; align-items: center; gap: 10px;
@@ -125,309 +157,53 @@
 
   @media (prefers-reduced-motion: reduce) {
     h1.mark, h1.mark span { animation: none; }
-    .card, .card.live { transition: none; transform: none; }
+    .card, .cover img { transition: none; }
+    .card:hover, .card:focus-within, .card:hover .cover img { transform: none; }
+    .scene img { animation: none; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="hero">
-    <span class="devtag"><i></i>Local dev server</span>
-    <h1 class="mark" aria-label="GStudio"></h1>
+    <span class="devtag"><i></i><!--TAG--></span>
+    <h1 class="mark" aria-label="GStudio"><!--MARK--></h1>
     <p class="lede">Small games, built here and played first by us.
-      <small id="hint">Pick a cartridge and play. Hover a cover to see it move.</small></p>
+      <small>Pick one and play. No sign-up, nothing to install.</small></p>
   </header>
 
   <main>
     <div class="shelf-head">
       <h2>On the shelf</h2>
-      <p id="count"></p>
+      <p><!--COUNT--></p>
     </div>
-    <div class="grid" id="grid"></div>
+    <div class="grid" id="grid">
+<!--CARDS-->
+    </div>
+<!--FEATURE-->
   </main>
 
   <footer>
-    <span>Play events go to the local ingest on <code>:8787</code>, then <code>npm run rollup</code>.</span>
-    <span>New game: <code>npm run new-game &lt;slug&gt;</code></span>
+<!--FOOT-->
   </footer>
 </div>
 
 <script type="module">
-const GAMES = /*__GAMES__*/[];
-const HISTORY = /*__HISTORY__*/false; // dev server only: the History pages are rebuilt from git and never ship to Pages
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const canHover = matchMedia('(hover: hover)').matches;
-
-// ---------- wordmark: letters drop in one after another ----------
-const mark = document.querySelector('.mark');
-[...'GStudio'].forEach((ch, i) => {
-  const s = document.createElement('span');
-  s.textContent = ch; s.setAttribute('aria-hidden', 'true');
-  s.style.animationDelay = `${120 + i * 55}ms`;
-  mark.append(s);
-});
-
-// ---------- per-game identity ----------
-const TAU = Math.PI * 2;
-function hash(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
-function rng(seed) { return () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x9e3779b9 >>> 0) / 4294967296); }
-
-function gear(ctx, x, y, r, teeth, a, fill, hole) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath();
-  for (let i = 0; i < teeth * 2; i++) {
-    const rr = i % 2 ? r * .82 : r, a0 = (i / (teeth * 2)) * TAU, a1 = ((i + 1) / (teeth * 2)) * TAU;
-    ctx.arc(0, 0, rr, a0, a1);
-  }
-  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
-  ctx.beginPath(); ctx.arc(0, 0, r * .32, 0, TAU); ctx.fillStyle = hole; ctx.fill();
-  for (let i = 0; i < 4; i++) { ctx.rotate(TAU / 4); ctx.fillRect(r * .38, -r * .06, r * .3, r * .12); }
-  ctx.restore();
-}
-
-const COVERS = {
-  gearhold: {
-    accent: '#f0b44c',
-    draw(ctx, w, h, t) {
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#2b2f3a'); g.addColorStop(1, '#0d0f14');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      const s = Math.min(w, h);
-      gear(ctx, w * .18, h * .78, s * .42, 14, t * .4, '#7a5a2a', '#0d0f14');
-      gear(ctx, w * .86, h * .2, s * .34, 12, -t * .52, '#5d4826', '#2b2f3a');
-      gear(ctx, w * .62, h * .92, s * .22, 9, -t * .8, '#a87a33', '#0d0f14');
-      gear(ctx, w * .44, h * .1, s * .16, 8, t * 1.1, '#c8923c', '#2b2f3a');
-      // corridor vanishing lines
-      ctx.strokeStyle = 'rgba(240,180,76,.18)'; ctx.lineWidth = 1;
-      for (let i = -6; i <= 6; i++) { ctx.beginPath(); ctx.moveTo(w / 2, h / 2); ctx.lineTo(w / 2 + i * w * .2, h); ctx.stroke(); }
-      // crosshair, breathing
-      const cx = w / 2, cy = h / 2, r = s * (.11 + Math.sin(t * 3) * .01);
-      ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 2.5; ctx.shadowColor = '#ffb23e'; ctx.shadowBlur = 12;
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
-      for (let i = 0; i < 4; i++) {
-        const a = i * TAU / 4; ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * r * .55, cy + Math.sin(a) * r * .55);
-        ctx.lineTo(cx + Math.cos(a) * r * 1.5, cy + Math.sin(a) * r * 1.5); ctx.stroke();
-      }
-      ctx.shadowBlur = 0;
-    },
-  },
-  hyperline: {
-    accent: '#ff4f9a',
-    draw(ctx, w, h, t) {
-      const hz = h * .46;
-      const sky = ctx.createLinearGradient(0, 0, 0, hz);
-      sky.addColorStop(0, '#12052e'); sky.addColorStop(1, '#5a0f5e');
-      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
-      // sun
-      const sun = ctx.createLinearGradient(0, hz - h * .32, 0, hz);
-      sun.addColorStop(0, '#ffe14d'); sun.addColorStop(1, '#ff4f9a');
-      ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(w / 2, hz, h * .3, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = '#5a0f5e';
-      for (let i = 1; i < 6; i++) ctx.fillRect(w / 2 - h * .3, hz - i * h * .05, h * .6, i * .9);
-      ctx.fillStyle = '#0a0418'; ctx.fillRect(0, hz, w, h - hz);
-      // rushing grid
-      ctx.strokeStyle = '#2ee6ff'; ctx.lineWidth = 1.4; ctx.shadowColor = '#2ee6ff'; ctx.shadowBlur = 8;
-      for (let i = -14; i <= 14; i++) { ctx.beginPath(); ctx.moveTo(w / 2 + i * 6, hz); ctx.lineTo(w / 2 + i * w * .16, h); ctx.stroke(); }
-      const off = (t * 1.6) % 1;
-      for (let i = 0; i < 12; i++) {
-        const z = (i + off) / 12, y = hz + (h - hz) * z * z;
-        ctx.globalAlpha = Math.min(1, z * 2); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      // obstacles flying at you
-      ctx.shadowColor = '#ff4f9a'; ctx.shadowBlur = 16;
-      for (let k = 0; k < 3; k++) {
-        const z = ((t * .5 + k / 3) % 1), p = z * z, lane = [-1, 0.6, -0.2][k];
-        const y = hz + (h - hz) * p, sz = 6 + p * h * .32, x = w / 2 + lane * p * w * .45;
-        ctx.fillStyle = '#ff4f9a'; ctx.globalAlpha = Math.min(1, z * 3);
-        ctx.fillRect(x - sz / 2, y - sz, sz, sz);
-        ctx.fillStyle = '#ffd1e6'; ctx.fillRect(x - sz / 2, y - sz, sz, sz * .12);
-      }
-      ctx.globalAlpha = 1; ctx.shadowBlur = 0;
-    },
-  },
-  'tidepool-pals': {
-    accent: '#3fe0c5',
-    init(w, h) {
-      const r = rng(7);
-      return { bubbles: Array.from({ length: 26 }, () => ({ x: r(), y: r(), s: 2 + r() * 7, v: .04 + r() * .1 })) };
-    },
-    draw(ctx, w, h, t, st) {
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#59e6d0'); g.addColorStop(.55, '#138a9a'); g.addColorStop(1, '#0b3d63');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      // light rays
-      ctx.fillStyle = 'rgba(255,255,255,.08)';
-      for (let i = 0; i < 5; i++) {
-        const x = (i / 5) * w + Math.sin(t * .6 + i) * 20;
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 40, 0); ctx.lineTo(x - 30, h); ctx.lineTo(x - 80, h); ctx.fill();
-      }
-      // gem board
-      const cols = ['#ff6b8b', '#ffd23f', '#7b6cff', '#ff9f43', '#5cf2a1'];
-      const n = 6, m = 4, cell = Math.min(w / (n + 2), h / (m + 1.6)), ox = (w - n * cell) / 2, oy = (h - m * cell) / 2 + cell * .2;
-      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
-        const c = cols[(i * 3 + j * 2 + (i * j)) % cols.length];
-        const bob = Math.sin(t * 2.4 + i * .8 + j * 1.3) * cell * .06;
-        const x = ox + (i + .5) * cell, y = oy + (j + .5) * cell + bob, r = cell * .38;
-        ctx.fillStyle = 'rgba(0,30,50,.25)'; ctx.beginPath(); ctx.ellipse(x, y + r * .9, r * .8, r * .25, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x - r * .35, y - r * .35, r * .25, 0, TAU); ctx.fill();
-        // tiny face
-        ctx.fillStyle = '#1b1430';
-        ctx.beginPath(); ctx.arc(x - r * .28, y + r * .05, r * .09, 0, TAU); ctx.arc(x + r * .28, y + r * .05, r * .09, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#1b1430'; ctx.lineWidth = Math.max(1, r * .08);
-        ctx.beginPath(); ctx.arc(x, y + r * .22, r * .16, .15 * Math.PI, .85 * Math.PI); ctx.stroke();
-      }
-      // bubbles
-      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.2;
-      for (const b of st.bubbles) {
-        const y = ((b.y - t * b.v) % 1 + 1) % 1;
-        ctx.beginPath(); ctx.arc(b.x * w + Math.sin(t * 2 + b.s) * 4, y * h, b.s, 0, TAU); ctx.stroke();
-      }
-    },
-  },
-  'block-barn': {
-    accent: '#c8452f',
-    draw(ctx, w, h, t) {
-      const s = Math.min(w, h), floor = h * .74;
-      // barn wall (warm red) with plank lines
-      ctx.fillStyle = '#b53a28'; ctx.fillRect(0, 0, w, floor);
-      ctx.fillStyle = 'rgba(0,0,0,.12)';
-      for (let x = w * .1; x < w; x += w * .1) ctx.fillRect(x, 0, 2, floor);
-      // hay floor
-      const hg = ctx.createLinearGradient(0, floor, 0, h);
-      hg.addColorStop(0, '#e8c25a'); hg.addColorStop(1, '#c99a34');
-      ctx.fillStyle = hg; ctx.fillRect(0, floor, w, h - floor);
-      ctx.strokeStyle = 'rgba(150,100,20,.45)'; ctx.lineWidth = 2;
-      for (let i = 0; i < 14; i++) {
-        const x = (i + .5) * w / 14, y = floor + (h - floor) * (.2 + (i * 37 % 7) / 10);
-        ctx.beginPath(); ctx.moveTo(x - s * .04, y); ctx.lineTo(x + s * .04, y - s * .015); ctx.stroke();
-      }
-      // chunky rounded letter blocks, gently bobbing
-      const block = (x, y, size, col, letter) => {
-        const r = size * .2;
-        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x + size / 2, floor + size * .06, size * .55, size * .08, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x, y, size, size, r); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.roundRect(x + size * .08, y + size * .07, size * .84, size * .16, r / 2); ctx.fill();
-        ctx.fillStyle = '#fff8e8'; ctx.font = `800 ${size * .62}px ui-rounded, system-ui, sans-serif`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, x + size / 2, y + size * .56);
-      };
-      const bs = s * .26;
-      const bob = (k) => Math.sin(t * 1.6 + k) * s * .012;
-      block(w * .1, floor - bs + bob(0), bs, '#3b82c4', 'A');
-      block(w * .1 + bs * 1.1, floor - bs + bob(2), bs, '#4aa35a', 'B');
-      block(w * .1 + bs * .55, floor - bs * 2.1 + bob(4), bs, '#e0a020', 'C');
-      // a friendly duck
-      const dx = w * .72, dy = floor - s * .02 + Math.sin(t * 1.6 + 1) * s * .015, u = s * .2;
-      ctx.fillStyle = '#ffd84a';
-      ctx.beginPath(); ctx.ellipse(dx, dy - u * .5, u * .62, u * .46, 0, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(dx + u * .5, dy - u * .62, u * .26, u * .22, -.5, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(dx + u * .42, dy - u * 1.12, u * .3, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#f08a24'; ctx.beginPath(); ctx.ellipse(dx + u * .74, dy - u * 1.06, u * .2, u * .09, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(dx + u * .5, dy - u * 1.18, u * .05, 0, TAU); ctx.fill();
-    },
-  },
-};
-
-// Any game without bespoke art gets a generated cover in its own hue.
-function fallbackCover(game) {
-  const hue = hash(game.slug) % 360;
-  return {
-    accent: `hsl(${hue} 90% 66%)`,
-    init() { const r = rng(hash(game.slug)); return { shapes: Array.from({ length: 14 }, () => ({ x: r(), y: r(), s: .05 + r() * .12, sp: (r() - .5) * 2, k: Math.floor(r() * 3) })) }; },
-    draw(ctx, w, h, t, st) {
-      const g = ctx.createLinearGradient(0, 0, w, h);
-      g.addColorStop(0, `hsl(${hue} 60% 22%)`); g.addColorStop(1, `hsl(${(hue + 50) % 360} 70% 12%)`);
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      for (const s of st.shapes) {
-        const x = s.x * w, y = ((s.y + Math.sin(t * .5 + s.sp) * .05) * h), r = s.s * Math.min(w, h);
-        ctx.save(); ctx.translate(x, y); ctx.rotate(t * s.sp);
-        ctx.strokeStyle = `hsl(${(hue + s.k * 40) % 360} 90% 70%)`; ctx.lineWidth = 3; ctx.beginPath();
-        if (s.k === 0) ctx.arc(0, 0, r, 0, TAU); else if (s.k === 1) ctx.rect(-r, -r, 2 * r, 2 * r);
-        else { ctx.moveTo(0, -r); ctx.lineTo(r, r); ctx.lineTo(-r, r); ctx.closePath(); }
-        ctx.stroke(); ctx.restore();
-      }
-      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = `${Math.round(h * .3)}px Bungee, Impact, sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(game.title.slice(0, 1).toUpperCase(), w / 2, h / 2);
-    },
-  };
-}
-
-if (!canHover) document.getElementById('hint').textContent = 'Pick a cartridge and play. Covers come alive as you scroll.';
-
-// ---------- cards ----------
+// Favorites live in this browser and go nowhere else. They come first the next time the page opens.
+const KEY = 'gstudio_favorites';
+let favorites = [];
+try { favorites = JSON.parse(localStorage.getItem(KEY)) ?? []; } catch { /* private browsing */ }
+if (!Array.isArray(favorites)) favorites = [];
 const grid = document.getElementById('grid');
-document.getElementById('count').textContent =
-  GAMES.length === 1 ? '1 game' : `${GAMES.length} games`;
-
-if (!GAMES.length) {
-  grid.innerHTML = `<div class="empty">No games on the shelf yet. Make one with <code>npm run new-game my-game</code>, then restart <code>npm run dev</code>.</div>`;
-}
-
-const PLAY_ICON = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0l9 5-9 5z" fill="currentColor"/></svg>';
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-const cards = GAMES.map((game) => {
-  const cover = COVERS[game.slug] ?? fallbackCover(game);
-  const el = document.createElement('article');
-  el.className = 'card';
-  el.style.setProperty('--accent', cover.accent);
-  const href = `/${encodeURIComponent(game.slug)}/`;
-  el.innerHTML = `
-    <div class="cover"><canvas aria-hidden="true"></canvas><span class="ver">v${esc(game.version)}</span></div>
-    <div class="body">
-      <h3>${esc(game.title)}</h3>
-      <p class="genre">${esc(game.genre)}</p>
-      ${game.targetSegment ? `<p class="who">For ${esc(game.targetSegment)}</p>` : ''}
-      <div class="actions">
-        <a class="play" href="${href}">${PLAY_ICON}Play ${esc(game.title)}</a>
-        <a class="alt" href="${href}?ch=portal" title="Open as the web portal channel would">Play as portal</a>
-        ${HISTORY ? `<a class="alt" href="/_history/${encodeURIComponent(game.slug)}">History</a>` : ''}
-      </div>
-    </div>`;
-  grid.append(el);
-  return { el, cover, canvas: el.querySelector('canvas'), state: null, t: hash(game.slug) % 100 / 10, live: false, w: 0, h: 0 };
-});
-
-function size(c) {
-  const r = c.canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
-  c.w = r.width; c.h = r.height;
-  c.canvas.width = Math.round(r.width * dpr); c.canvas.height = Math.round(r.height * dpr);
-  const ctx = c.canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (!c.state) c.state = c.cover.init ? c.cover.init(c.w, c.h) : {};
-  render(c);
-}
-function render(c) { if (c.w) c.cover.draw(c.canvas.getContext('2d'), c.w, c.h, c.t, c.state); }
-
-const ro = new ResizeObserver((entries) => entries.forEach((e) => size(cards.find((c) => c.canvas === e.target))));
-cards.forEach((c) => ro.observe(c.canvas));
-document.fonts?.ready.then(() => cards.forEach(render));
-
-function setLive(c, on) { c.live = on && !reduceMotion; c.el.classList.toggle('live', on); if (c.live) loop(); }
-cards.forEach((c) => {
-  if (canHover) {
-    c.el.addEventListener('pointerenter', () => setLive(c, true));
-    c.el.addEventListener('pointerleave', () => setLive(c, c.el.contains(document.activeElement)));
-  }
-  c.el.addEventListener('focusin', () => setLive(c, true));
-  c.el.addEventListener('focusout', (e) => { if (!c.el.contains(e.relatedTarget)) setLive(c, false); });
-});
-// Touch screens have no hover, so covers play while they're on screen.
-if (!canHover && !reduceMotion) {
-  const io = new IntersectionObserver((es) => es.forEach((e) => {
-    const c = cards.find((x) => x.el === e.target); c.live = e.isIntersecting; if (c.live) loop();
-  }), { threshold: .5 });
-  cards.forEach((c) => io.observe(c.el));
-}
-
-let running = false, last = 0;
-function loop() {
-  if (running) return; running = true; last = performance.now();
-  requestAnimationFrame(function tick(now) {
-    const dt = Math.min(.05, (now - last) / 1000); last = now;
-    const live = cards.filter((c) => c.live);
-    live.forEach((c) => { c.t += dt; render(c); });
-    if (live.length) requestAnimationFrame(tick); else running = false;
+const cards = [...grid.querySelectorAll('.card')];
+for (const card of cards.filter((c) => favorites.includes(c.dataset.slug)).reverse()) grid.prepend(card);
+for (const button of document.querySelectorAll('.fav')) {
+  const { slug } = button.closest('[data-slug]').dataset;
+  button.setAttribute('aria-pressed', favorites.includes(slug));
+  button.addEventListener('click', () => {
+    favorites = favorites.includes(slug) ? favorites.filter((one) => one !== slug) : [...favorites, slug];
+    button.setAttribute('aria-pressed', favorites.includes(slug));
+    try { localStorage.setItem(KEY, JSON.stringify(favorites)); } catch { /* private browsing */ }
   });
 }
 </script>

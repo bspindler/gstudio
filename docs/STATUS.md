@@ -37,7 +37,8 @@ Phase 1 is split into three plans: 1a, 1b and 1c.
   1. ~~Create the private repo and push `main`.~~ Done.
   2. ~~Confirm CI is green on `build (ubuntu-latest)`, `build (windows-latest)` and `infra`.~~ Done: first run green on all four jobs, 2026-11-05.
   3. Upgrade to GitHub Pro (or an org on Team), then protect `main`: PR plus 1 review, those three checks required, no force-push.
-  4. Enable Pages (source: GitHub Actions) and set the repo variable `PAGES_ENABLED=true`.
+  4. The public home page is `scripts/site/` (`shelf.ts`, used by `npm run dev` and the Pages build alike). Downloads for native games are listed in `scripts/site/downloads.json`; see "Publishing" in `games/getaway/README.md`.
+  5. Enable Pages (source: GitHub Actions) and set the repo variable `PAGES_ENABLED=true`.
   5. Only then invite the contributor with write access. Ideally run `docs/START-HERE.md` once on a real Windows machine first.
 - Follow-ups parked from the onboarding review: the payment-word check flags "striped" (needs word boundaries); an unquoted `<script src=https://…>` slips past the network check; Hyperline and Tidepool load Google Fonts, which sends visitor IPs to Google on Pages.
 
