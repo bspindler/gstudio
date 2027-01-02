@@ -57,7 +57,7 @@ Neither build is signed by a known developer, so a Mac and Windows both warn bef
 | Get in or out of a car | F | Y (Triangle) |
 | Use what you are standing at in the hideout | E | X (Square) |
 | Pause, and free the mouse | Esc | Start (Options) |
-| Map of the district | M | D-pad up |
+| Map: wheel to look closer, drag to move, click to set a pin | M | D-pad up |
 | Put a stuck car back on the road (hold 3 s) | Backspace | Back (Share) |
 | Look around | hold the right mouse button and move the mouse | Right stick |
 | Keep the view where it is | hold the right mouse button | hold the right stick in |
@@ -78,10 +78,14 @@ picture is still drawn at the window's own size.
 
 - `PauseMenu` (`src/ui/pause_menu.gd`) stops the tree and frees the mouse. It also holds the full map, and the button that
   starts a new game, which asks twice and then blanks the save (`Game.erase_progress()`). Settings are kept.
-- `StreetHud` (`src/ui/street_hud.gd`) is the corner map and the line of text for news (`notify()`). It keeps what
-  the player knows of the police: units in their line of sight in the last few seconds, and the area being searched.
+- `Ui` (`src/ui/ui.gd`) is the look they all share: the letters (Barlow, in `assets/fonts/`), the colours, the menu
+  theme, key caps, and how speeds and distances are written. Use it for anything new that is drawn over the game.
+- `StreetHud` (`src/ui/street_hud.gd`) is what shows while playing: the corner map, street, task, speed, gun, health, the
+  police, and the line of text for news (`notify()`). It works out the way to the player's pin or the job
+  (`RoadGraph.way()`), and keeps what the player has seen of the police, for both maps to show.
   Patrols nobody has seen are never on a map.
-- `CityMap` (`src/ui/city_map.gd`) draws the district, for both of those and, on paper, for the hideout's desk.
+- `CityMap` (`src/ui/city_map.gd`) draws the district, for both of those and, on paper, for the hideout's desk. The
+  names come from `Larkport` (`src/city/larkport.gd`) by way of `District.streets` and `District.areas`.
 - `HideoutPanel` (`src/economy/hideout_panel.gd`) is the dealer, the workbench, the garage and the planning map. A new
   gun needs a drawing in `src/ui/sketch.gd`; a test checks that each has one.
 

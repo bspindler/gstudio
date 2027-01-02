@@ -2,6 +2,14 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.10.0 (2027-01-02)
+- The city has its name on it: Larkport. Every street and area has a name, shown above the small map as you drive.
+- Everything on screen is redrawn in one style, with lettering based on road signs.
+- New on the street: a route line to where you are going and how far it is, your speed in mph, and your car from above with its damage. On foot: the gun in hand, its rounds and your health.
+- When the police are after you, the top corner says whether they can see you and counts down to when they give up.
+- The full map (M) fills the screen, with every building and street name on it. The wheel looks closer, dragging moves it, and a click sets a pin to drive to.
+- The pause screen shows the job, your money, the heat and your car beside the menu.
+
 ## 0.9.0 (2027-01-02)
 - The car answers you faster: it turns in sooner, pulls harder and stops about a third shorter in the wet.
 - The handbrake comes on over a moment and slides the car; it no longer spins it round.

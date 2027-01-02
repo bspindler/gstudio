@@ -95,6 +95,11 @@ func setup(clock: Clock, rng: Rng, dealer: Dealer) -> void:
 		_index = 0
 
 
+## Whether the gun in hand is being reloaded.
+func is_reloading() -> bool:
+	return current != null and current.is_reloading(_clock)
+
+
 ## Takes the next gun carried, round to the first again after the last.
 func next_weapon() -> void:
 	if not weapons.is_empty():

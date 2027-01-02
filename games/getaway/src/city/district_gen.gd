@@ -92,6 +92,33 @@ class District:
 	var features: Dictionary = {}
 	## Everything south of this z is water.
 	var water_z: float
+	## Each street from end to end: { name, from: Vector2, to: Vector2, width, kind }, on the ground plane.
+	var streets: Array[Dictionary] = []
+	## The parts of the district people have a name for: { name, rect: Rect2 }. Together they cover it.
+	var areas: Array[Dictionary] = []
+	## The ground each building covers, for drawing the map. Harbor fills it in as it builds them.
+	var footprints: Array[Rect2] = []
+
+	## The name of the street a place is on, or "" off the streets.
+	func street_at(at: Vector3) -> String:
+		var spot := Vector2(at.x, at.z)
+		var found := ""
+		var closest := INF
+		for street in streets:
+			if (street.kind == "elevated") != (at.y > DECK_HEIGHT * 0.5):
+				continue
+			var away := Geometry2D.get_closest_point_to_segment(spot, street.from, street.to).distance_to(spot)
+			if away < street.width * 0.5 + SIDEWALK and away < closest:
+				closest = away
+				found = street.name
+		return found
+
+	## The name of the area a place is in, or "" outside the district.
+	func area_at(at: Vector3) -> String:
+		for area in areas:
+			if area.rect.has_point(Vector2(at.x, at.z)):
+				return area.name
+		return ""
 
 
 # The working state while one district is laid out.
@@ -135,6 +162,7 @@ static func generate(seed_value: int, size_m: float = DESIGN_SIZE_M) -> District
 	_lay_quay_and_backdrop(draft)
 	_emit_edges(draft)
 	_finish_features(draft)
+	_name_places(draft)
 	return draft.district
 
 
@@ -531,6 +559,32 @@ static func _lay_quay_and_backdrop(draft: _Draft) -> void:
 
 
 # Fills in what can only be known once the graph has its edges: edge ids, midpoints and nearest nodes.
+static func _name_places(draft: _Draft) -> void:
+	var district := draft.district
+	var half := district.size_m * 0.5
+	var west := draft.col_x[0]
+	var east := draft.col_x[COLS - 1]
+	for c in COLS:
+		district.streets.append({
+			"name": Larkport.STREETS_NORTH_SOUTH[c], "from": Vector2(draft.col_x[c], draft.row_z[0]),
+			"to": Vector2(draft.col_x[c], draft.row_z[ROWS - 1]), "width": draft.col_width[c], "kind": "street",
+		})
+	for r in ROWS:
+		district.streets.append({
+			"name": Larkport.STREETS_EAST_WEST[r], "from": Vector2(west, draft.row_z[r]),
+			"to": Vector2(east, draft.row_z[r]), "width": draft.row_width[r], "kind": "street",
+		})
+	district.streets.append({
+		"name": Larkport.ELEVATED_ROAD, "from": Vector2(west, draft.row_z[ELEVATED_ROW]),
+		"to": Vector2(east, draft.row_z[ELEVATED_ROW]), "width": STREET_WIDTH, "kind": "elevated",
+	})
+	var north := -half * 2.0
+	for area: Array in Larkport.HARBOR_AREAS:
+		var south: float = draft.row_z[area[1]] if area[1] >= 0 else half * 2.0
+		district.areas.append({"name": area[0], "rect": Rect2(-half * 2.0, north, half * 4.0, south - north)})
+		north = south
+
+
 static func _finish_features(draft: _Draft) -> void:
 	var graph := draft.district.graph
 	var features := draft.district.features

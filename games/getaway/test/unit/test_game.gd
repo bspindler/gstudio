@@ -282,7 +282,7 @@ func test_interact_is_bound_to_a_key_and_a_gamepad_button():
 
 
 func test_interact_at_a_station_opens_its_panel_and_holds_the_controls():
-	var prompt: Label = game.get_node("HUD/Prompt")
+	var prompt: KeyPrompt = game.get_node("HUD/Prompt")
 	await _walk_to(&"dealer")
 	await get_tree().process_frame
 	assert_true(prompt.visible, "the prompt shows in reach of a station")

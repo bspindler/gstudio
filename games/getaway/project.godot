@@ -182,7 +182,12 @@ throttle={
 3d/physics_engine="Jolt Physics"
 common/physics_interpolation=true
 
+[gui]
+
+theme/custom_font="res://assets/fonts/BarlowSemiCondensed-Medium.ttf"
+
 [rendering]
 
+anti_aliasing/quality/msaa_2d=1
 renderer/rendering_method="forward_plus"
 textures/vram_compression/import_etc2_astc=true

@@ -41,7 +41,8 @@ func _init() -> void:
 	case.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	case.custom_minimum_size.x = WIDTH
 	case.offset_right = -24.0
-	case.offset_bottom = -24.0
+	# Above the speed and the gun.
+	case.offset_bottom = -142.0
 	case.offset_left = -24.0 - WIDTH
 	add_child(case)
 	_screen = PanelContainer.new()

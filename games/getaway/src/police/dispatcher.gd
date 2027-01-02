@@ -207,6 +207,13 @@ func lose_time() -> float:
 	return LOSE_TIME_L1 if _level <= 1 else LOSE_TIME_L2
 
 
+## Seconds until this response gives up if nobody sees the player again. 0 outside a response.
+func seconds_to_lose() -> float:
+	if _state != &"pursuit" and _state != &"search":
+		return 0.0
+	return maxf(lose_time() - _since_sighting, 0.0)
+
+
 ## Whether units on their way somewhere should keep out of the tunnels for now: a level 1 search, early on.
 ## It is about the routes they plan only. A unit that sees its target follows it anywhere.
 func shuns_tunnels() -> bool:

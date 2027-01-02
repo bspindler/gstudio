@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://src/game/game.gd" id="0_game"]
 [ext_resource type="PackedScene" path="res://scenes/hideout.tscn" id="4_hideout"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://src/player/player_controller.gd" id="9_player"]
 [ext_resource type="PackedScene" path="res://scenes/car_saloon.tscn" id="9_saloon"]
 [ext_resource type="Script" path="res://src/game/new_game_brief.gd" id="10_brief"]
+[ext_resource type="Script" path="res://src/ui/key_prompt.gd" id="11_prompt"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("0_game")
@@ -32,21 +33,20 @@ script = ExtResource("3_camera")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Prompt" type="Label" parent="HUD"]
+[node name="Prompt" type="Control" parent="HUD"]
 visible = false
 anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -200.0
-offset_top = -150.0
-offset_right = 200.0
-offset_bottom = -110.0
+offset_left = -260.0
+offset_top = -166.0
+offset_right = 260.0
+offset_bottom = -106.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_font_sizes/font_size = 24
-horizontal_alignment = 1
+script = ExtResource("11_prompt")
 
 [node name="Brief" type="Label" parent="HUD"]
 visible = false
@@ -63,6 +63,6 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 25
 horizontal_alignment = 1
 script = ExtResource("10_brief")

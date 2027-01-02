@@ -3,7 +3,7 @@ extends Label
 ## The few lines a new game opens with, low on the screen: who the player is and where home is. They fade
 ## after a while, or as soon as the player drives off or gets out, and take no input.
 
-const LINES := "The Harbor, after midnight.\nYou drive for people who need to leave quickly.\nThe open door beside you is home."
+const LINES := "%s, after midnight.\nYou drive for people who need to leave quickly.\nThe open door beside you is home." % Larkport.NAME
 ## How long the lines stay at full strength, and how long they take to fade.
 const HOLD_S := 8.0
 const FADE_S := 1.2

@@ -17,6 +17,11 @@ and without the recorded sounds.
    `source` (the asset's page) and `dest` (a path under `assets_cache/`).
 3. Add a row below. `tools/fetch_assets.test.sh` fails if a pinned asset has no row here.
 
+## Fonts
+
+Barlow, under the SIL Open Font License 1.1, is committed in `assets/fonts/` with its license and `SOURCES.md`, as the
+game's words must look the same without the fetched art.
+
 ## Fetched assets
 
 ### Textures and sky

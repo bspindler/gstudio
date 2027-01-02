@@ -108,6 +108,7 @@ func build(new_district: DistrictGen.District) -> void:
 	if navigation_region != null:
 		navigation_region.navigation_mesh = null
 	_lot_nodes.clear()
+	district.footprints.clear()
 	_root = Node3D.new()
 	_root.name = "District"
 	add_child(_root)
@@ -130,6 +131,7 @@ func build(new_district: DistrictGen.District) -> void:
 	for lot in district.lots:
 		var batch := BuildingKit.Batch.new()
 		_build_lot(batch, lot)
+		_note_footprints(lot, batch.fronts)
 		_lot_nodes[lot.id] = _add_batch(lots, "Lot%d_%s" % [lot.id, lot.kind], batch, sight_layers)
 		Facades.dress(_lot_nodes[lot.id], batch.fronts, lot.seed)
 		if lot.kind == "dock_office":
@@ -347,6 +349,14 @@ func _build_lot(batch: BuildingKit.Batch, lot: Dictionary) -> void:
 			_build_yard(batch, lot.rect, rng)
 		"quay":
 			_build_quay(batch, lot.rect, rng)
+
+
+func _note_footprints(lot: Dictionary, fronts: Array) -> void:
+	if lot.kind in ["garage", "hideout", "dock_office"]:
+		district.footprints.append(lot.rect)
+	for front: Dictionary in fronts:
+		if not district.footprints.has(front.plot):
+			district.footprints.append(front.plot)
 
 
 # One half of the rail yard: an embankment with tracks along the top and a few wagons standing on them.

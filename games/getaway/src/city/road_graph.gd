@@ -110,6 +110,57 @@ func path(from_id: int, to_id: int, usable: Callable = Callable()) -> PackedInt3
 	return PackedInt32Array()
 
 
+## The way by road between two places that need not be at a junction: the points to drive through, from the place
+## on the road nearest `from` to the one nearest `to`. Empty when there is none. `usable` is path()'s.
+func way(from: Vector3, to: Vector3, usable: Callable = Callable()) -> PackedVector3Array:
+	var first := nearest_edge(from, usable)
+	var last := nearest_edge(to, usable)
+	if first < 0 or last < 0:
+		return PackedVector3Array()
+	var start := on_edge(first, from)
+	var finish := on_edge(last, to)
+	if first == last:
+		return PackedVector3Array([start, finish])
+	var best := PackedVector3Array()
+	var shortest := INF
+	for a: int in [edges[first].a, edges[first].b]:
+		for b: int in [edges[last].a, edges[last].b]:
+			var through := path(a, b, usable)
+			if through.is_empty():
+				continue
+			var points := PackedVector3Array([start])
+			for node in through:
+				if not points[-1].is_equal_approx(nodes[node]):
+					points.append(nodes[node])
+			if not points[-1].is_equal_approx(finish):
+				points.append(finish)
+			var length := 0.0
+			for i in range(1, points.size()):
+				length += points[i - 1].distance_to(points[i])
+			if length < shortest:
+				shortest = length
+				best = points
+	return best
+
+
+## The id of the edge that passes closest to a position, or -1. Height counts, so that a place under the elevated
+## road is on the street below it.
+func nearest_edge(position: Vector3, usable: Callable = Callable()) -> int:
+	var nearest := -1
+	var closest := INF
+	for i in edges.size():
+		var away := on_edge(i, position).distance_squared_to(position)
+		if away < closest and (not usable.is_valid() or usable.call(i)):
+			closest = away
+			nearest = i
+	return nearest
+
+
+## The point on an edge's middle line closest to a position.
+func on_edge(edge_index: int, position: Vector3) -> Vector3:
+	return Geometry3D.get_closest_point_to_segment(position, nodes[edges[edge_index].a], nodes[edges[edge_index].b])
+
+
 ## The id of the node closest to a position, or -1 for a graph with no nodes.
 func nearest_node(position: Vector3) -> int:
 	var nearest := -1

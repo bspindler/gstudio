@@ -86,7 +86,7 @@ var _heard_guns := {}
 @onready var player: PlayerController = $Player
 @onready var night: NightRain = $NightRain
 @onready var hideout: Hideout = $Hideout
-@onready var _prompt: Label = $HUD/Prompt
+@onready var _prompt: KeyPrompt = $HUD/Prompt
 @onready var _brief: NewGameBrief = $HUD/Brief
 
 
@@ -190,6 +190,8 @@ func _build_screens() -> void:
 	pause_menu.name = "PauseMenu"
 	pause_menu.allowed = func() -> bool: return hideout.open_station() == &"" and not slip.visible
 	pause_menu.fill_map = street_hud.tell
+	pause_menu.waypoint_changed.connect(street_hud.set_waypoint)
+	pause_menu.fill_status = _how_things_stand
 	add_child(pause_menu)
 	pause_menu.restart_requested.connect(_restart)
 	pause_menu.new_game_requested.connect(_start_new_game)
@@ -205,7 +207,7 @@ func _build_screens() -> void:
 		pause_menu.map.show_district(harbor.district)
 	player.state.ejected.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_DIED))
 	player.engine_work_started.connect(func(_wreck: Car) -> void: street_hud.notify(ENGINE_WORK))
-	player.car_too_far.connect(func(metres: float) -> void: street_hud.notify("Your car is %d m away. It is the square on the map." % ceili(metres)))
+	player.car_too_far.connect(func(metres: float) -> void: street_hud.notify("Your car is %s away. It is the white car on the map." % Ui.distance(metres)))
 	player.car_missing.connect(func() -> void:
 		if is_car_in_pound():
 			street_hud.notify(CAR_IN_POUND))
@@ -233,6 +235,13 @@ func _build_screens() -> void:
 		add_child(job)
 		job.setup(self, phone)
 		job.finished.connect(_on_job_finished)
+
+
+func _how_things_stand() -> Dictionary:
+	return {
+		"task": street_hud.task(), "cash": hideout.wallet.cash, "reputation": hideout.wallet.reputation,
+		"heat": heat.get_heat(DISTRICT), "damage": hideout.garage.damage_of(Garage.START_CARS[0]),
+	}
 
 
 # Starts the game again from its save: at the hideout, with what the player owns.

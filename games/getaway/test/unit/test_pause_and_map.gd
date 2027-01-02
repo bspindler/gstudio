@@ -158,6 +158,123 @@ func test_the_map_shows_the_car_the_player_has_left():
 	assert_null(game.street_hud.map.car_at)
 
 
+# --- the way to go ---
+
+
+func test_the_way_to_go_is_drawn_from_the_player_to_where_the_job_is():
+	var hud := game.street_hud
+	hud.set_waypoint(null)
+	hud.goal = game.harbor.district.features.dock_office.door
+	hud._route_in = 0.0
+	hud.follow(0.0)
+	assert_gt(hud.route.size(), 2)
+	assert_lt(hud.route[0].distance_to(game.player.state.location()), 12.0)
+	assert_lt(hud.route[-1].distance_to(hud.goal), 20.0)
+	assert_eq(hud.map.route, hud.route)
+	assert_gt(hud.route_m, 500.0)
+	hud.goal = null
+	hud.follow(0.0)
+	assert_eq(hud.route.size(), 0, "going nowhere")
+
+
+func test_a_car_is_not_sent_down_an_alley_it_does_not_fit():
+	var alley: Dictionary = game.harbor.district.features.narrow_alley
+	game.player.state.enter_car(game.player.car)
+	var way := game.street_hud.way_to(alley.position)
+	assert_gt(way[-1].distance_to(alley.position), 5.0, "to the mouth of it at best")
+
+
+func _click_map(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = at
+		game.pause_menu.map.gui_input.emit(click)
+
+
+func test_a_click_on_the_map_sets_a_pin_and_a_click_on_the_pin_takes_it_away():
+	game.pause_menu.open_map()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var map := game.pause_menu.map
+	var place := Vector3(150.0, 0.0, 60.0)
+	_click_map(map.to_px(place))
+	assert_not_null(game.street_hud.waypoint)
+	assert_lt(game.street_hud.waypoint.distance_to(place), 60.0, "on a road near there")
+	assert_gt(map.route.size(), 1, "with the way to it")
+	_click_map(map.to_px(map.waypoint) - Vector2(0.0, 8.0))
+	assert_null(game.street_hud.waypoint)
+
+
+func test_the_pin_goes_once_the_player_is_there():
+	game.street_hud.set_waypoint(game.player.state.location() + Vector3(5.0, 0.0, 0.0))
+	game.street_hud.follow(0.0)
+	assert_null(game.street_hud.waypoint)
+
+
+func test_looking_closer_keeps_the_place_under_the_mouse_and_cannot_lose_the_city():
+	game.pause_menu.open_map()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var map := game.pause_menu.map
+	var at := map.size * Vector2(0.35, 0.45)
+	var was := map.to_world(at)
+	map.zoom_at(at, 2.0)
+	assert_lt(map.to_world(at).distance_to(was), 1.0)
+	map.drag(Vector2(99999.0, 99999.0))
+	assert_lte(absf(map.middle_m.x), map.district.size_m * 0.5)
+	map.zoom_at(at, 0.01)
+	assert_eq(map.zoom, 1.0)
+	assert_eq(map.middle_m, Vector2.ZERO)
+
+
+func test_a_street_has_no_name_where_the_yard_cuts_it():
+	game.pause_menu.open_map()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var map := game.pause_menu.map
+	var street: Dictionary = game.harbor.district.streets[2]
+	var yard: float = game.harbor.district.features.tunnel.position.z
+	assert_false(map._has_road(map.to_px(Vector3(street.from.x, 0.0, yard)), "street"))
+	assert_true(map._has_road(map.to_px(Vector3(street.from.x, 0.0, street.from.y + 60.0)), "street"))
+
+
+func test_everything_over_the_street_fits_every_shape_of_window():
+	var hud := game.street_hud
+	hud.set_task("The planning map in the hideout has the job on it")
+	hud.notify(Game.CAR_IN_POUND)
+	hud.show_bar(0.5)
+	for window: Vector2 in [Vector2(1280, 720), Vector2(1280, 960), Vector2(1680, 720)]:
+		hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		hud.size = window
+		await wait_process_frames(2)
+		for piece: Control in hud.get_children():
+			assert_true(Rect2(Vector2.ZERO, window).grow(0.5).encloses(piece.get_rect()), "%s at %s" % [piece.get_rect(), window])
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func test_every_pause_page_fits_every_shape_of_window():
+	for open: Callable in [game.pause_menu.open_menu, game.pause_menu.open_driving, game.pause_menu.open_map]:
+		open.call()
+		for page: Control in [game.pause_menu._menu, game.pause_menu._driving_page, game.pause_menu._map_page]:
+			if not page.visible:
+				continue
+			for window: Vector2 in [Vector2(1280, 720), Vector2(1280, 960), Vector2(1680, 720)]:
+				page.set_anchors_preset(Control.PRESET_TOP_LEFT)
+				page.size = window
+				await wait_process_frames(2)
+				for piece: Control in page.find_children("*", "Control", true, false):
+					if piece is Label or piece is Button or piece is HSlider:
+						assert_true(Rect2(Vector2.ZERO, window).grow(0.5).encloses(piece.get_global_rect()), "%s %s at %s" % [piece, piece.get_global_rect(), window])
+			page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func test_a_key_prompt_is_taken_apart_into_the_key_and_what_it_does():
+	assert_eq(KeyPrompt.parts("E   Dealer"), {"before": "", "key": "E", "words": "Dealer"})
+	assert_eq(KeyPrompt.parts("Hold E   Open the safe"), {"before": "Hold", "key": "E", "words": "Open the safe"})
+
+
 # --- a dead car ---
 
 

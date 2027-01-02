@@ -55,18 +55,11 @@ var _shown_cash := -1
 ## Which of the guns is on the bench, and which of the cars is in the bay.
 var _picked := 0
 var _stats_box: VBoxContainer
-var _bold: FontVariation
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_bold = FontVariation.new()
-	_bold.base_font = get_theme_default_font()
-	_bold.variation_embolden = 0.9
-	# Narrow and heavy, as on a shipping label.
-	_bold.variation_transform = Transform2D(Vector2(0.86, 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
-	_bold.spacing_glyph = -2
 	theme = _build_theme()
 	hide()
 
@@ -485,7 +478,7 @@ func _fill_map() -> void:
 		_wrapped(notes, "Police start at level %d." % _hideout.heat.level(district), 18, INK)
 	_wrapped(notes, "A day lying low at the bed takes %d heat off." % roundi(HeatState.DECAY_PER_DAY_LYING_LOW), 18, INK)
 	notes.add_child(HSeparator.new())
-	_wrapped(notes, "Ways out of sight: the tunnel in purple, the alleys in green.", 18, INK)
+	_wrapped(notes, "Ways out of sight: the tunnel under the yard, and the alleys.", 18, INK)
 
 
 func _draw_heat(on: Control, heat: float) -> void:
@@ -542,7 +535,7 @@ func _label(into: Control, text: String, font_size: int, colour: Color, heavy :=
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", colour)
 	if heavy:
-		label.add_theme_font_override("font", _bold)
+		label.add_theme_font_override("font", Ui.HEAVY)
 	into.add_child(label)
 	return label
 
@@ -683,6 +676,6 @@ func _build_theme() -> Theme:
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		built.set_color(state, "Button", INK)
 	built.set_color("font_disabled_color", "Button", Color(0.62, 0.62, 0.62))
-	built.set_font("font", "Button", _bold)
+	built.set_font("font", "Button", Ui.HEAVY)
 	built.set_font_size("font_size", "Button", 19)
 	return built

@@ -15,6 +15,7 @@ for platform in macos windows; do
   mkdir -p "$folder"
   cp -R "$build/$platform/." "$folder/"
   cp "$project/ASSETS.md" "$folder/LICENSES-art.txt"
+  cp "$project/assets/fonts/OFL-Barlow.txt" "$folder/LICENSE-fonts.txt"
   cp "$work/engine.txt" "$folder/LICENSES-engine.txt"
   rm -f "$build/Getaway-$name.zip"
   (cd "$work/$name" && if command -v ditto >/dev/null; then ditto -c -k --keepParent Getaway "$build/Getaway-$name.zip"; else zip -qry "$build/Getaway-$name.zip" Getaway; fi)
