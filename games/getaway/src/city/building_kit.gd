@@ -94,6 +94,8 @@ const _TINTED := {
 	"container_1": ["corrugated_metal", Color(0.2, 0.36, 0.6)],
 	"container_2": ["corrugated_metal", Color(0.3, 0.5, 0.32)],
 	"crane": ["painted_metal", Color(0.9, 0.62, 0.15)],
+	# Concrete under a roof. Its own material, so WetSurface leaves it dry.
+	"dry_concrete": ["concrete", Color(0.8, 0.8, 0.8)],
 }
 const _PLAIN := {
 	"lane_paint": [Color(0.8, 0.8, 0.74), 0.6],
@@ -441,7 +443,10 @@ static func garage(batch: Batch, plot: Rect2, doors: Array[Vector3]) -> void:
 
 	# The decks above are one closed block. Its underside is the hall's ceiling.
 	var upper := GARAGE_HEIGHT - GARAGE_CLEARANCE
-	batch.add_solid("concrete", Vector3(centre.x, GARAGE_CLEARANCE + upper * 0.5, centre.y), Vector3(plot.size.x, upper, plot.size.y), FACE_ALL)
+	var block := Vector3(centre.x, GARAGE_CLEARANCE + upper * 0.5, centre.y)
+	var block_size := Vector3(plot.size.x, upper, plot.size.y)
+	batch.add_solid("concrete", block, block_size, FACE_SIDES | FACE_TOP)
+	batch.add_box("dry_concrete", block, block_size, FACE_BOTTOM)
 	# Dark slots along each deck stand in for the open sides of a car park.
 	var deck_y := GARAGE_CLEARANCE + 1.2
 	while deck_y + 1.0 < GARAGE_HEIGHT:
@@ -460,7 +465,7 @@ static func garage(batch: Batch, plot: Rect2, doors: Array[Vector3]) -> void:
 			if ix == 0 or iz == 0:
 				continue
 			var foot := Vector3(centre.x + ix * GARAGE_BAY, GARAGE_CLEARANCE * 0.5, centre.y + iz * GARAGE_BAY)
-			batch.add_solid("concrete", foot, Vector3(0.6, GARAGE_CLEARANCE, 0.6), FACE_SIDES)
+			batch.add_solid("dry_concrete", foot, Vector3(0.6, GARAGE_CLEARANCE, 0.6), FACE_SIDES)
 
 
 # ---- dockside and rail props ----

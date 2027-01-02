@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.6 (2027-01-01)
+- The parking garage's ceiling and pillars are now dry, neutral grey concrete, so it feels more like shelter from the rain.
+
 ## 0.6.5 (2027-01-01)
 - A glowing lantern now hangs on each side of the hideout door, so home is easier to spot from the alley.
 

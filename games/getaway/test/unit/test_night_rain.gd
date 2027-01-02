@@ -185,6 +185,33 @@ func test_soak_wets_the_road_and_leaves_the_walls():
 	assert_true(seen_paint, "the ground has lane paint")
 
 
+func test_the_garage_ceiling_stays_dry_while_street_concrete_gets_soaked():
+	var batch := BuildingKit.Batch.new()
+	var doors: Array[Vector3] = []
+	BuildingKit.garage(batch, Rect2(0.0, 0.0, 40.0, 40.0), doors)
+	var drawn := MeshInstance3D.new()
+	drawn.mesh = batch.build_mesh()
+	var root: Node3D = add_child_autofree(Node3D.new())
+	root.add_child(drawn)
+	WetSurface.soak(root)
+	_accept_missing_asset_warnings()
+	var dry := BuildingKit.material("dry_concrete")
+	var street := BuildingKit.material("concrete")
+	var seen_dry := false
+	var seen_street := false
+	for surface in drawn.mesh.get_surface_count():
+		var material := drawn.mesh.surface_get_material(surface)
+		var override := drawn.get_surface_override_material(surface)
+		if material == dry:
+			seen_dry = true
+			assert_null(override, "the ceiling and pillars are out of the rain")
+		elif material == street:
+			seen_street = true
+			assert_not_null(override, "the outside concrete is still wet")
+	assert_true(seen_dry, "the garage has dry concrete")
+	assert_true(seen_street, "the garage has street concrete outside")
+
+
 func test_wet_version_is_made_once():
 	var dry := StandardMaterial3D.new()
 	dry.roughness = 0.8
