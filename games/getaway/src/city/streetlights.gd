@@ -1,6 +1,6 @@
 class_name Streetlights
 extends RefCounted
-## The district's lamps: sodium streetlights down both pavements of every street and along the elevated road,
+## The district's lamps: warm streetlights down both pavements of every street and along the elevated road,
 ## lamps strung over the alleys, strip lamps under the tunnel roof and the garage ceiling, and floodlight masts on
 ## the quay and round the rail yard.
 ##
@@ -21,8 +21,8 @@ const SPACING_M := 28.0
 ## What each kind of lamp is: how high its head is, how far its arm reaches over the road, its colour, and
 ## the reach and strength of its light.
 const KINDS := {
-	"street": {"height": 8.5, "arm": 1.8, "color": Color(1.0, 0.62, 0.28), "range": 34.0, "energy": 8.0},
-	"deck": {"height": 7.0, "arm": 1.4, "color": Color(1.0, 0.62, 0.28), "range": 30.0, "energy": 7.0},
+	"street": {"height": 8.5, "arm": 1.8, "color": Color(1.0, 0.78, 0.54), "range": 34.0, "energy": 8.0},
+	"deck": {"height": 7.0, "arm": 1.4, "color": Color(1.0, 0.78, 0.54), "range": 30.0, "energy": 7.0},
 	"alley": {"height": 0.0, "arm": 0.0, "color": Color(1.0, 0.72, 0.42), "range": 16.0, "energy": 3.0},
 	"tunnel": {"height": 0.0, "arm": 0.0, "color": Color(0.78, 0.9, 1.0), "range": 18.0, "energy": 3.0},
 	"mast": {"height": 18.0, "arm": 0.0, "color": Color(0.82, 0.9, 1.0), "range": 60.0, "energy": 10.0},

@@ -186,10 +186,10 @@ must set `physics_interpolation_mode` to off, and should read what it follows wi
 ## Assets
 
 Textures, the sky, the character model and the recorded sounds are not in git. `assets.lock.json` pins each one by URL and sha256, and
-`ASSETS.md` lists its source and license (all CC0 so far). To get them:
+`ASSETS.md` lists its source and license (all CC0 but the player's car, which is CC BY 4.0 and credited on the pause screen). To get them:
 
 ```sh
-games/getaway/tools/fetch_assets.sh   # about 155 MB of downloads, 290 MB on disk, into games/getaway/assets_cache/
+games/getaway/tools/fetch_assets.sh   # about 225 MB of downloads, 370 MB on disk, into games/getaway/assets_cache/
 games/getaway/tools/test.sh           # imports them into Godot, then runs the tests (opening the editor imports too)
 ```
 
@@ -220,7 +220,13 @@ The slice is one night of rain. `scenes/main.tscn` holds the Harbor, the player,
 for down and up, Shift to go fast, and hold the right mouse button to look.
 
 - **Night.** The fetched night sky at low energy, fog, bloom, and a faint moon. The district's lamps are placed by
-  `src/city/streetlights.gd`: sodium streetlights, lamps strung over the alleys, tunnel strip lamps, and floodlight masts on the quay and yard.
+  `src/city/streetlights.gd`: warm streetlights, lamps strung over the alleys, tunnel strip lamps, and floodlight masts on the quay and yard.
+- **Fronts.** `src/city/facades.gd` stands fetched wall, window, door and shutter panels along every street, with fire
+  escapes, air conditioners, bins and neon signs. They are drawn only: the plain blocks from `building_kit.gd` are still
+  what is solid, and still what is seen past 125 m or when the models are not fetched. `window_room.gdshader` draws the
+  rooms behind the glass.
+- **The player's car.** `src/vehicle/car_model.gd` makes the fetched model over to fit the saloon, and `CarLook` wears it when
+  `wear_model` is on, which only the player's car has. Everyone else drives the built cars from `car_body.gd`.
 - **Wet ground.** `src/look/wet_surface.gd` swaps the road, tarmac and concrete for a wet version of themselves:
   glossier all over, and mirror-smooth with raindrop rings in the puddles of a rain mask.
 - **Rain.** `scenes/fx/rain.tscn` follows the camera. Drops stop at roofs, so the tunnel and the garage are dry,

@@ -12,6 +12,9 @@ signal new_game_requested
 ## The player wants to leave the game.
 signal quit_requested
 
+## The credit the license of the player's car asks for (see ASSETS.md).
+const CREDIT := "Your car is based on \"Car Concept\" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, CC BY 4.0, resized and with its logos removed."
+
 const _NEW_GAME := "Start a new game"
 const _NEW_GAME_SURE := "Erase everything? Press again"
 
@@ -138,6 +141,7 @@ func _build_menu() -> Control:
 	_new_game.name = "NewGame"
 	_button(box, "Quit", func() -> void: quit_requested.emit())
 	_text(box, "Restarting puts you back at the hideout with your car, money and guns. A car in the police pound stays there.\nA new game starts from the first phone call, with nothing kept.", 16)
+	_text(box, CREDIT, 13)
 	return middle
 
 

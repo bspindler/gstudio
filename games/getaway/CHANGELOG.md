@@ -2,6 +2,14 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.7.0 (2027-01-02)
+- You drive a detailed mid-engined supercar, with an interior behind the glass, real wheels and brakes, and its own lights. It drives and crashes exactly as before.
+- The city's buildings have real brick, plaster and steel fronts with proper windows, doors and roller shutters, fire escapes, air conditioners, bins, bags and hydrants.
+- Lit windows have rooms behind them that shift as you pass: shelves in the shops, furniture and blinds in the flats.
+- Shops have neon signs that light the pavement and show in the wet road.
+- The orange haze is gone: clearer air, warmer white streetlights and a bluer night.
+- New art to download: run `tools/fetch_assets.sh` once. Without it the game looks as it did, with the new light.
+
 ## 0.6.7 (2027-01-01)
 - Dark shop windows at street level now show a frame, a low sill, and dim shelves and boxes behind the glass, with a warm or cool light left on in about a third.
 

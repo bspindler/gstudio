@@ -5,6 +5,15 @@ const _LOT := Rect2(10.0, 20.0, 60.0, 40.0)
 const _PLOT := Rect2(10.0, 20.0, 20.0, 14.0)
 
 
+func before_each():
+	# The plain city's ground floors: what is seen when the street models are not fetched. See test_facades.gd for theirs.
+	Facades._available = 0
+
+
+func after_each():
+	Facades._available = -1
+
+
 func test_a_building_with_no_shop_has_doors_on_its_street_sides_only():
 	var batch := BuildingKit.Batch.new()
 	BuildingKit.building(batch, _PLOT, _LOT, BuildingKit.STYLES["warehouse"], Rng.new(3))

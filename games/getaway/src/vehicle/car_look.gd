@@ -9,6 +9,9 @@ extends Node3D
 ##
 ## The car's scene must have Wheels/FL, FR, RL and RR, each with a child named Spin: the tyres and rims are
 ## put under Spin, and Car moves and turns them.
+##
+## With `wear_model` the car is the detailed one (CarModel) in place of the built one, if it has been fetched. Its
+## lamps, wheels and door windows answer the car in the same way.
 
 const WINDOW_SCENE := "res://scenes/breakables/car_window.tscn"
 
@@ -44,11 +47,18 @@ const _HEAD_COLOR := Color(1.0, 0.94, 0.82)
 const _TAIL_COLOR := Color(1.0, 0.05, 0.03)
 const _LENS_DEPTH_M := 0.05
 const _SPOKES := 5
+# Where the model's lamps are, on its right-hand side.
+const _MODEL_LAMPS := {
+	"head_lamp": Vector3(0.62, 0.62, -2.15), "tail_lamp": Vector3(0.4, 0.92, 1.72), "reverse_lamp": Vector3(0.3, 0.34, 2.02),
+}
 
 ## Which CarBody style to build.
 @export var style: StringName = &"saloon"
 ## The colour of the paint.
 @export var paint := DEFAULT_PAINT
+## Draw the detailed model, if it has been fetched. Set it before the car enters the tree. Only the player's car
+## does: it has as many triangles as a street of built ones.
+@export var wear_model := false
 ## Whether the head lamps and tail lamps are lit.
 @export var headlights_on := true:
 	set(value):
@@ -71,6 +81,8 @@ var _head_lens: StandardMaterial3D
 var _braking := false
 var _reversing := false
 var _one_beam := false
+# CarModel's parts when this car wears it, else empty.
+var _model := {}
 
 # Materials every car shares, by name.
 static var _shared := {}
@@ -91,8 +103,14 @@ func _ready() -> void:
 	if not CarBody.has_style(style):
 		push_warning('CarLook: no body style "%s"; drawing a saloon.' % style)
 		style = &"saloon"
-	_build_body()
-	_build_wheels()
+	if wear_model and style == &"saloon" and CarModel.available():
+		_model = CarModel.parts()
+	if _model.is_empty():
+		_build_body()
+		_build_wheels()
+	else:
+		_build_model_body()
+		_build_model_wheels()
 	_build_lamps()
 	_build_windows()
 	_car.crashed.connect(_on_crashed)
@@ -159,7 +177,8 @@ func brake_lights_lit() -> bool:
 # ---- building ----
 
 
-func _build_body() -> void:
+# The built bodywork for this car's style and size, made once.
+func _built_body_mesh() -> Mesh:
 	var spec := _car.spec
 	var key := "%s %s %s %s %s" % [style, spec.length, spec.width, spec.height, spec.wheel_radius]
 	if not _body_meshes.has(key):
@@ -171,9 +190,13 @@ func _build_body() -> void:
 			"trim": _material("trim"),
 			"plate": _material("plate"),
 		})
+	return _body_meshes[key]
+
+
+func _build_body() -> void:
 	var body := MeshInstance3D.new()
 	body.name = "Body"
-	body.mesh = _body_meshes[key]
+	body.mesh = _built_body_mesh()
 	# A car moves, so it is no part of the still scene the global illumination is worked out from.
 	body.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	_put_paint_on(body)
@@ -184,8 +207,70 @@ func _build_body() -> void:
 func repaint(colour: Color) -> void:
 	paint = colour
 	var body := get_node_or_null("Body") as MeshInstance3D
-	if body != null:
+	if body == null:
+		return
+	if _model.is_empty():
 		_put_paint_on(body)
+	else:
+		_dress_model(body)
+
+
+func _build_model_body() -> void:
+	_make_lenses()
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = _model.body
+	body.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+	_dress_model(body)
+	# Every lamp near the car draws it again for its shadow, so the built body, which has a hundredth of the
+	# triangles, casts the shadow in its place. It is a taller car, and is pressed down to the model's height.
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(body)
+	var shadow := MeshInstance3D.new()
+	shadow.name = "Shadow"
+	shadow.mesh = _built_body_mesh()
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shadow.scale.y = body.mesh.get_aabb().end.y / shadow.mesh.get_aabb().end.y
+	add_child(shadow)
+
+
+# This car's paint and lamps, over the surfaces of the shared model that are paint, glass and lenses.
+func _dress_model(body: MeshInstance3D) -> void:
+	var materials := {
+		"paint": _paint_material(paint),
+		"second_paint": _material("carbon"),
+		"glass": _material("car_glass"),
+		"head": _head_lens,
+		"tail": _tail_lens,
+	}
+	for surface in body.mesh.get_surface_count():
+		var material: Material = materials.get(_model.body_roles[surface])
+		if material != null:
+			body.set_surface_override_material(surface, material)
+
+
+# A whole wheel under each Spin. The model's wheels are a little bigger and wider apart than the ones the car rolls
+# on, so Spin is moved to where the model's axle is: Car turns it and never moves it.
+func _build_model_wheels() -> void:
+	var radius: float = _model.wheel_radius
+	var corners: Array[String] = ["FL", "FR", "RL", "RR"]
+	for i in corners.size():
+		var spin := get_node_or_null("../Wheels/%s/Spin" % corners[i]) as Node3D
+		if spin == null:
+			push_warning("CarLook: '%s' has no Wheels/%s/Spin, so that wheel is not drawn." % [_car.name, corners[i]])
+			continue
+		var hub := spin.get_parent() as Node3D
+		var centre: Vector3 = _model.wheel_centres[i]
+		spin.position = Vector3(centre.x - hub.position.x, radius - _car.spec.wheel_radius, centre.z - hub.position.z)
+		for part: Array in [["Wheel", _model.wheels[i % 2], spin], ["Caliper", _model.calipers[i % 2], hub]]:
+			var instance := MeshInstance3D.new()
+			instance.name = part[0]
+			instance.mesh = part[1]
+			instance.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part[2].add_child(instance)
+			if part[2] == hub:
+				instance.position = spin.position
 
 
 # The mesh is shared and painted the default colour; this car's colour goes over it.
@@ -263,15 +348,30 @@ static func _make_wheel_meshes(radius: float, width: float) -> Array[Mesh]:
 	return [tyre, rim, spokes.mesh({"alloy": _material("alloy")})]
 
 
-func _build_lamps() -> void:
-	var spec := _car.spec
+func _make_lenses() -> void:
+	if _head_lens != null:
+		return
 	_head_lens = _lens(_HEAD_COLOR)
 	_tail_lens = _lens(_TAIL_COLOR)
 	_reverse_lens = _lens(Color.WHITE)
+
+
+# Where a lamp is on this car: "head_lamp", "tail_lamp" or "reverse_lamp", on the left (-1) or the right (+1).
+func _lamp_at(lamp: String, side: float) -> Vector3:
+	if _model.is_empty():
+		return CarBody.lamp_position(style, _car.spec, lamp, side)
+	return _MODEL_LAMPS[lamp] * Vector3(side, 1.0, 1.0)
+
+
+func _build_lamps() -> void:
+	var spec := _car.spec
+	_make_lenses()
 	for side: float in [-1.0, 1.0]:
 		var corner := "L" if side < 0.0 else "R"
-		var head := CarBody.lamp_position(style, spec, "head_lamp", side)
-		_add_lens("HeadLamp" + corner, head, CarBody.lamp_size(style, "head_lamp"), _head_lens)
+		var head := _lamp_at("head_lamp", side)
+		# The model has head and tail lenses of its own.
+		if _model.is_empty():
+			_add_lens("HeadLamp" + corner, head, CarBody.lamp_size(style, "head_lamp"), _head_lens)
 		var lamp := SpotLight3D.new()
 		lamp.name = "Headlight" + corner
 		lamp.position = head + Vector3(0.0, 0.0, -_LENS_DEPTH_M)
@@ -292,8 +392,9 @@ func _build_lamps() -> void:
 		lamp.add_to_group(LookPresets.HEADLIGHT_GROUP)
 		add_child(lamp)
 		headlights.append(lamp)
-		_add_lens("TailLamp" + corner, CarBody.lamp_position(style, spec, "tail_lamp", side), CarBody.lamp_size(style, "tail_lamp"), _tail_lens)
-		_add_lens("ReverseLamp" + corner, CarBody.lamp_position(style, spec, "reverse_lamp", side), CarBody.lamp_size(style, "reverse_lamp"), _reverse_lens)
+		if _model.is_empty():
+			_add_lens("TailLamp" + corner, _lamp_at("tail_lamp", side), CarBody.lamp_size(style, "tail_lamp"), _tail_lens)
+		_add_lens("ReverseLamp" + corner, _lamp_at("reverse_lamp", side), CarBody.lamp_size(style, "reverse_lamp"), _reverse_lens)
 	var behind := Vector3(0.0, 0.35, spec.length * 0.5 + 0.7)
 	tail_glow = _glow("TailGlow", behind, _TAIL_COLOR, 6.0)
 	reverse_glow = _glow("ReverseGlow", behind, Color.WHITE, 7.0)
@@ -304,6 +405,9 @@ func _build_windows() -> void:
 	var holder := Node3D.new()
 	holder.name = "Windows"
 	add_child(holder)
+	if not _model.is_empty():
+		_build_model_windows(scene, holder)
+		return
 	for side: float in [-1.0, 1.0]:
 		for i in CarBody.window_count(style):
 			var window: Breakable = scene.instantiate()
@@ -312,6 +416,27 @@ func _build_windows() -> void:
 			holder.add_child(window)
 			_windows.append(window)
 			_window_sides.append(side)
+
+
+# The same breakable pane in each door, wearing the model's own glass.
+func _build_model_windows(scene: PackedScene, holder: Node3D) -> void:
+	for i in 2:
+		var glass: Mesh = _model.door_glass[i]
+		var window: Breakable = scene.instantiate()
+		window.name = "Window%s1" % ("L" if i == 0 else "R")
+		window.position = _model.door_glass_at[i]
+		# The pane breaks along its own X and Y; a door's glass runs along the car.
+		window.rotation.y = PI * 0.5
+		var pane: MeshInstance3D = window.get_node("Whole/MeshInstance3D")
+		pane.mesh = glass
+		pane.material_override = _material("car_glass")
+		pane.rotation.y = -PI * 0.5
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(glass.get_aabb().size.z * 0.85, glass.get_aabb().size.y, 0.02)
+		(window.get_node("Whole/CollisionShape3D") as CollisionShape3D).shape = shape
+		holder.add_child(window)
+		_windows.append(window)
+		_window_sides.append(-1.0 if i == 0 else 1.0)
 
 
 func _add_lens(lens_name: String, at: Vector3, size: Vector2, material: Material) -> void:
@@ -367,6 +492,19 @@ static func _material(id: String) -> StandardMaterial3D:
 			material.albedo_color = Color(0.22, 0.25, 0.3)
 			material.metallic = 0.85
 			material.roughness = 0.12
+		"car_glass":
+			# The model's glass: tinted, with the seats just showing through it.
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.albedo_color = Color(0.05, 0.06, 0.07, 0.72)
+			material.metallic = 0.6
+			material.roughness = 0.05
+		"carbon":
+			material.albedo_color = Color(0.02, 0.02, 0.022)
+			material.metallic = 0.4
+			material.roughness = 0.35
+			material.clearcoat_enabled = true
+			material.clearcoat = 1.0
+			material.clearcoat_roughness = 0.08
 		"trim":
 			material.albedo_color = Color(0.025, 0.025, 0.028)
 			material.roughness = 0.7

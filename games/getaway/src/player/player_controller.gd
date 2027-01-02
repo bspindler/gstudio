@@ -210,6 +210,9 @@ func _spawn_car(at: Vector3, heading: Vector3, graph: RoadGraph) -> Car:
 	spawned.top_level = true
 	spawned.transform = Transform3D(Basis.looking_at(heading.normalized(), Vector3.UP), at)
 	spawned.add_to_group(DRIVABLE_GROUP)
+	var look := spawned.get_node_or_null("Look") as CarLook
+	if look != null:
+		look.wear_model = true
 	if graph != null and not graph.nodes.is_empty():
 		# A stuck car is put back on the nearest junction.
 		spawned.reset_target_provider = func() -> Vector3: return graph.nodes[graph.nearest_node(spawned.global_position)]

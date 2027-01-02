@@ -131,10 +131,12 @@ func build(new_district: DistrictGen.District) -> void:
 		var batch := BuildingKit.Batch.new()
 		_build_lot(batch, lot)
 		_lot_nodes[lot.id] = _add_batch(lots, "Lot%d_%s" % [lot.id, lot.kind], batch, sight_layers)
+		Facades.dress(_lot_nodes[lot.id], batch.fronts, lot.seed)
 		if lot.kind == "dock_office":
 			DockOffice.dress(_lot_nodes[lot.id], lot.rect)
 	_build_boundary()
 	_root.add_child(Streetlights.build(district))
+	Facades.add_hydrants(_root, Streetlights.plan(district))
 
 	if bake_navmesh:
 		_bake_navmesh()

@@ -49,7 +49,7 @@ sha256_of() {
 entries="$(python3 -I - "$lock" <<'PY'
 import json, re, sys
 
-ALLOWED_LICENSES = {"CC0-1.0"}
+ALLOWED_LICENSES = {"CC0-1.0", "CC-BY-4.0"}
 FIELDS = ("id", "url", "sha256", "license", "source", "dest")
 
 try:

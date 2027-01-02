@@ -103,7 +103,7 @@ func test_with_traffic_off_the_streets_are_empty():
 func test_the_players_car_is_dressed():
 	var car := game.player.car
 	var look: CarLook = car.get_node("Look")
-	assert_eq(look.windows().size(), 4)
+	assert_eq(look.windows().size(), 2 if CarModel.available() else 4, "the detailed car has a window in each door")
 	look.windows()[0].hit(100.0, look.windows()[0].global_position, Vector3.ZERO)
 	assert_gt(game.debris.count(), 0, "its windows break into the game's debris")
 	assert_gt(game.heat.get_heat("harbor"), 0.0, "and that is noticed")

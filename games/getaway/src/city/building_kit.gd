@@ -100,6 +100,8 @@ const _TINTED := {
 	"container_1": ["corrugated_metal", Color(0.2, 0.36, 0.6)],
 	"container_2": ["corrugated_metal", Color(0.3, 0.5, 0.32)],
 	"crane": ["painted_metal", Color(0.9, 0.62, 0.15)],
+	# The bare sides of a plastered building: as dark as the plaster, where pale concrete glares under a lamp.
+	"side_plaster": ["concrete", Color(0.36, 0.35, 0.34)],
 	# Concrete under a roof. Its own material, so WetSurface leaves it dry.
 	"dry_concrete": ["concrete", Color(0.8, 0.8, 0.8)],
 }
@@ -134,6 +136,10 @@ class Batch:
 	var boxes: Array[Array] = []
 	## The solid shapes that are not boxes, each the corner points of a convex shape.
 	var hulls: Array[PackedVector3Array] = []
+	## The buildings with a side on the edge of their lot, for Facades to put fronts on. Each is {plot, sides, floors,
+	## height, walls, shop, first_windows, upper_only}: `first_windows` is the first storey with windows, and a front
+	## that is `upper_only` leaves the ground floor as it is.
+	var fronts: Array[Dictionary] = []
 	var _surfaces: Dictionary[String, Surface] = {}
 
 	## Adds a flat four-sided face. It spans from `origin` along `u` and `v`, and faces the way u x v points.
@@ -320,15 +326,26 @@ static func fill_lot(batch: Batch, lot: Rect2, kind: String, rng: Rng) -> void:
 static func building(batch: Batch, plot: Rect2, lot: Rect2, style: Dictionary, rng: Rng) -> void:
 	var floors := rng.randi_range(style.floors[0], style.floors[1])
 	var height := GROUND_FLOOR_M + floors * FLOOR_M
-	walls(batch, rng.pick(style.walls), plot, height)
+	var sides: Array[int] = []
+	for side in 4:
+		if _on_lot_edge(plot, lot, side):
+			sides.append(side)
+	var wall_material: String = rng.pick(style.walls)
+	# What is drawn of the walls: the plot, less the room the fronts need on the sides that get them.
+	var skin := walls_behind_fronts(batch, wall_material, plot, height, sides)
 	roof(batch, plot, height, rng)
 	var first_floor := 0 if style.windows_on_every_floor else floors - 1
 	for storey in range(first_floor, floors):
-		window_band(batch, plot, GROUND_FLOOR_M + storey * FLOOR_M + 0.9, 1.5, rng)
-	if rng.randf() < style.shop_chance:
-		shopfront(batch, plot, lot, rng)
-	else:
+		window_band(batch, skin, GROUND_FLOOR_M + storey * FLOOR_M + 0.9, 1.5, rng)
+	var shop: bool = rng.randf() < style.shop_chance
+	if shop:
+		shopfront(batch, plot, lot, rng, skin)
+	elif not Facades.available():
 		blank_ground_floor(batch, plot, lot)
+	batch.fronts.append({
+		"plot": plot, "sides": sides, "floors": floors, "height": height, "walls": wall_material, "shop": shop,
+		"first_windows": first_floor, "upper_only": false,
+	})
 
 
 ## The ground floor of a building with no shop: a low plinth and a few metal doors on each side of the plot that
@@ -366,6 +383,32 @@ static func walls(batch: Batch, wall_material: String, plot: Rect2, height: floa
 	batch.add_solid(wall_material, Vector3(centre.x, height * 0.5, centre.y), Vector3(plot.size.x, height, plot.size.y), FACE_SIDES)
 
 
+## The solid body of a building whose `sides` get fronts. It is as solid as walls() makes it. While there are fronts to
+## put up, the walls drawn on those sides stand back behind them, with the ends of the gap closed. Returns the plot the
+## drawn walls fill. `from` is the height the walls are set back from.
+static func walls_behind_fronts(batch: Batch, wall_material: String, plot: Rect2, height: float, sides: Array[int], from := 0.0) -> Rect2:
+	if not Facades.available():
+		walls(batch, wall_material, plot, height)
+		return plot
+	if wall_material == "concrete":
+		wall_material = "side_plaster"
+	var back := Facades.DEPTH_M
+	var skin := plot.grow_individual(-back if 3 in sides else 0.0, -back if 0 in sides else 0.0, -back if 1 in sides else 0.0, -back if 2 in sides else 0.0)
+	var centre := plot.get_center()
+	batch.add_collider(Vector3(centre.x, height * 0.5, centre.y), Vector3(plot.size.x, height, plot.size.y))
+	if from > 0.0:
+		batch.add_box(wall_material, Vector3(centre.x, from * 0.5, centre.y), Vector3(plot.size.x, from, plot.size.y))
+	var inner := skin.get_center()
+	batch.add_box(wall_material, Vector3(inner.x, (from + height) * 0.5, inner.y), Vector3(skin.size.x, height - from, skin.size.y), FACE_SIDES)
+	for side in sides:
+		var out := _side_normal(side)
+		var along := Vector3.UP.cross(out)
+		for end: float in [-1.0, 1.0]:
+			var foot := _side_middle(plot, side) + along * end * _side_length(plot, side) * 0.5 + Vector3(0.0, from, 0.0)
+			batch.add_quad(wall_material, foot if end > 0.0 else foot - out * back, -out * back * end, Vector3(0.0, height - from, 0.0))
+	return skin
+
+
 ## A flat roof with a parapet, and on a big enough roof a plant room.
 static func roof(batch: Batch, plot: Rect2, height: float, rng: Rng) -> void:
 	var centre := plot.get_center()
@@ -390,13 +433,14 @@ static func window_band(batch: Batch, plot: Rect2, y: float, height: float, rng:
 		_sills(batch, plot, side, y, window_m)
 
 
-## A shop's ground floor: display windows and an awning on each side of the plot that is on the lot's edge.
-static func shopfront(batch: Batch, plot: Rect2, lot: Rect2, rng: Rng) -> void:
+## A shop's ground floor: display windows and an awning on each side of the plot that is on the lot's edge. `skin` is
+## the plot the walls are drawn on, when they stand back from the plot's own edge.
+static func shopfront(batch: Batch, plot: Rect2, lot: Rect2, rng: Rng, skin := plot) -> void:
 	var colour := "awning_%d" % rng.randi_range(0, 2)
 	for side in 4:
 		if not _on_lot_edge(plot, lot, side):
 			continue
-		_window_strip(batch, plot, side, 0.7, 2.3, rng, 3.0, _SHOP_PIER_M, "shop_windows")
+		_window_strip(batch, skin, side, 0.7, 2.3, rng, 3.0, _SHOP_PIER_M, "shop_windows")
 		awning(batch, plot, side, colour)
 
 
@@ -417,10 +461,15 @@ static func awning(batch: Batch, plot: Rect2, side: int, awning_material: String
 static func landmark(batch: Batch, plot: Rect2, wall_material: String, door: Vector3, facing: Vector3, door_width: float, rng: Rng) -> void:
 	var floors := 2
 	var height := GROUND_FLOOR_M + floors * FLOOR_M
-	walls(batch, wall_material, plot, height)
+	var sides: Array[int] = [0, 1, 2, 3]
+	var skin := walls_behind_fronts(batch, wall_material, plot, height, sides, GROUND_FLOOR_M)
+	batch.fronts.append({
+		"plot": plot, "sides": sides, "floors": floors, "height": height, "walls": wall_material, "shop": false,
+		"first_windows": 0, "upper_only": true,
+	})
 	roof(batch, plot, height, rng)
 	for storey in floors:
-		window_band(batch, plot, GROUND_FLOOR_M + storey * FLOOR_M + 0.9, 1.5, rng)
+		window_band(batch, skin, GROUND_FLOOR_M + storey * FLOOR_M + 0.9, 1.5, rng)
 	var across := Vector3.UP.cross(facing)
 	batch.add_quad("painted_metal", door + facing * 0.04 - across * door_width * 0.5, across * door_width, Vector3(0.0, 3.2, 0.0))
 	batch.add_box("awning_1", door + facing * 0.7 + Vector3(0.0, 3.5, 0.0), (across * (door_width + 1.0) + facing * 1.4).abs() + Vector3(0.0, 0.12, 0.0), FACE_ALL)
