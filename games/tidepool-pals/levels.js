@@ -315,6 +315,11 @@ const SPECIAL = {
     { tide: T(5, 3, 'left'),
       intro: 'A starfish pool! Untangle the three netted pals and sweep the sand off its legs. Its two leg tips are rock pools that only hold pals at low tide, and the tide pulls to the left.' }),
     pool: poolOf(40) },
+  41: { ...L(41, 31, 5, [RESCUE(1), LITTER],
+    ['xxx.llx', 'xx...lx', 'x....x.', '...B...', '.......', 'x....x.', 'xx...lx', 'xxx.llx'],
+    { tide: T(5, 3, 'right'),
+      intro: 'An angelfish pool! Clean the litter out of its tall fin tips, and clear pals right next to the bubble twice to set the pal inside free. At low tide the water pulls right, toward the tail.' }),
+    pool: poolOf(41) },
 };
 /** The highest hand-built level; the Hal scorer's default range follows it. */
 export const LAST_HAND_LEVEL = Math.max(AUTHORED.length, ...Object.keys(SPECIAL).map(Number));

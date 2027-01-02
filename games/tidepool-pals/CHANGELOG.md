@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml` and the `createStudio({ version })` call in `index.html`; a test keeps the three in sync. Fixes, tuning and polish bump the patch number, and new features bump the minor number. Hal adds an entry with every change it merges.
 
+## 0.24.0 (2027-01-01)
+- New level 41: an angelfish pool with litter in its tall fin tips and a pal bubbled in its body, with a low tide that pulls right.
+
 ## 0.23.0 (2026-12-31)
 - New level 40: a starfish pool with three netted pals, sandy legs, rock-pool leg tips and a tide that pulls left.
 

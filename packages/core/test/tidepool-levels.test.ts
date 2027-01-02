@@ -112,7 +112,8 @@ describe('tidepool levels: procedural generator beyond 20', () => {
 
   it('ramps difficulty, window over window (monotonic-ish), and keeps ramping past 21', () => {
     const windows = [range(21, 30), range(31, 45), range(46, 70), range(71, 110)];
-    const d = windows.map((w) => mean(w.map((n) => difficulty(levelDef(n)))));
+    // The generator's output, not levelDef: hand-made levels are tuned by win rate and replace generated ones.
+    const d = windows.map((w) => mean(w.map((n) => difficulty(generateLevel(n)))));
     for (let i = 1; i < d.length; i++) expect(d[i]!).toBeGreaterThan(d[i - 1]!);
     expect(mean(range(21, 30).map((n) => difficulty(levelDef(n)))))
       .toBeGreaterThan(mean(range(1, 10).map((n) => difficulty(levelDef(n)))));
