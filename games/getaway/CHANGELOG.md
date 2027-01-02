@@ -2,6 +2,9 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.6.5 (2027-01-01)
+- A glowing lantern now hangs on each side of the hideout door, so home is easier to spot from the alley.
+
 ## 0.6.4 (2027-01-01)
 - The pause screen (Esc) has "Start a new game", which asks twice and then starts from the first phone call.
 - When the police have your car, the game says so and points you to the garage bay in the hideout to get it back.

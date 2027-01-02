@@ -47,6 +47,9 @@ const _TOP := BuildingKit.GROUND_FLOOR_M + 2 * BuildingKit.FLOOR_M
 ## The door lamp hangs this far out from the door wall, near the awning's edge so it shows from the alley.
 const LAMP_OUT_M := 1.15
 const _LAMP_COLOUR := Color(1.0, 0.62, 0.22)
+## A lantern hangs on each jamb: its middle this high above the road, and this far along from the opening.
+const LANTERN_HEIGHT := 2.1
+const LANTERN_FROM_DOOR_M := 0.3
 
 ## When set, every change is also written to this file.
 @export var save_path := ""
@@ -211,6 +214,7 @@ func build(size: Vector2, look_seed: int = 0) -> void:
 	body.name = "Body"
 	_shell.add_child(body)
 	_hang_lamp(size.x * 0.5)
+	_hang_lanterns(size.x * 0.5)
 
 
 ## Where the player stands to use the station, in world space.
@@ -374,6 +378,59 @@ func _hang_lamp(wall_x: float) -> void:
 	quad.material = wash
 	var pool := _add_glow("LampPool", quad, Vector3(wall_x + 0.01, CEILING_HEIGHT + 0.12, 0.0))
 	pool.rotation.y = PI * 0.5
+
+
+# A lantern on the street face of each jamb, with a dark cap and base and a soft wash on the brick behind it.
+# Like the bulb, they only glow: none of them is a light, and none of them has a collider.
+func _hang_lanterns(wall_x: float) -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = _LAMP_COLOUR
+	glass.emission_enabled = true
+	glass.emission = _LAMP_COLOUR
+	glass.emission_energy_multiplier = 2.0
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.07, 0.065, 0.06)
+	metal.metallic = 0.7
+	metal.roughness = 0.5
+	var body := BoxMesh.new()
+	body.size = Vector3(0.18, 0.38, 0.26)
+	body.material = glass
+	var end := BoxMesh.new()
+	end.size = Vector3(0.22, 0.06, 0.32)
+	end.material = metal
+
+	# The wash is wider than the lantern's distance from the opening, so it sits off centre, along the jamb,
+	# and is cut off at the door's edge.
+	var wash_size := Vector2(1.4, 1.8)
+	var off_centre := wash_size.x * 0.5 - LANTERN_FROM_DOOR_M
+	for side: float in [-1.0, 1.0]:
+		var which := "Left" if side > 0.0 else "Right"
+		var along := side * (DOOR_WIDTH * 0.5 + LANTERN_FROM_DOOR_M)
+		var at := Vector3(wall_x + 0.11, LANTERN_HEIGHT, along)
+		_add_glow("Lantern" + which, body, at)
+		_add_glow("LanternCap" + which, end, at + Vector3(0.0, 0.22, 0.0))
+		_add_glow("LanternBase" + which, end, at - Vector3(0.0, 0.22, 0.0))
+
+		var fade := Gradient.new()
+		fade.set_color(0, Color(_LAMP_COLOUR, 0.35))
+		fade.set_color(1, Color(_LAMP_COLOUR, 0.0))
+		var texture := GradientTexture2D.new()
+		texture.gradient = fade
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		# The quad is turned so that its left edge is toward +Z: the glow's middle is moved to the lantern.
+		var middle := 0.5 + side * off_centre / wash_size.x
+		texture.fill_from = Vector2(middle, 0.5)
+		texture.fill_to = Vector2(middle, 0.0)
+		var wash := StandardMaterial3D.new()
+		wash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		wash.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		wash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wash.albedo_texture = texture
+		var quad := QuadMesh.new()
+		quad.size = wash_size
+		quad.material = wash
+		var pool := _add_glow("LanternWash" + which, quad, Vector3(wall_x + 0.01, LANTERN_HEIGHT, along + side * off_centre))
+		pool.rotation.y = PI * 0.5
 
 
 func _add_glow(node_name: String, mesh: Mesh, at: Vector3) -> MeshInstance3D:

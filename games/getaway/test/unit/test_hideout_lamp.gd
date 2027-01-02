@@ -33,3 +33,28 @@ func test_the_bulb_adds_no_light():
 	assert_eq(wash.shading_mode, BaseMaterial3D.SHADING_MODE_UNSHADED)
 	assert_eq(wash.blend_mode, BaseMaterial3D.BLEND_MODE_ADD)
 	assert_eq(pool.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+
+
+func test_a_warm_lantern_glows_on_each_side_of_the_door_and_adds_no_light():
+	var hideout := _built()
+	var before := hideout.find_children("*", "Light3D", true, false).size()
+	hideout.build(DistrictGen.HIDEOUT_SIZE)
+	assert_eq(hideout.find_children("*", "Light3D", true, false).size(), before)
+	var wall_x := DistrictGen.HIDEOUT_SIZE.x * 0.5
+	var sides: Array[float] = []
+	for which: String in ["Left", "Right"]:
+		var lantern := hideout.get_node("Shell/Lantern" + which) as MeshInstance3D
+		var glass := lantern.mesh.surface_get_material(0) as StandardMaterial3D
+		assert_true(glass.emission_enabled, "it glows")
+		assert_gt(glass.emission.r, glass.emission.b, "warm")
+		var box := lantern.transform * lantern.mesh.get_aabb()
+		assert_gt(box.position.x, wall_x, "on the street face")
+		assert_gt(minf(absf(box.position.z), absf(box.end.z)), Hideout.DOOR_WIDTH * 0.5, "outside the opening")
+		assert_almost_eq(box.get_center().y, Hideout.LANTERN_HEIGHT, 0.01)
+		sides.append(signf(box.get_center().z))
+		var pool := hideout.get_node("Shell/LanternWash" + which) as MeshInstance3D
+		var wash := pool.mesh.surface_get_material(0) as StandardMaterial3D
+		assert_eq(wash.blend_mode, BaseMaterial3D.BLEND_MODE_ADD)
+		var spread := pool.transform * pool.mesh.get_aabb()
+		assert_gte(minf(absf(spread.position.z), absf(spread.end.z)), Hideout.DOOR_WIDTH * 0.5 - 0.001, "the wash stays on the brick")
+	assert_ne(sides[0], sides[1], "one on each side")
