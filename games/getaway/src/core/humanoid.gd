@@ -4,17 +4,14 @@ extends Node3D
 ## faces -Z, like the body it is a child of. Whoever owns it says what the figure is doing with pose() and
 ## act(), and this plays it.
 ##
-## With the fetched model (assets.lock.json "humanoid": Quaternius' Universal Animation Library, CC0) it is
-## an animated mannequin, dressed by `look` and with its head covered: nobody in Getaway shows a face. So
-## that people can be made out at night, cloth gives off a trace of its colour, the police wear a reflective
-## band and a guard carries a torch.
-## Without the model it is a plain figure built from Godot's shapes, which crouches and falls over and is
-## otherwise still, so the game runs before anything is fetched.
+## With the fetched people (PersonModel) it is one of them, moved by the fetched animations: who depends on
+## `look` and `outfit`. A guard carries a torch.
+## Without them it is a plain figure built from Godot's shapes, with its head covered, which crouches and falls
+## over and is otherwise still, so the game runs before anything is fetched.
 
-## Who the figure is. It sets the clothes and what covers the head.
+## Who the figure is. It sets who they are, and the plain figure's clothes.
 enum Look { ROBBER, GUARD, POLICE, CIVILIAN }
 
-const MODEL_ID := "humanoid"
 ## Seconds one animation takes to blend into the next.
 const BLEND_S := 0.18
 ## The plain figure's crouch, as a share of its height, and how fast it changes stance.
@@ -40,12 +37,7 @@ const ACTS: Dictionary[StringName, StringName] = {
 	&"reload": &"Pistol_Reload",
 	&"hit": &"Hit_Chest",
 }
-const _HIPS_BONE := "DEF-hips"
-const _HEAD_BONE := "DEF-head"
-const _HAND_BONE := "DEF-hand.R"
-const _CHEST_BONE := "DEF-spine.003"
-
-## The slice is one night of rain, and dark clothes away from a lamp are a black shape on black. So that
+## The plain figure's colours. The slice is one night of rain, and dark clothes away from a lamp are a black shape on black. So that
 ## people can be made out: cloth gives off a trace of its colour, lightened (_CLOTH_GLOW, as an emission
 ## energy, and _GLOW_LIGHTEN), and catches the light at its edges (_RIM); the police wear a reflective band; a guard carries a torch.
 ## That edge light is mostly white (_RIM_TINT is the share of the cloth's own colour in it), which washes
@@ -91,36 +83,31 @@ const _LOOKS := {
 	},
 }
 
-## What the people in the street wear, by `outfit`: a coat, trousers, and a hat with a scarf or a hood pulled
-## forward, so that they too show no face. Everyone in the same outfit shares its meshes and materials.
+## What the people in the street wear, by `outfit`: a coat, trousers and what is on the head.
 const _OUTFITS: Array[Dictionary] = [
-	{"cloth": Color(0.045, 0.07, 0.15), "trim": Color(0.035, 0.035, 0.04), "head": Color(0.045, 0.07, 0.15), "hat": &"hood"},
-	{"cloth": Color(0.24, 0.16, 0.085), "trim": Color(0.04, 0.045, 0.06), "head": Color(0.12, 0.085, 0.055), "hat": &"brim"},
-	{"cloth": Color(0.34, 0.22, 0.02), "trim": Color(0.035, 0.05, 0.085), "head": Color(0.34, 0.22, 0.02), "hat": &"hood"},
-	{"cloth": Color(0.2, 0.03, 0.03), "trim": Color(0.04, 0.04, 0.045), "head": Color(0.28, 0.26, 0.23), "hat": &"beanie"},
-	{"cloth": Color(0.13, 0.135, 0.145), "trim": Color(0.03, 0.03, 0.035), "head": Color(0.045, 0.045, 0.05), "hat": &"brim"},
-	{"cloth": Color(0.03, 0.12, 0.095), "trim": Color(0.07, 0.055, 0.04), "head": Color(0.26, 0.09, 0.03), "hat": &"beanie"},
+	{"cloth": Color(0.045, 0.07, 0.15), "trim": Color(0.035, 0.035, 0.04), "head": Color(0.045, 0.07, 0.15)},
+	{"cloth": Color(0.24, 0.16, 0.085), "trim": Color(0.04, 0.045, 0.06), "head": Color(0.12, 0.085, 0.055)},
+	{"cloth": Color(0.34, 0.22, 0.02), "trim": Color(0.035, 0.05, 0.085), "head": Color(0.34, 0.22, 0.02)},
+	{"cloth": Color(0.2, 0.03, 0.03), "trim": Color(0.04, 0.04, 0.045), "head": Color(0.28, 0.26, 0.23)},
+	{"cloth": Color(0.13, 0.135, 0.145), "trim": Color(0.03, 0.03, 0.035), "head": Color(0.045, 0.045, 0.05)},
+	{"cloth": Color(0.03, 0.12, 0.095), "trim": Color(0.07, 0.055, 0.04), "head": Color(0.26, 0.09, 0.03)},
 ]
 const _SKIN := Color(0.16, 0.1, 0.075)
-const _ZIP_COLOUR := Color(0.32, 0.34, 0.37)
-## The robber's jacket, darker than the clothes under it, and its zip.
-const _JACKET_COLOUR := Color(0.045, 0.048, 0.06)
-const _JACKET_ZIP_COLOUR := Color(0.2, 0.21, 0.23)
 const _UMBRELLAS: Array[Color] = [Color(0.03, 0.03, 0.035), Color(0.3, 0.05, 0.05), Color(0.06, 0.1, 0.22)]
 
 @export var look := Look.ROBBER
-## Which of the OUTFITS a CIVILIAN wears: any number, taken round. Set it, and `umbrella`, before the figure
-## enters the tree.
-@export var outfit := 0
+## Which of the people with this look it is: any number, taken round, or -1 for whoever is next. Set it, and
+## `umbrella`, before the figure enters the tree.
+@export var outfit := -1
 ## Gives a CIVILIAN an umbrella. -1 is none; any other number, taken round, is which colour.
 @export var umbrella := -1
-## Draws the plain figure even when the model has been fetched.
+## Draws the plain figure even when the people have been fetched.
 @export var plain_only := false
 
-## Fetched scenes found not to be the model this expects. Each is refused, with a warning, once.
-static var _refused := {}
-## The shared parts of each outfit, by name: see _shared().
+## Things many figures have one of between them, by name: see _shared().
 static var _wardrobe := {}
+## How many have been whoever was next, by look.
+static var _dealt := {}
 
 var _pose: StringName = &"idle"
 var _act: StringName = &""
@@ -136,13 +123,17 @@ var _plain: Node3D
 
 
 func _ready() -> void:
-	var model := AssetLib.scene(MODEL_ID) if not plain_only else null
-	if model == null or not _build_model(model):
+	if outfit < 0:
+		outfit = _dealt.get(look, 0)
+		_dealt[look] = outfit + 1
+	if plain_only or not PersonModel.available():
 		_build_plain()
+	else:
+		_build_person()
 	_show_pose()
 
 
-## True when the figure is the animated model, false for the plain one.
+## True when the figure is one of the fetched, animated people, false for the plain one.
 func has_model() -> bool:
 	return _animations != null
 
@@ -237,64 +228,36 @@ func _on_animation_finished(_animation: StringName) -> void:
 		_show_pose()
 
 
-# --- the model ---
+# --- the person ---
 
 
-# Puts the fetched model under this node, dressed for the look. False, adding nothing, when the scene is not
-# the model this expects.
-func _build_model(scene: PackedScene) -> bool:
-	if _refused.has(scene):
-		return false
-	var model := scene.instantiate() as Node3D
-	var skeleton: Skeleton3D = model.find_child("Skeleton3D", true, false) if model != null else null
-	var animations: AnimationPlayer = model.find_child("AnimationPlayer", true, false) if model != null else null
-	var missing := animations == null or skeleton == null or skeleton.find_bone(_HEAD_BONE) < 0
-	for animation: StringName in POSES.values() + ACTS.values():
-		missing = missing or not animations.has_animation(animation)
-	if missing:
-		_refused[scene] = true
-		push_warning('Humanoid: the fetched model "%s" is not the one expected; drawing a plain figure.' % MODEL_ID)
-		if model != null:
-			model.free()
-		return false
-	model.name = "Model"
-	# The model faces +Z; bodies in the game face -Z.
-	model.rotation.y = PI
-	add_child(model)
-
-	var colours := _colours()
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for surface in mesh.get_surface_override_material_count():
-			var material := mesh.mesh.surface_get_material(surface)
-			var joints := material != null and material.resource_name.contains("Joints")
-			mesh.set_surface_override_material(surface, _cloth_of(colours, "trim" if joints or look == Look.CIVILIAN else "cloth"))
-
-	if look == Look.CIVILIAN:
-		_dress_civilian(skeleton, colours)
-		animations.animation_finished.connect(_on_animation_finished)
-		_animations = animations
-		return true
-	var head := _attachment(skeleton, _HEAD_BONE, "HeadCover")
-	if colours.helmet:
-		_helmet(head, colours.head, colours.visor)
-	else:
-		_balaclava(head, colours.head, colours.visor)
-	if look == Look.ROBBER:
-		_dress_robber(skeleton, colours)
-	_gun(_attachment(skeleton, _HAND_BONE, "Gun"))
-	# In the chest bone's space +Z is the way the figure faces.
-	var chest := _attachment(skeleton, _CHEST_BONE, "Kit")
-	if colours.kit == &"band":
-		_band(chest, Vector3(0.0, 0.03, 0.01))
-	elif colours.kit == &"torch":
-		_torch(chest, Vector3(0.1, 0.06, 0.13), Vector3.BACK)
-
-	animations.animation_finished.connect(_on_animation_finished)
-	_animations = animations
-	return true
+func _build_person() -> void:
+	var cast: Array[String] = {
+		Look.ROBBER: PersonModel.DRIVER, Look.GUARD: PersonModel.GUARDS, Look.POLICE: PersonModel.POLICE,
+		Look.CIVILIAN: PersonModel.STREET,
+	}[look]
+	var person := PersonModel.make(cast, outfit)
+	person.name = "Person"
+	# They face +Z; bodies in the game face -Z.
+	person.rotation.y = PI
+	add_child(person)
+	var skeleton := PersonModel.skeleton_of(person)
+	if look != Look.CIVILIAN:
+		_gun(PersonModel.frame(skeleton, "DEF-hand.R", "Gun"))
+	elif umbrella >= 0:
+		_umbrella = _build_umbrella(umbrella)
+		add_child(_umbrella)
+		_grip = UmbrellaGrip.new()
+		_grip.umbrella = _umbrella
+		skeleton.add_child(_grip)
+	if look == Look.GUARD:
+		# In the chest bone's space +Z is the way the figure faces.
+		_torch(PersonModel.frame(skeleton, "DEF-spine.003", "Kit"), Vector3(0.1, 0.06, 0.13), Vector3.BACK)
+	_animations = person.get_node("Moves")
+	_animations.animation_finished.connect(_on_animation_finished)
 
 
-# What the figure wears. A civilian's comes from their outfit.
+# What the plain figure wears. A civilian's comes from their outfit.
 func _colours() -> Dictionary:
 	if look != Look.CIVILIAN:
 		return _LOOKS[look]
@@ -304,13 +267,6 @@ func _colours() -> Dictionary:
 		"glow_lighten": _GLOW_LIGHTEN,
 	})
 	return colours
-
-
-# The cloth or trim of an outfit. Civilians share theirs; the others, of whom there are few, have their own.
-func _cloth_of(colours: Dictionary, part: String) -> Material:
-	if look != Look.CIVILIAN:
-		return _cloth(colours, colours[part])
-	return _shared("%s %d" % [part, posmod(outfit, _OUTFITS.size())], func() -> Material: return _cloth(colours, colours[part]))
 
 
 # The one resource of this name, made by `make` the first time it is asked for.
@@ -331,17 +287,6 @@ static func _shared_part(parent: Node3D, part_name: String, mesh: Mesh, material
 	return part
 
 
-static func _ball(what: String, radius: float, height: float, half := false) -> Mesh:
-	return _shared(what, func() -> Mesh:
-		var ball := SphereMesh.new()
-		ball.radius = radius
-		ball.height = height
-		ball.is_hemisphere = half
-		ball.radial_segments = 20
-		ball.rings = 10
-		return ball)
-
-
 static func _tube(what: String, top: float, bottom: float, height: float) -> Mesh:
 	return _shared(what, func() -> Mesh:
 		var tube := CylinderMesh.new()
@@ -353,121 +298,7 @@ static func _tube(what: String, top: float, bottom: float, height: float) -> Mes
 		return tube)
 
 
-static func _box(what: String, size: Vector3) -> Mesh:
-	return _shared(what, func() -> Mesh:
-		var box := BoxMesh.new()
-		box.size = size
-		return box)
-
-
-static func _pill(what: String, radius: float, height: float) -> Mesh:
-	return _shared(what, func() -> Mesh:
-		var pill := CapsuleMesh.new()
-		pill.radius = radius
-		pill.height = height
-		pill.radial_segments = 14
-		pill.rings = 4
-		return pill)
-
-
-# A coat to the knee, something over the head, and the umbrella. In the head bone's space +Y is up and +Z is
-# the way the face looks.
-func _dress_civilian(skeleton: Skeleton3D, colours: Dictionary) -> void:
-	var cloth := _cloth_of(colours, "cloth")
-	var wool := _cloth_of(colours, "head")
-	var skin: Material = _shared("skin", func() -> Material: return _matte(_SKIN, 0.8))
-	var hips := _attachment(skeleton, _HIPS_BONE, "Coat")
-	# It leans out in front, since at a walk the knees swing forward of the hips and never behind them.
-	var skirt := _shared_part(hips, "Skirt", _tube("coat", 0.175, 0.27, 0.44), cloth, Vector3(0.0, -0.08, 0.055))
-	skirt.rotation.x = -0.113
-	skirt.scale = Vector3(1.0, 1.0, 1.12)
-	var chest := _attachment(skeleton, _CHEST_BONE, "Collar")
-	_shared_part(chest, "Body", _tube("coat body", 0.15, 0.178, 0.5), cloth, Vector3(0.0, -0.11, 0.015)).scale = Vector3(1.1, 1.0, 0.98)
-	_shared_part(chest, "Scarf", _tube("scarf", 0.085, 0.13, 0.13), wool, Vector3(0.0, 0.2, 0.01))
-	_dress_coat_front(hips, chest, colours)
-	# The body under it all is in trousers, shoes and gloves. These are the coat's sleeves.
-	for side: String in ["L", "R"]:
-		var upper := _attachment(skeleton, "DEF-upper_arm." + side, "Sleeve" + side)
-		_shared_part(upper, "Upper", _pill("sleeve", 0.068, 0.36), cloth, Vector3(0.0, 0.125, 0.0))
-		var lower := _attachment(skeleton, "DEF-forearm." + side, "Cuff" + side)
-		_shared_part(lower, "Lower", _tube("cuff", 0.05, 0.062, 0.25), cloth, Vector3(0.0, 0.115, 0.0))
-	var head := _attachment(skeleton, _HEAD_BONE, "HeadCover")
-	_shared_part(head, "Face", _ball("face", 0.105, 0.25), skin, Vector3(0.0, 0.11, 0.025))
-	match colours.hat:
-		&"hood":
-			_shared_part(head, "Hood", _ball("hood", 0.145, 0.34), cloth, Vector3(0.0, 0.125, -0.022))
-			_shared_part(head, "Peak", _ball("peak", 0.135, 0.2), cloth, Vector3(0.0, 0.215, 0.012))
-		&"brim":
-			_shared_part(head, "Crown", _tube("crown", 0.1, 0.122, 0.13), wool, Vector3(0.0, 0.245, 0.01))
-			_shared_part(head, "Brim", _tube("brim", 0.19, 0.2, 0.014), wool, Vector3(0.0, 0.185, 0.015))
-		&"beanie":
-			_shared_part(head, "Beanie", _ball("beanie", 0.126, 0.15, true), wool, Vector3(0.0, 0.14, 0.012))
-			_shared_part(head, "Fold", _tube("fold", 0.127, 0.127, 0.045), wool, Vector3(0.0, 0.155, 0.012))
-	if umbrella >= 0:
-		_umbrella = _build_umbrella(umbrella)
-		add_child(_umbrella)
-		_grip = UmbrellaGrip.new()
-		skeleton.add_child(_grip)
-
-
-# The robber's short jacket: a body to the hips with a hem, a stand-up collar, a zip, and sleeves that stop
-# short of the hands. +Z is ahead on the hips and chest; on the arms +Y runs toward the hand.
-func _dress_robber(skeleton: Skeleton3D, colours: Dictionary) -> void:
-	var cloth: Material = _shared("jacket", func() -> Material: return _cloth(colours, _JACKET_COLOUR))
-	var rib: Material = _shared("jacket rib", func() -> Material: return _cloth(colours, _JACKET_COLOUR.darkened(0.4)))
-	var zip: Material = _shared("jacket zip", func() -> Material: return _matte(_JACKET_ZIP_COLOUR, 0.35))
-	var hips := _attachment(skeleton, _HIPS_BONE, "JacketHipsBone")
-	var waist := _tube("jacket waist", 0.16, 0.17, 0.18)
-	_shared_part(hips, "JacketWaist", waist, cloth, Vector3(0.0, 0.08, 0.02)).scale = Vector3(1.08, 1.0, 1.05)
-	var hem := _tube("jacket hem", 0.175, 0.175, 0.04)
-	_shared_part(hips, "JacketHem", hem, rib, Vector3(0.0, -0.01, 0.02)).scale = Vector3(1.08, 1.0, 1.05)
-	var low_zip := _box("jacket zip low", Vector3(0.012, 0.17, 0.012))
-	_shared_part(hips, "JacketZipWaist", low_zip, zip, Vector3(0.0, 0.08, 0.197)).rotation.x = -0.065
-	var chest := _attachment(skeleton, _CHEST_BONE, "JacketChestBone")
-	var body := _tube("jacket body", 0.148, 0.165, 0.5)
-	_shared_part(chest, "JacketBody", body, cloth, Vector3(0.0, -0.11, 0.015)).scale = Vector3(1.1, 1.0, 0.95)
-	_shared_part(chest, "JacketCollar", _tube("jacket collar", 0.102, 0.12, 0.075), rib, Vector3(0.0, 0.17, 0.005))
-	var high_zip := _box("jacket zip high", Vector3(0.012, 0.47, 0.012))
-	_shared_part(chest, "JacketZip", high_zip, zip, Vector3(0.0, -0.11, 0.167)).rotation.x = -0.032
-	for side: String in ["L", "R"]:
-		var upper := _attachment(skeleton, "DEF-upper_arm." + side, "JacketUpperBone" + side)
-		_shared_part(upper, "JacketSleeve" + side, _pill("jacket sleeve", 0.064, 0.36), cloth, Vector3(0.0, 0.125, 0.0))
-		var lower := _attachment(skeleton, "DEF-forearm." + side, "JacketLowerBone" + side)
-		_shared_part(lower, "JacketCuff" + side, _tube("jacket cuff", 0.046, 0.06, 0.24), cloth, Vector3(0.0, 0.11, 0.0))
-
-
-# What tells the front of a coat from its back: a belt, and down the front either a dark opening under two
-# lapels or, on a hooded coat, a zip. `hips` and `chest` carry the skirt and the body; +Z is ahead in both.
-func _dress_coat_front(hips: Node3D, chest: Node3D, colours: Dictionary) -> void:
-	var which := posmod(outfit, _OUTFITS.size())
-	var dark: Material = _shared("facing %d" % which, func() -> Material:
-		return _cloth(colours, (colours.cloth as Color).darkened(0.65)))
-	_shared_part(hips, "Belt", _tube("belt", 0.19, 0.19, 0.055), dark, Vector3(0.0, 0.11, 0.034)).scale = Vector3(1.05, 1.0, 1.11)
-	var zipped: bool = colours.hat == &"hood"
-	var line: Material = dark
-	if zipped:
-		line = _shared("zip", func() -> Material: return _matte(_ZIP_COLOUR, 0.35))
-	var width := 0.012 if zipped else 0.036
-	var front := "Zip" if zipped else "Front"
-	# Each leans out at the bottom, as the coat under it does.
-	var upper := _box(front + " upper", Vector3(width, 0.48, 0.012))
-	_shared_part(chest, front, upper, line, Vector3(0.0, -0.12, 0.178)).rotation.x = -0.055
-	var lower := _box(front + " lower", Vector3(width, 0.465, 0.012))
-	_shared_part(hips, front + "Skirt", lower, line, Vector3(0.0, -0.08, 0.307)).rotation.x = -0.34
-	if zipped:
-		return
-	var lapel: Material = _shared("lapel %d" % which, func() -> Material:
-		return _cloth(colours, (colours.cloth as Color).darkened(0.35)))
-	for side: float in [-1.0, 1.0]:
-		var flap := _shared_part(
-			chest, "LapelL" if side > 0.0 else "LapelR", _box("lapel", Vector3(0.048, 0.19, 0.016)), lapel,
-			Vector3(0.05 * side, 0.02, 0.17)
-		)
-		# Wide apart at the neck, closing toward the chest, and turned to lie round it.
-		flap.rotation = Vector3(-0.055, 0.3 * side, -0.36 * side)
-
-
-# Held up in the right hand, which UmbrellaGrip keeps to the shaft.
+# Held up in the right hand, where UmbrellaGrip keeps it.
 static func _build_umbrella(colour: int) -> Node3D:
 	var held := Node3D.new()
 	held.name = "Umbrella"
@@ -493,51 +324,6 @@ static func _build_umbrella(colour: int) -> Node3D:
 	_shared_part(held, "Canopy", canopy, silk, Vector3(0.0, 0.93, 0.0))
 	_shared_part(held, "Shaft", _tube("shaft", 0.009, 0.009, 1.05), _shared("shaft metal", _gunmetal), Vector3(0.0, 0.5, 0.0))
 	return held
-
-
-# A node that rides on a bone. The skeleton moves it on drawn frames, so it is not interpolated between
-# physics ticks: it would trail the animated body.
-static func _attachment(skeleton: Skeleton3D, bone: String, attachment_name: String) -> BoneAttachment3D:
-	var attachment := BoneAttachment3D.new()
-	attachment.name = attachment_name
-	attachment.bone_name = bone
-	attachment.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	skeleton.add_child(attachment)
-	return attachment
-
-
-# A knitted mask over the whole head, with a pair of goggles where the eyes would be. In the head bone's
-# space: +Y is up and +Z is the way the face looks.
-static func _balaclava(head: Node3D, wool: Color, lens: Color) -> void:
-	var hood := SphereMesh.new()
-	hood.radius = 0.13
-	hood.height = 0.31
-	_part(head, "Hood", hood, _matte(wool, 1.0), Vector3(0.0, 0.125, 0.012))
-	var neck := CylinderMesh.new()
-	neck.top_radius = 0.085
-	neck.bottom_radius = 0.09
-	neck.height = 0.16
-	_part(head, "Neck", neck, _matte(wool, 1.0), Vector3(0.0, -0.02, -0.005))
-	var goggles := BoxMesh.new()
-	goggles.size = Vector3(0.19, 0.05, 0.06)
-	_part(head, "Goggles", goggles, _matte(lens, 0.25), Vector3(0.0, 0.14, 0.118))
-
-
-# A helmet with a full visor down over the face, and a wrap round the neck.
-static func _helmet(head: Node3D, shell: Color, visor: Color) -> void:
-	var dome := SphereMesh.new()
-	dome.radius = 0.14
-	dome.height = 0.29
-	_part(head, "Helmet", dome, _matte(shell, 0.45), Vector3(0.0, 0.135, 0.005))
-	var face := SphereMesh.new()
-	face.radius = 0.125
-	face.height = 0.21
-	_part(head, "Visor", face, _matte(visor, 0.15), Vector3(0.0, 0.105, 0.05))
-	var neck := CylinderMesh.new()
-	neck.top_radius = 0.1
-	neck.bottom_radius = 0.095
-	neck.height = 0.14
-	_part(head, "Neck", neck, _matte(Color(0.03, 0.03, 0.035), 1.0), Vector3(0.0, -0.03, -0.005))
 
 
 # A pistol in the right hand. In the hand bone's space +Y runs from the wrist along the fingers.
@@ -700,8 +486,14 @@ func _plain_arms_and_gun(cloth: Material) -> void:
 class UmbrellaGrip:
 	extends SkeletonModifier3D
 
-	# The way each bone of the arm points, in the model's own space, whose front is +Z and right is -X.
-	const _BONES := {"DEF-upper_arm.R": Vector3(-0.22, -0.9, 0.36), "DEF-forearm.R": Vector3(0.1, 0.6, 0.78)}
+	# The way each bone of the arm points, in the person's own space, whose front is +Z and right is -X. A bone
+	# points along its own +X.
+	const _BONES := {"Bip01 R UpperArm": Vector3(-0.22, -0.9, 0.36), "Bip01 R Forearm": Vector3(0.1, 0.6, 0.78)}
+
+	## How far up the shaft the hand is.
+	const _HOLD_M := 0.08
+
+	var umbrella: Node3D
 
 	func _process_modification_with_delta(_delta: float) -> void:
 		var skeleton := get_skeleton()
@@ -710,5 +502,9 @@ class UmbrellaGrip:
 			if bone < 0:
 				continue
 			var pose := skeleton.get_bone_global_pose(bone)
-			var turn := Quaternion(pose.basis.y.normalized(), (_BONES[bone_name] as Vector3).normalized())
+			var turn := Quaternion(pose.basis.x.normalized(), (_BONES[bone_name] as Vector3).normalized())
 			skeleton.set_bone_global_pose(bone, Transform3D(Basis(turn) * pose.basis, pose.origin))
+		# The shaft goes through the fist.
+		var wrist := skeleton.get_bone_global_pose(skeleton.find_bone("Bip01 R Hand")).origin
+		var fingers := skeleton.get_bone_global_pose(skeleton.find_bone("Bip01 R Finger21")).origin
+		umbrella.global_position = skeleton.global_transform * wrist.lerp(fingers, 0.8) - umbrella.global_basis.y.normalized() * _HOLD_M

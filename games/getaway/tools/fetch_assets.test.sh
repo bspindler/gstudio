@@ -108,6 +108,8 @@ lock "$root/lock.json" plain "file://$work/src/plain.bin" "$plain_sha" assets_ca
 refuses "a license that bars selling the game: refused" "$fetch" --lock "$root/lock.json" --root "$root"
 lock "$root/lock.json" plain "file://$work/src/plain.bin" "$plain_sha" assets_cache/plain.bin "CC-BY-4.0"
 check "CC BY 4.0: allowed" "$fetch" --lock "$root/lock.json" --root "$root"
+lock "$root/lock.json" plain "file://$work/src/plain.bin" "$plain_sha" assets_cache/plain.bin "MIT"
+check "MIT: allowed" "$fetch" --lock "$root/lock.json" --root "$root"
 printf 'not json' >"$root/lock.json"
 refuses "lock that is not JSON: refused" "$fetch" --lock "$root/lock.json" --root "$root"
 

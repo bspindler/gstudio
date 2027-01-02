@@ -1,6 +1,6 @@
 class_name Pedestrian
 extends CharacterBody3D
-## Someone out in the rain: a figure in a coat (Humanoid, CIVILIAN), some with an umbrella, that walks round a
+## Someone out in the rain: one of the people of Humanoid (CIVILIAN), some with an umbrella, that walks round a
 ## block's pavement and runs from gunfire and from fast cars.
 ##
 ## Its body is a capsule on the "people" physics layer (LAYER_PEOPLE). Nothing collides with that layer, so

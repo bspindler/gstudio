@@ -1,10 +1,10 @@
 extends GutTest
-## The figure of someone on foot: the fetched, animated model with its head covered, and the plain figure that
-## stands in when the model has not been fetched.
+## The figure of someone on foot: one of the fetched, animated people, and the plain figure that stands in when
+## they have not been fetched.
 
 
 func _model_is_fetched() -> bool:
-	return ResourceLoader.exists("res://assets_cache/quaternius/AnimationLibrary_Godot_Standard.gltf", "PackedScene")
+	return PersonModel.available()
 
 
 func _figure(look := Humanoid.Look.ROBBER, plain := false) -> Humanoid:
@@ -16,7 +16,7 @@ func _figure(look := Humanoid.Look.ROBBER, plain := false) -> Humanoid:
 
 
 func _animations(figure: Humanoid) -> AnimationPlayer:
-	return figure.find_child("AnimationPlayer", true, false)
+	return figure.find_child("Moves", true, false)
 
 
 func _frames(count: int) -> void:
@@ -79,7 +79,7 @@ func test_unknown_pose_is_refused():
 
 func test_model_has_every_animation_the_poses_name():
 	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
 		return
 	var figure := _figure()
 	assert_true(figure.has_model())
@@ -94,7 +94,7 @@ func test_model_has_every_animation_the_poses_name():
 
 func test_model_moving_poses_loop_and_falling_does_not():
 	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
 		return
 	var animations := _animations(_figure())
 	for pose: StringName in [&"idle", &"armed", &"walk", &"run", &"sprint", &"crouch", &"crouch_walk"]:
@@ -104,7 +104,7 @@ func test_model_moving_poses_loop_and_falling_does_not():
 
 func test_model_faces_the_way_bodies_face():
 	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
 		return
 	var figure := _figure()
 	figure.pose(&"aim")
@@ -113,85 +113,9 @@ func test_model_faces_the_way_bodies_face():
 	assert_lt(gun.global_position.z, -0.25, "the gun is held out along -Z, the way a body faces")
 
 
-func test_no_look_shows_a_face():
-	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
-		return
-	for look: Humanoid.Look in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
-		var figure := _figure(look)
-		var cover: BoneAttachment3D = figure.find_child("HeadCover", true, false)
-		assert_not_null(cover, "look %d has its head covered" % look)
-		if cover == null:
-			continue
-		assert_eq(cover.bone_name, "DEF-head", "the cover rides on the head")
-		assert_gt(cover.get_child_count(), 1, "a mask or helmet, and something over the eyes")
-		assert_eq(
-			cover.physics_interpolation_mode, Node.PHYSICS_INTERPOLATION_MODE_OFF,
-			"it moves with the animation, on drawn frames"
-		)
-		# Measured from the head bone, at the base of the skull: the mannequin's head reaches 0.26 m above it.
-		var top := -INF
-		var bottom := INF
-		for part: MeshInstance3D in cover.get_children():
-			var box := part.transform * part.get_aabb()
-			top = maxf(top, box.end.y)
-			bottom = minf(bottom, box.position.y)
-		assert_gt(top, 0.265, "look %d: over the top of the head" % look)
-		assert_lt(bottom, -0.05, "look %d: down round the neck" % look)
-
-
-func test_model_is_dressed_for_its_look():
-	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
-		return
-	var police := _figure(Humanoid.Look.POLICE)
-	var robber := _figure(Humanoid.Look.ROBBER)
-	var police_body: MeshInstance3D = police.find_child("Mannequin", true, false)
-	var robber_body: MeshInstance3D = robber.find_child("Mannequin", true, false)
-	var police_cloth := police_body.get_surface_override_material(0) as StandardMaterial3D
-	var robber_cloth := robber_body.get_surface_override_material(0) as StandardMaterial3D
-	assert_not_null(police_cloth, "the mannequin's own colours are replaced")
-	assert_not_null(robber_cloth)
-	assert_ne(police_cloth.albedo_color, robber_cloth.albedo_color, "police and robbers dress differently")
-
-
-const _JACKET: Array[String] = [
-	"JacketBody", "JacketWaist", "JacketHem", "JacketCollar", "JacketZip", "JacketZipWaist",
-	"JacketSleeveL", "JacketSleeveR", "JacketCuffL", "JacketCuffR",
-]
-
-
-func test_only_the_robber_wears_the_jacket():
-	assert_eq(_figure().has_model(), _model_is_fetched())
-	if not _model_is_fetched():
-		return
-	for look: Humanoid.Look in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
-		var figure := _figure(look)
-		for part: String in _JACKET:
-			var worn := figure.find_child(part, true, false)
-			assert_eq(worn != null, look == Humanoid.Look.ROBBER, "look %d: %s" % [look, part])
-
-
-func test_the_jacket_is_darker_than_the_body_and_leaves_the_gun_clear():
-	var figure := _figure()
-	assert_eq(figure.has_model(), _model_is_fetched())
-	if not _model_is_fetched():
-		return
-	var mannequin: MeshInstance3D = figure.find_child("Mannequin", true, false)
-	var body := (mannequin.get_surface_override_material(0) as StandardMaterial3D).albedo_color
-	var jacket: MeshInstance3D = figure.find_child("JacketBody", true, false)
-	var cloth := (jacket.material_override as StandardMaterial3D).albedo_color
-	assert_lt(cloth.get_luminance(), body.get_luminance() * 0.6, "clearly darker")
-	figure.pose(&"aim")
-	await _frames(30)
-	var slide: MeshInstance3D = figure.find_child("Slide", true, false)
-	var from_jacket := jacket.global_transform.affine_inverse() * slide.global_position
-	assert_gt(Vector2(from_jacket.x, from_jacket.z).length(), 0.25, "the gun is well out of the jacket")
-
-
 func test_an_act_plays_once_then_the_pose_carries_on():
 	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
 		return
 	var figure := _figure()
 	var animations := _animations(figure)
@@ -208,7 +132,7 @@ func test_an_act_plays_once_then_the_pose_carries_on():
 
 func test_going_down_cuts_an_act_short():
 	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
 		return
 	var figure := _figure()
 	var animations := _animations(figure)
@@ -222,7 +146,7 @@ func test_going_down_cuts_an_act_short():
 
 func test_speed_plays_a_walk_faster():
 	if not _model_is_fetched():
-		pending("the humanoid model is not fetched; run tools/fetch_assets.sh to cover this test")
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
 		return
 	var figure := _figure()
 	var animations := _animations(figure)
@@ -232,40 +156,52 @@ func test_speed_plays_a_walk_faster():
 	assert_almost_eq(animations.speed_scale, 0.8, 0.001, "the same pose again changes only the speed")
 
 
-func test_a_model_that_is_not_the_one_expected_warns_once_for_any_number_of_figures():
-	var wrong := PackedScene.new()
-	var stand_in := Node3D.new()
-	wrong.pack(stand_in)
-	stand_in.free()
-	for i in 3:
+func _body(figure: Humanoid) -> Mesh:
+	return (figure.get_node("Person").find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+
+
+func test_each_look_is_different_people():
+	if not _model_is_fetched():
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var seen := {}
+	for look: Humanoid.Look in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE, Humanoid.Look.CIVILIAN]:
+		var bodies := {}
+		for i in 8:
+			bodies[_body(_figure(look))] = true
+		for body: Mesh in bodies:
+			assert_false(seen.has(body), "look %d shares nobody" % look)
+			seen[body] = true
+		assert_eq(bodies.size(), {Humanoid.Look.ROBBER: 1, Humanoid.Look.GUARD: 2, Humanoid.Look.POLICE: 2, Humanoid.Look.CIVILIAN: 8}[look], "look %d: everyone gets a turn" % look)
+
+
+func test_an_outfit_is_always_the_same_person():
+	if not _model_is_fetched():
+		pending("the people are not fetched; run tools/fetch_assets.sh to cover this test")
+		return
+	var bodies: Array[Mesh] = []
+	for i in 2:
 		var figure := Humanoid.new()
-		figure.plain_only = true
+		figure.look = Humanoid.Look.CIVILIAN
+		figure.outfit = 3
 		add_child_autofree(figure)
-		assert_false(figure._build_model(wrong), "figure %d refuses it" % i)
-	assert_push_warning_count(1, "one warning, however many figures")
+		bodies.append(_body(figure))
+	assert_same(bodies[0], bodies[1])
 
 
-func test_police_wear_a_reflective_band_and_guards_carry_a_torch():
-	var kits := {}
+func test_guards_carry_a_torch_and_the_plain_police_a_reflective_band():
 	for look: int in [Humanoid.Look.ROBBER, Humanoid.Look.GUARD, Humanoid.Look.POLICE]:
 		for plain: bool in [true, false]:
-			var figure := Humanoid.new()
-			figure.look = look
-			figure.plain_only = plain
-			add_child_autofree(figure)
-			if not plain and not figure.has_model():
-				continue
+			var figure := _figure(look, plain)
 			var band := figure.find_child("Band", true, false) as MeshInstance3D
 			var torch := figure.find_child("Torch", true, false) as SpotLight3D
-			kits[[look, plain]] = [band != null, torch != null]
+			assert_eq(torch != null, look == Humanoid.Look.GUARD, "look %d, plain %s: torch" % [look, plain])
+			assert_eq(band != null, look == Humanoid.Look.POLICE and not figure.has_model(), "look %d, plain %s: band" % [look, plain])
 			if band != null:
 				var material := band.mesh.surface_get_material(0) as StandardMaterial3D
 				assert_true(material.emission_enabled, "the band shows in the dark")
 			if torch != null:
 				assert_false(torch.shadow_enabled, "a torch on every guard casts no shadows: too dear")
-	for key: Array in kits:
-		var wants := [key[0] == Humanoid.Look.POLICE, key[0] == Humanoid.Look.GUARD]
-		assert_eq(kits[key], wants, "look %d, plain %s: [band, torch]" % key)
 
 
 func test_cloth_can_be_made_out_in_the_dark():

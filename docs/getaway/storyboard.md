@@ -23,7 +23,7 @@ No cutscenes, and no voices. The player never loses the wheel to watch something
 4. **The city.** It is different after each job, in the streets you drive and not in a menu.
 
 Rules for the writing: short lines, said by someone with something to lose. Nobody explains what the player can see.
-Nobody gives a speech. Faces stay covered, as everywhere in Getaway.
+Nobody gives a speech.
 
 ## Who is in it
 

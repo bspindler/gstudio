@@ -3,7 +3,7 @@
 Getaway is not a web game. It is a Godot 4.7 project in GDScript in `games/getaway/` (map: its `README.md`; design: `docs/superpowers/specs/2026-12-18-getaway-design.md`, read-only). It has no `index.html`, no SDK, no JavaScript and no three.js, so what this prompt says about those does not apply. Its identity: a rainy, neon-lit harbor city at night, a getaway driver, and a hunt that comes out of systems (sight, hearing, dispatch, heat), never out of a script.
 
 **What to improve.** Polish what the first slice has, one small change at a time, in these layers:
-- Look: cars, buildings, props, lighting, wet roads, rain, signs. The player's car, the street fronts and the light were redone in 0.7.0 with fetched models (`src/vehicle/car_model.gd`, `src/city/facades.gd`): build on them. What still looks dated: traffic, vans and police cars, the rail yard's long bare walls, people, the HUD and menus.
+- Look: cars, buildings, props, lighting, wet roads, rain, signs. The player's car, the street fronts and the light were redone in 0.7.0 with fetched models (`src/vehicle/car_model.gd`, `src/city/facades.gd`): build on them. The people were redone in 0.8.0 (`src/core/person_model.gd`); never add a child to them. What still looks dated: traffic, vans and police cars, the rail yard's long bare walls, the HUD and menus.
 - Feel: handling, camera, gun feedback, sound mix.
 - Hunt: police and guard tactics, and how a player loses them. The design wants a clean tunnel escape from level 1 police to work within 45 seconds of breaking sight; level 2 police are still too hard to lose.
 - Content: small additions to what exists (props, street detail, gun and car tuning data).

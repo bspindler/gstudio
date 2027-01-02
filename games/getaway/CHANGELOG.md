@@ -2,6 +2,11 @@
 
 Newest first. Each version matches `version` in `game.yaml`.
 
+## 0.8.0 (2027-01-02)
+- The faceless mannequins are gone. You, the guards, the police and the people in the street are realistic people, with faces, real clothes and hands that hold what they carry.
+- There are eight different people out in the rain, two guards and two police officers.
+- New art to download: run `tools/fetch_assets.sh` once (about 680 MB). Without it, people are plain figures made of shapes.
+
 ## 0.7.0 (2027-01-02)
 - You drive a detailed mid-engined supercar, with an interior behind the glass, real wheels and brakes, and its own lights. It drives and crashes exactly as before.
 - The city's buildings have real brick, plaster and steel fronts with proper windows, doors and roller shutters, fire escapes, air conditioners, bins, bags and hydrants.

@@ -101,17 +101,17 @@ stick; `look` doubles as aim. `scenes/player.tscn` is the player's body (`Player
 ### People
 
 `Humanoid` (`src/core/humanoid.gd`) is what anyone on foot looks like: the player, guards, police and people in the street. With the
-fetched model it is an animated mannequin, recoloured for its `look` (`ROBBER`, `GUARD`, `POLICE`, `CIVILIAN`) and with its
-head covered by a balaclava, a helmet, or a hat and scarf, so nobody shows a face. A `CIVILIAN` has a coat (`outfit`) and
-sometimes an `umbrella`, and no gun; far from the camera it is animated 15 times a second. Its owner calls `pose(name)` with what the body
+fetched people (`PersonModel`, `src/core/person_model.gd`) it is one of them: who depends on its `look` (`ROBBER`, `GUARD`,
+`POLICE`, `CIVILIAN`) and its `outfit`, a number, or -1 for whoever is next. `PersonModel` makes the fetched animations,
+which are for another skeleton, into ones for theirs, once for each build. A `CIVILIAN` sometimes has an `umbrella`, and no
+gun; far from the camera they are animated 15 times a second. Its owner calls `pose(name)` with what the body
 is doing (`idle`, `armed`, `walk`, `run`, `sprint`, `aim`, `crouch`, `crouch_walk`, `dazed`, `down`) and
 `act(name)` for something done once over the pose (`fire`, `reload`, `hit`). `PlayerFoot` picks the pose from
-the player's movement, aim and cover. Without the fetched model it is a plain figure made of shapes, which
+the player's movement, aim and cover. Without the fetched people it is a plain figure made of shapes, which
 crouches and falls over and is otherwise still.
 
-So that people can be made out at night, cloth gives off a trace of its own colour and catches light at its
-edges, the police wear a reflective band round the chest, and a guard carries a small torch (a `SpotLight3D`
-with no shadows).
+So that people can be made out at night, they give off a trace of their own colours, and a guard carries a small
+torch (a `SpotLight3D` with no shadows).
 
 A pose is one whole-body animation. Aiming while walking shows the walk, not the raised gun: the two are not
 yet blended.

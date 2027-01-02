@@ -70,7 +70,7 @@ static func texture(id: String, file_suffix: String) -> Texture2D:
 	return found
 
 
-## A fetched 3D model, as the scene Godot imports it to: the people are scene("humanoid"). The id is the lock
+## A fetched 3D model, as the scene Godot imports it to: the driver is scene("person_driver"). The id is the lock
 ## entry of the model's main file (.gltf, .glb). Null when the file isn't in the cache or isn't imported yet,
 ## with one warning for each missing id.
 static func scene(id: String) -> PackedScene:
